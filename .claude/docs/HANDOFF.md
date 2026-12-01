@@ -1,15 +1,60 @@
 # Handoff — CryptoFarm
 
-Date: **2026-11-21**. Working branch: **`claude/decomposer-pivot-study`**, on top of `main`, not yet
-pushed in full and with no pull request. Before it, `claude/nice-volta-bc2ol3` (the
-confluence's always-in mode, PR #11, 2026-09-15) and `claude/decomposer` (the decomposer and the zones
-study, PR #12, 2026-10-10) were merged into `main`; this handoff did not cover them when they landed,
-and the section below says where their write-ups are.
-Older: `claude/audit-confluenza` (2026-08-30). The previous `claude/ricerca-quant-ml-cinque-asset` was pushed. The earlier
-`claude/trading-strategies-performance-fb39oc` was merged into `main` with PR #7.
-The older branch `ai-labeling-rewrite` (3-state ML pipeline) is **closed with a negative result**
-and was never merged: see `.claude/docs/strategy.md` §10-13 and the "The ML strand" section
-below.
+Date: **2026-12-01**. `main` holds everything up to **PR #13** (the pivot study, merged 2026-11-21);
+there is no unmerged work on another branch. Merge history, newest first: PR #13
+`claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer` (2026-10-10), PR #11
+`claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef` (2026-09-15), PR #9
+`claude/audit-confluenza` (2026-08-30), PR #8 `claude/ricerca-quant-ml-cinque-asset` (2026-08-27),
+PR #7 `claude/trading-strategies-performance-fb39oc` (2026-08-25). The older branch
+`ai-labeling-rewrite` (3-state ML pipeline) is **closed with a negative result** and was never
+merged: see `.claude/docs/strategy.md` §10-13 and "The ML strand" below.
+
+## State at a glance (2026-12-01)
+
+Fifteen-odd families measured. **One result passes the matched-exposure control, one is a
+candidate, the rest are closed** — each with the measurement that says why.
+
+| strand | verdict | the number that decides it | document |
+|---|---|---|---|
+| **entry model** (fast trades, slow gates) | **passes** — wired in at the head of `MODEL_PRECEDENCE` | +2.071% net per trade out of sample, 148 trades, 14/15 symbols, 100th percentile vs random entries | `modello-ingresso.md` |
+| swing structure, Wyckoff LPS | **candidate** — in the menu | 98th / 94th percentile vs matched random placement; picked out of 192 cells on both periods, so not out of sample | `pivot-study.md` |
+| RL policy | partial — wired in | beats passive 11/15 out of sample and halves the max drawdown; the *when* is only weakly above chance (Wilcoxon p = 0.169) | `politica-rl.md` |
+| cross-sectional rotation | partial — a page view | 89% of configurations profitable out of sample, DD 45.7% vs 91.0%; the median does not survive DSR at the honest trial count | `ricerca-quant-ml.md`, `piano-strategie.md` |
+| swing model | closed | IC +0.043 out of sample, but wins 1/15 symbols at matched exposure | `modello-swing.md` |
+| confluence, gated and always-in | closed | every parameter is a proxy for trade count; in-sample → out-of-sample Spearman +0.056 | `strategia-confluenza.md` |
+| indicator strategies, short side | closed | below 1h nothing beats passive; out of sample no family does; the short worsens 5/5 | `backtest-strategie.md`, `strategie-nuove.md` |
+| zones study («Zone Signals») | closed as a signal — marks candles, trades nothing | no indicator zone wins 60% of the time in every year | `reports/zones_study.html` |
+| 3-state ML pipeline, leg model | closed, code deleted | entering and exiting on confirmations captures zero before costs | `strategy.md` §10-13, `modello-swing.md` §1 |
+
+**What every strand agrees on**: trading frequency explains most of the result (0.2% round trip is
+the binding constraint); choosing parameters on the past transfers worse than not choosing (ρ = −0.69
+on the rotation); the lever that works is selectivity, not accuracy; the cross section is the only
+family that transfers.
+
+## Open work, consolidated, in order of what each would decide
+
+Collected from the documents' own "what is open" sections; the detail stays there.
+
+1. **A forward window nobody has looked at.** The entry model and the RL policy were trained on a
+   store ending **2026-08-19**, and no measurement of either on later candles is recorded anywhere.
+   Everything after that date is clean data for them (for the swing structure rule only what accrues
+   after **2026-11-21**: its runs of 2026-10-12 and 2026-11-21 read the store as it stood then, and its
+end date is not recorded). Freeze the
+   artifacts and the success criteria first, then price them on the new candles only. Expect few
+   trades (the entry model makes ~55 a year across 15 symbols): a check on sign and order of
+   magnitude, not a proof. Needs `klines --update` on the user's machine.
+2. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
+   overlapping rows across symbols; on `swing_model` the block version moved a verdict once. Until it
+   is redone the entry model is strong, not "significant".
+3. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
+   and the swing model alike. Never run for any of them.
+4. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
+   be rebuilt first: it was run ad hoc and is not in the repository.
+5. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
+   residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
+   structure strand, whose discovery period covers it.
+6. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
+   and before it could paper-trade the entry model, which would also produce forward data.
 
 ## Do not duplicate: read these first
 
@@ -170,7 +215,7 @@ size:
 
 ---
 
-## Previous session (2026-08-29): the entry model, wired in with a positive result
+## Session (2026-08-29): the entry model, wired in with a positive result
 
 All of it in [`modello-ingresso.md`](modello-ingresso.md). Four things before restarting:
 
@@ -239,7 +284,7 @@ Confluence, where it does not have to beat passive holding on its own.
 
 ---
 
-## Current state of the work: the trading strand
+## Sessions (2026-08-24 to 08-27): the trading strand
 
 Three consecutive sessions. **The third (2026-08-26/27) is the most recent and partly corrects the
 first two**; its measurements are in [`ricerca-quant-ml.md`](ricerca-quant-ml.md). The two sections
@@ -395,7 +440,7 @@ exists remains here.
 |---|---|
 | `trading/mtf.py` | `align_to_lower`: reads the **closed** long bar, shifting it by one period. It is the only defence against look-ahead between intervals |
 | `trading/voters.py` | `held_state` (events → held state) and `decayed_vote` (state → fading vote). It is the signal's memory, i.e. what makes the confluence able to trigger |
-| `trading/confluence.py` | the strategy: six voters on four planes, weighted score, breadth by family, threshold that moves with the higher planes, three-condition exit. `stati_dei_votanti` isolates the expensive part |
+| `trading/confluence.py` | the strategy: seven voters by default on four planes (an eighth, `modello`, is registered and kept out of the default since 2026-09-15), weighted score, breadth by family, threshold that moves with the higher planes, three-condition exit. `stati_dei_votanti` isolates the expensive part |
 | `trading/portfolio.py` | one capital across several assets, with missed opportunities and concentration |
 | `scripts/confluence_lab.py` | the bench: three grids, basket, three references, `--selfcheck` that runs without the store |
 | the "Confluence" entry in the simulator | two panels (decision and voters) and the explanation attached to every marker |
@@ -445,20 +490,23 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
   proxy's CONNECT); even GitHub's *search API* is denied because the session is bound to its own
   repositories. PyPI, the contents of the configured repositories and release assets remain
   reachable. Do not waste time retrying new hosts: it has already been done exhaustively.
-- **`market_data/` on the user's machine has all 15 symbols** at 5 minutes, up to 2026-08-19 (284 MB,
-  gitignored): from 614,732 to 945,675 candles per symbol. It is with this store that the
-  `ricerca-quant-ml.md` measurements were made. The paragraph below describes the **remote
-  environment**, where there were two.
-- **`market_data/` in the remote environment holds only two files** (55 MB, gitignored):
-  `BTCUSD-5m.parquet` (1,540,397 candles, 2012-01-01 → today, source Bitstamp) and
-  `ETHUSD-5m.parquet` (342,929 candles, 2016-03 → 2019-12, source Bitfinex). ETH **does not cover the
-  recent cycle**: that is why the control on a second asset was done on the 2017-2019 cycle and not
-  on 2021-2026. On the user's machine the Binance store is much wider (15 symbols, ~11.8 million 5m
-  candles).
+- **`market_data/` on the user's machine has all 15 symbols** at 5 minutes (gitignored). At
+  2026-08-19 it held 284 MB, from 614,732 to 945,675 candles per symbol: that is the store of the
+  `ricerca-quant-ml.md` measurements and of the entry model and RL artifacts. It has been extended
+  since — the decomposer's docstring measures BTC 15m to **2026-10-06** — so **check
+  `klines --manifest` for the end date before claiming a window is out of sample**.
+- **A remote session starts empty.** As of 2026-12-01 the cloud container has no `market_data/`
+  candles, no `models/` artifacts and no `.venv312` (it is created with
+  `python3.12 -m venv .venv312 && .venv312/bin/pip install -e ".[app,data,dev]"`). Code and tests run
+  there; measurements on the store do not. An earlier remote environment (2026-08) held two
+  non-Binance files, `BTCUSD-5m.parquet` (Bitstamp, 2012 → 2026-08) and `ETHUSD-5m.parquet`
+  (Bitfinex, 2016-03 → 2019-12); that is why some early controls on a second asset use the 2017-2019
+  cycle.
 - **`models/*.joblib` and `*.json` are not tracked** (`models/.gitignore`, extended in 2026-08).
   `meta_model.*` is the previous strategy's model: do not delete it, `load_signal_model()` still
   loads it. `MODEL_PRECEDENCE` and `active_model_name()` are the only source of truth.
-- **Tests: 1,024 passed, 3 skipped, in 35 files.** `ruff check src tests scripts` and `black --check`
+- **Tests: 1,214 cases in 40 files — 1,209 passed, 5 skipped in a clean clone** (2026-12-01; the
+  skips need a trained model or the candle store). `ruff check src tests scripts` and `black --check`
   clean. CI runs both jobs on every PR.
 - The two long measurements (`strategy_sweep`, `strategy_lab`) take tens of minutes: start them in
   the background and wait with a polling loop, never with a chained `sleep`.

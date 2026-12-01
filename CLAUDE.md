@@ -58,7 +58,7 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   maximum drawdown**, but the *when* is only weakly above chance.
 - `.claude/docs/modello-swing.md` — **the swing model, measured and wired in.** The audit that
   removed `leg_model` from the chain, the labeling, and the measurements for which the signal
-  exists (IC +0.0385 out of sample, 14/15 symbols agreeing) but does not beat chance at matched
+  exists (IC +0.0433 out of sample, 14/15 symbols agreeing) but does not beat chance at matched
   exposure. §5.4 covers **what was wired in and what deliberately was not**.
 - `.claude/docs/modello-ingresso.md` — **the model leading the chain today, wired in (2026-08-29).**
   It changes the question: not "how close are we to an extreme" but "what does buying here return".
@@ -71,7 +71,16 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   it, and the last point of support in the simulator's menu. Against the same holds placed at random
   at matched exposure it sits at the 98th / 94th percentile: **a candidate, not a result**, picked out
   of 192 cells whose sweep is not in the repository.
+- `.claude/docs/ricerca-quant-ml.md` — the measurements on five assets: cross-sectional rotation,
+  the meta filter, and §2, the reason seven entries left the menu.
+- `.claude/docs/piano-strategie.md` — the plan agreed on 2026-08-27: multiplicity (done), then grid
+  ensemble, volatility targeting, residual momentum and the 2017-2020 cycle (**not executed**).
+- `.claude/docs/MAPPA-modello-ai.md` — a pre-registration of the AI-model success criteria, kept to
+  check the target was not moved after the fact. Not a specification.
 - `.claude/docs/README.md` — suggested reading order.
+
+**Where the project stands** — which strand passed, which is a candidate, which is closed, and the
+open work in priority order — is at the top of `HANDOFF.md`, under *State at a glance*.
 
 Before changing the ML pipeline, read `strategy.md`: it contains measurements that explicitly rule
 out several roads that look reasonable at first sight.
@@ -209,7 +218,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (40 files: 1,211 passed, 3 skipped). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (40 files, 1,214 cases: 1,209 passed and 5 skipped in a clean
+clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## The simulator
@@ -315,9 +325,11 @@ Three things to know before touching it:
 
 ### The confluence strategy
 
-`trading/confluence.py` is the only menu entry that is not an indicator strategy: it reads **four
-time planes derived from the chosen interval** (`FATTORI` — ×1 trigger, ×4 confirmation, ×16
-structure, ×96 regime, i.e. 15m/1h/4h/1d starting from 15m) and has eight different strategies vote.
+`trading/confluence.py` is a menu entry built out of other strategies rather than out of indicators:
+it reads **four time planes derived from the chosen interval** (`FATTORI` — ×1 trigger, ×4
+confirmation, ×16 structure, ×96 regime, i.e. 15m/1h/4h/1d starting from 15m) and has seven
+strategies vote by default — eight are registered, and the eighth, `modello`, stays out of the default
+collegio (below).
 Things to know before touching it:
 
 - **adding a voter is `confluence.registra(Votante(...))`, almost and that is all.** Families,

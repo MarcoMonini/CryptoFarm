@@ -27,10 +27,10 @@ config, panels, tuned_defaults → simulator
 | `pnl.py` | 277 | from signals to trades: commissions, leverage, carry cost |
 | `mtf.py` | 87 | the alignment between intervals: it reads the **closed** long bar, never the current one |
 | `voters.py` | 217 | from position changes to a vote per bar, with memory and decay |
-| `confluence.py` | 1444 | the confluence strategy: six voters on four planes, dynamic threshold |
+| `confluence.py` | 1444 | the confluence strategy: seven voters on four planes (an eighth, `modello`, out of the default), dynamic threshold |
 | `portfolio.py` | 308 | one capital across several assets: it opens on the first that speaks |
 | `rotation.py` | 215 | cross-sectional rotation: it chooses *which* asset, not *when* |
-| `panels.py` | 1448 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
+| `panels.py` | 1450 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
 | `tuned_defaults.py` | 61 | **generated** by `scripts/tune_defaults.py`: measured starting values, per interval |
 | `simulator.py` | 943 | the Streamlit page, two views |
 | `live_bot.py` | 472 | the headless bot that places real orders |

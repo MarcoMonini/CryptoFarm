@@ -30,10 +30,10 @@ the labels specifically, read
 | `execution.py` | 174 | simulated execution of limit orders: the fill is neither free nor certain |
 | `meta.py` | 111 | two-stage meta-labeling: a permissive CUSUM primary, a secondary that decides whether the trade is worth it |
 | `rl.py` | 222 | the two-action policy, fitted Q-iteration, **with the cost inside the reward** |
-| `signals.py` | 581 | the single **serving** point: from a model on disk to signals for the page |
+| `signals.py` | 602 | the single **serving** point: from a model on disk to signals for the page |
 | `trainer.py` | 444 | assembly, configuration, and `MODEL_PRECEDENCE` — which artifact governs the page |
 | `meta_trainer.py` | 391 | trains the meta-labeling secondary, validated with CPCV |
-| `swing_trainer.py` | 272 | trains proximity to the local extremes (`swing_model`) |
+| `swing_trainer.py` | 324 | trains proximity to the local extremes (`swing_model`) |
 | `entry_trainer.py` | 325 | trains the return of the next H bars (`entry_model`, `entry_model_veloce`) |
 | `rl_trainer.py` | 202 | trains the RL policy (`rl_model`) |
 

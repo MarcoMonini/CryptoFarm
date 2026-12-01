@@ -1,7 +1,12 @@
-# `tests/` — 35 files, 1,027 cases (1,024 passed, 3 skipped)
+# `tests/` — 40 files, 1,214 cases (1,209 passed, 5 skipped in a clean clone)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
-> there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 410 cases).
+> there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 534 cases).
+>
+> The five skips are the ones that need what a clone does not carry: a trained model (three in
+> `test_panels.py`), a candle store with at least two assets and both entry artifacts (two in
+> `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
+> Counted on 2026-12-01.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -17,8 +22,8 @@ files that cover a **level** instead of a module.
 | file | tests | what it protects |
 |---|---|---|
 | `test_simulator_golden.py` | 75 | the **behaviour** of 21 functions over four synthetic scenarios, against `data/simulator_golden.json` |
-| `test_simulator_page.py` | 8 | the page **as a page**, run with `streamlit.testing.v1.AppTest` |
-| `test_scripts_importabili.py` | 18 | that every module in `scripts/` at least imports |
+| `test_simulator_page.py` | 10 | the page **as a page**, run with `streamlit.testing.v1.AppTest` |
+| `test_scripts_importabili.py` | 21 | that every module in `scripts/` at least imports |
 
 `test_simulator_page.py` is the level the fault that took the simulator out of production passed
 through: every function had its own tests and they all passed, while an unconditional
@@ -41,10 +46,19 @@ model, which is the one at the head today.
 
 ### The strategies and the accounting
 
-`test_confluence.py` (57) · `test_confluence_lab.py` (8) · `test_confluence_audit.py` (4) ·
-`test_ai_voter.py` (3) · `test_voters.py` (10) · `test_mtf.py` (5) · `test_long_short.py` (25) ·
-`test_portfolio.py` (13) · `test_rotation.py` (9) · `test_panels.py` (410) ·
+`test_confluence.py` (86) · `test_confluence_lab.py` (10) · `test_confluence_audit.py` (4) ·
+`test_ai_voter.py` (3) · `test_voters.py` (13) · `test_mtf.py` (5) · `test_long_short.py` (25) ·
+`test_portfolio.py` (13) · `test_rotation.py` (9) · `test_panels.py` (534) ·
 `test_tuned_defaults.py` (177) · `test_strategy_sweep.py` (15)
+
+### The research pages and the rules read on them
+
+`test_decomposer.py` (5) — the decomposer page, its self-checks and its reading of the store ·
+`test_zone_signals.py` (6) — «Zone Signals» on the simulator's chart ·
+`test_swing_structure.py` (11) — the swing hierarchy dated live never revises a decision, every exit
+is pinned to the first close past the stop or exactly `HORIZON` bars, and a confirmation bar is read
+whole (two of these fail on the pre-fix code: keep them) · `test_oi_zones.py` (1),
+`test_winrate_folds.py` (1) — the `_selfcheck` of the two zone benches in `scripts/`.
 
 ### The data
 
