@@ -227,6 +227,18 @@ deleted, and a test enforces that. `git log --diff-filter=D --name-only` is the 
 
 [**cryptofarm.onrender.com**](https://cryptofarm.onrender.com) · `streamlit run src/cryptofarm/trading/simulator.py`
 
+<p align="center">
+  <img src="assets/simulator-indicators.png" alt="Simulator, single-asset view on BTC/USDC 15m with no strategy selected: every indicator on the candles, RSI and Stochastic panels below" width="100%" />
+  <br/>
+  <sub><b>No strategy selected</b>: every indicator the menu can use, drawn from the <code>panels.py</code> registry. «AI Model» is missing from the menu because a clone has no artifact in <code>models/</code> — the condition the public service runs in.</sub>
+</p>
+
+<p align="center">
+  <img src="assets/simulator-trades.png" alt="Simulator with the ATR Bands strategy on BTC/USDC 15m over 2,000 hours: buy and sell markers on the candles, 7 trades, -13.34 USDC, 42.9% win rate" width="100%" />
+  <br/>
+  <sub><b>ATR Bands on BTC/USDC 15m, Sep → Nov 2026</b>: only the indicators the strategy reads are drawn. Seven trades, −13.34 USDC on 100, 42.9% win rate — consistent with the measured rule that below the hour nothing in this project beats passive holding.</sub>
+</p>
+
 Two views that ask two different questions, not two strategies:
 
 - **Single asset** — loads a symbol from the exchange, runs a strategy from a 13-entry menu (12 when no model artifact is on disk), prices
