@@ -236,7 +236,7 @@ deleted, and a test enforces that. `git log --diff-filter=D --name-only` is the 
 <p align="center">
   <img src="assets/simulator-trades.png" alt="Simulator with the ATR Bands strategy on BTC/USDC 15m over 2,000 hours: buy and sell markers on the candles, 7 trades, -13.34 USDC, 42.9% win rate" width="100%" />
   <br/>
-  <sub><b>ATR Bands on BTC/USDC 15m, Sep → Nov 2026</b>: only the indicators the strategy reads are drawn. Seven trades, −13.34 USDC on 100, 42.9% win rate — consistent with the measured rule that below the hour nothing in this project beats passive holding.</sub>
+  <sub><b>ATR Bands on BTC/USDC 15m, Sep → Nov 2026</b>: only the indicators the strategy reads are drawn. Seven trades, −13.34 USDC on 100, 42.9% win rate, at the 0.1% fee the page used before the maker base — consistent with the measured rule that below the hour nothing in this project beats passive holding.</sub>
 </p>
 
 Two views that ask two different questions, not two strategies:

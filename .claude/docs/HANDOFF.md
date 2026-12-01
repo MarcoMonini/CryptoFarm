@@ -77,7 +77,8 @@ end date is not recorded). Freeze the
 | `CLAUDE.md` | repo architecture, commands, environment variables, Docker/Render constraints. **Every folder then has its own `README.md`** with the files and functions it contains |
 | `.claude/docs/README.md` | the reading order for everything else |
 | `.claude/docs/labeling-strategy.md` | **the labeling: labels from −1 to +1 oscillating between local extremes, several windows, and a temporal smoothing.** Read it before touching labels or training |
-| `.claude/docs/pivot-study.md` | **(2026-11-21) the last branch.** The legs between the market's turns, the windowless swing hierarchy dated live, Wyckoff's rules on it (192 cells), and the last point of support in the simulator's menu: 98th / 94th percentile against matched random placement, **a candidate, not a result** |
+| `.claude/docs/open-close-ema.md` | **(2026-12-01) the last session.** The 0.02% maker fee as the commission base with a limit-order fill model, buy & hold compared by calendar windows, and «Open/Close EMA» with its bench, grid and pass criterion declared before running. **Not measured on real candles yet** |
+| `.claude/docs/pivot-study.md` | **(2026-11-21)** The legs between the market's turns, the windowless swing hierarchy dated live, Wyckoff's rules on it (192 cells), and the last point of support in the simulator's menu: 98th / 94th percentile against matched random placement, **a candidate, not a result** |
 | `.claude/docs/modello-ingresso.md` | **the first document to read on the model strand** (2026-08-29). The model at the head today, and the project's first numbers that pass the paired-exposure control |
 | `.claude/docs/modello-swing.md` | (2026-08-28, updated 2026-08-30) the audit that closed `leg_model`, the extreme-proximity label, and the measurements by which that model does **not** beat chance at equal exposure |
 | `.claude/docs/politica-rl.md` | (2026-08-28) the RL policy, wired in: it beats passive holding 11/15 out of sample and halves the maximum drawdown, but the *when* is above chance only weakly |
@@ -575,6 +576,11 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
 
 **On the simulator and the backtests**
 
+- **Look-ahead inside a fill model** (2026-12-01): a limit order fills *inside* the bar, before the
+  close that produces the next signal. `pnl.maker_fills` first cancelled an entry when the opposite
+  signal came on its fill bar, which dropped exactly the trades that reverse at once and made maker
+  beat gross (+67.8% against −49.4% on a random walk). Rule of thumb: **an execution model that does
+  better than the gross execution is reading the future** until proven otherwise.
 - **Look-ahead in the channels**: a rolling maximum that includes the current bar makes the breakout
   impossible to miss. `indicators_extra` shifts Donchian; the test `test_no_look_ahead` verifies that
   truncating the series does not change the events already emitted.
