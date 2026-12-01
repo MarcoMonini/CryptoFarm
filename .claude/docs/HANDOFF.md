@@ -1,7 +1,9 @@
 # Handoff — CryptoFarm
 
-Date: **2026-12-01**. `main` holds everything up to **PR #13** (the pivot study, merged 2026-11-21);
-there is no unmerged work on another branch. Merge history, newest first: PR #13
+Date: **2026-12-01**. `main` holds everything up to **PR #13** (the pivot study, merged 2026-11-21).
+Working branch **`claude/relaxed-planck-lna6pp`**, pushed, no pull request: the documentation
+realignment, the README screenshots, and the session below (maker costs, the windowed benchmark,
+«Open/Close EMA»). Merge history, newest first: PR #13
 `claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer` (2026-10-10), PR #11
 `claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef` (2026-09-15), PR #9
 `claude/audit-confluenza` (2026-08-30), PR #8 `claude/ricerca-quant-ml-cinque-asset` (2026-08-27),
@@ -23,10 +25,16 @@ candidate, the rest are closed** — each with the measurement that says why.
 | swing model | closed | IC +0.043 out of sample, but wins 1/15 symbols at matched exposure | `modello-swing.md` |
 | confluence, gated and always-in | closed | every parameter is a proxy for trade count; in-sample → out-of-sample Spearman +0.056 | `strategia-confluenza.md` |
 | indicator strategies, short side | closed | below 1h nothing beats passive; out of sample no family does; the short worsens 5/5 | `backtest-strategie.md`, `strategie-nuove.md` |
+| «Open/Close EMA» | **not measured yet** — in the menu | the old defective «Trend Zones» signal: ~0.07% gross a trade at 15m, +10,672% at zero fee on BTC 2017-2026; the bench and its pass criterion are written, the store is needed | `open-close-ema.md` |
 | zones study («Zone Signals») | closed as a signal — marks candles, trades nothing | no indicator zone wins 60% of the time in every year | `reports/zones_study.html` |
 | 3-state ML pipeline, leg model | closed, code deleted | entering and exiting on confirmations captures zero before costs | `strategy.md` §10-13, `modello-swing.md` §1 |
 
-**What every strand agrees on**: trading frequency explains most of the result (0.2% round trip is
+**Every verdict above was priced at 0.1% or 0.05% per side and against buy & hold over one period.**
+Since 2026-12-01 the base is the 0.02% maker fee with a fill model, and buy & hold is compared by
+windows (`open-close-ema.md`). Re-reading an old verdict under the new rules is a measurement, not an
+edit of the table.
+
+**What every strand agrees on**: trading frequency explains most of the result (0.2% round trip was
 the binding constraint); choosing parameters on the past transfers worse than not choosing (ρ = −0.69
 on the rotation); the lever that works is selectivity, not accuracy; the cross section is the only
 family that transfers.
@@ -43,17 +51,23 @@ end date is not recorded). Freeze the
    artifacts and the success criteria first, then price them on the new candles only. Expect few
    trades (the entry model makes ~55 a year across 15 symbols): a check on sign and order of
    magnitude, not a proof. Needs `klines --update` on the user's machine.
-2. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
+2. **Run `scripts/open_close_lab.py --all-intervals`** on the user's machine and read it against the
+   criterion declared in `open-close-ema.md` §4: selection on 2018-2022 by median rank, confirmation
+   on 2023 → 2026-08-19 under the maker execution, the forward window read once after the choice.
+3. **Re-price the strongest earlier candidates at the maker fee and by windows**: Close ATR, Trend
+   Zones and Close EMA Crossover at 4h/1d, `ichimoku_trend` at 4h, the rotation. The old verdicts were
+   at 0.1% / 0.05% against a single buy & hold period.
+4. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
    overlapping rows across symbols; on `swing_model` the block version moved a verdict once. Until it
    is redone the entry model is strong, not "significant".
-3. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
+5. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
    and the swing model alike. Never run for any of them.
-4. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
+6. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
    be rebuilt first: it was run ad hoc and is not in the repository.
-5. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
+7. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
    residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
    structure strand, whose discovery period covers it.
-6. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
+8. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
    and before it could paper-trade the entry model, which would also produce forward data.
 
 ## Do not duplicate: read these first
@@ -78,7 +92,35 @@ Do not summarise that content: it is already written and up to date.
 
 ---
 
-## Last session (2026-10-12 to 2026-11-21): the pivot study and the swing structure strategy
+## Last session (2026-12-01): maker costs, a benchmark by windows, «Open/Close EMA»
+
+Full write-up in [`open-close-ema.md`](open-close-ema.md). Three decisions taken **with the user**,
+not to be reopened without asking:
+
+1. **The commission base is the 0.02% maker fee** (Binance USD-M futures, VIP 0), on the page and in
+   the strategy benches. `pnl.FEE_PERCENT` is the single source; `config.FEE_PERCENT` a pinned copy.
+   The model strand keeps the cost its artifacts were trained with.
+2. **Buy & hold over one period is no longer a verdict.** It is decided by the start date. The
+   comparison is by calendar windows (month, semester) with up/down capture
+   (`pnl.finestre_contro_buy_hold`, `sintesi_contro_buy_hold`), next to the matched-exposure control.
+3. **«Open/Close EMA» is in the menu**: the EMA of the close above the EMA of the open, i.e. the mean
+   candle body is green — the signal the defective «Trend Zones» measured — with up to three lengths
+   voting and hysteresis on the votes.
+
+**Three things to know before touching it.**
+
+1. **The maker fee is only honest with `pnl.maker_fills`.** Without it the engines assume the
+   taker's certain fill at the maker's price.
+2. **A fill on the bar of the opposite signal stands.** The first version dropped it: that read the
+   future, removed the trades that reverse at once, and made the maker execution beat the gross one
+   (+67.8% against −49.4% on a random walk). Fixed the same day; a test and the bench's self-check
+   hold it.
+3. **Nothing here is measured on real candles.** The remote session has no store and Binance answers
+   403. The grid (21 configurations), periods, executions and pass criterion are fixed in
+   `scripts/open_close_lab.py` and pinned by a test, so the run on the user's machine cannot be
+   steered by its own results.
+
+## Session (2026-10-12 to 2026-11-21): the pivot study and the swing structure strategy
 
 Full write-up in [`pivot-study.md`](pivot-study.md); the numbers also live in the docstrings of
 `trading/decomposer.py` and `trading/swing_structure.py`. In short:
@@ -505,7 +547,7 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
 - **`models/*.joblib` and `*.json` are not tracked** (`models/.gitignore`, extended in 2026-08).
   `meta_model.*` is the previous strategy's model: do not delete it, `load_signal_model()` still
   loads it. `MODEL_PRECEDENCE` and `active_model_name()` are the only source of truth.
-- **Tests: 1,214 cases in 40 files — 1,209 passed, 5 skipped in a clean clone** (2026-12-01; the
+- **Tests: 1,276 cases in 43 files — 1,271 passed, 5 skipped in a clean clone** (2026-12-01; the
   skips need a trained model or the candle store). `ruff check src tests scripts` and `black --check`
   clean. CI runs both jobs on every PR.
 - The two long measurements (`strategy_sweep`, `strategy_lab`) take tens of minutes: start them in

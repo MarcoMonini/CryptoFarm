@@ -71,6 +71,11 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   it, and the last point of support in the simulator's menu. Against the same holds placed at random
   at matched exposure it sits at the 98th / 94th percentile: **a candidate, not a result**, picked out
   of 192 cells whose sweep is not in the repository.
+- `.claude/docs/open-close-ema.md` — **maker costs, a benchmark by windows, and «Open/Close EMA»
+  (2026-12-01).** The commission base is now the 0.02% maker fee, with a limit-order fill model
+  that keeps it honest; buy & hold is compared window by window, not over one period decided by its
+  start date; and the signal the defective «Trend Zones» measured is back as a strategy, with a
+  grid and a pass criterion declared before running. **Not measured on real candles yet.**
 - `.claude/docs/ricerca-quant-ml.md` — the measurements on five assets: cross-sectional rotation,
   the meta filter, and §2, the reason seven entries left the menu.
 - `.claude/docs/piano-strategie.md` — the plan agreed on 2026-08-27: multiplicity (done), then grid
@@ -124,7 +129,8 @@ src/cryptofarm/
     ├── strategies.py     from candles with indicators to (buy_signals, sell_signals)
     ├── strategies_ls.py  two-sided strategies: from candles to position changes (+1/0/-1)
     ├── pnl.py            from signals to trades: `simulate_trading_with_commisions` (long only)
-    │                     and `simulate_positions` (long/short, with leverage and carry cost)
+    │                     and `simulate_positions` (long/short, with leverage and carry cost);
+    │                     `FEE_PERCENT` (0.02, maker), `maker_fills`, the windowed benchmark
     ├── mtf.py            alignment across intervals: reads the **closed** long bar, never the current one
     ├── voters.py         from position changes to a per-bar vote, with memory and decay
     ├── confluence.py     the confluence strategy: seven voters on four planes, dynamic threshold
@@ -210,6 +216,10 @@ streamlit run src/cryptofarm/trading/simulator.py
 # Decomposer: one pair's candles, before any model (from TradingVision; see reports/zones_study.html)
 streamlit run src/cryptofarm/trading/decomposer.py
 
+# Open/Close EMA: the mean candle body, at the maker fee with limit-order fills (see .claude/docs/open-close-ema.md)
+.venv312/bin/python -m scripts.open_close_lab --selfcheck          # runs without the store
+.venv312/bin/python -m scripts.open_close_lab --all-intervals      # 21 configurations × 4 intervals × 15 symbols
+
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
 .venv312/bin/python -m cryptofarm.trading.swing_structure --control   # against random placement
@@ -218,9 +228,28 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (40 files, 1,214 cases: 1,209 passed and 5 skipped in a clean
+Tests: `.venv312/bin/python -m pytest` (43 files, 1,276 cases: 1,271 passed and 5 skipped in a clean
 clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
+
+## Costs and the benchmark
+
+Two project-wide rules since 2026-12-01 (`.claude/docs/open-close-ema.md`):
+
+- **the commission base is the maker fee, 0.02% per side** (Binance USD-M futures, VIP 0).
+  `pnl.FEE_PERCENT` is the single source; `config.FEE_PERCENT` is its literal copy and a test pins
+  them. The page and the strategy benches use it; the model strand (`entry_trainer`, `rl_trainer`,
+  `swing_lab`) keeps the cost its artifacts were trained with. Numbers written before that date were
+  at 0.1% or 0.05% and reproduce with `--fee`;
+- **the maker fee needs `pnl.maker_fills`.** The engines fill at the signal price, so a maker fee
+  alone would assume the taker's certain execution. `maker_fills` turns signals into limit orders
+  that fill only when a later bar trades through them. A fill on the bar of the opposite signal
+  **stands**: the order fills inside the bar, before that close exists. Dropping it removed exactly
+  the trades that reverse at once and made the maker execution beat the gross one — a test holds it;
+- **buy & hold is not compared over one period.** One window is decided by its start date.
+  `pnl.finestre_contro_buy_hold` and `sintesi_contro_buy_hold` restart every month or semester and
+  read the windows won and the up/down capture. The matched-exposure random control remains the test
+  of whether the *when* is skill.
 
 ## The simulator
 
@@ -427,7 +456,7 @@ excluded on one interval is not excluded on all of them**.
 
 ### The golden master
 
-`tests/test_simulator_golden.py` pins the behaviour of 21 functions across four synthetic market
+`tests/test_simulator_golden.py` pins the behaviour of 27 functions across four synthetic market
 scenarios, comparing it against `tests/data/simulator_golden.json`. It covers the **behaviour of the
 functions**: **before touching it, this must pass; afterwards, it must pass again without
 regenerating it**.

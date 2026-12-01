@@ -142,3 +142,15 @@ def test_calmar_is_growth_per_point_of_drawdown():
     valore = pnl.calmar(equity, idx)
     cagr, _, _ = pnl.annualised(equity, idx)
     assert valore == pytest.approx(cagr / pnl.drawdown(equity))
+
+
+def test_a_fill_on_the_bar_of_the_opposite_signal_stands():
+    """The limit fills inside bar 1, before the close that makes the exit signal: the trade exists.
+
+    Dropping it read the future -- it removed exactly the trades that reverse at once, the losers --
+    and made the maker execution beat the gross one on a random walk."""
+    df = _candele(lows=[99, 98, 99, 99], highs=[101, 101, 103, 103], closes=[100, 99, 100, 100])
+    acquisti, vendite, conti = pnl.maker_fills(df, [(df.index[0], 100.0)], [(df.index[1], 99.0)])
+    assert acquisti == [(df.index[1], 100.0)]
+    assert vendite == [(df.index[2], 99.0)]
+    assert conti["ingressi_caduti"] == 0

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:000C3D,100:0A4FD6&height=180&section=header&text=CryptoFarm&fontSize=48&fontColor=ffffff&desc=109-module%20ML%20trading%20platform%20%7C%20ingestion%20%E2%86%92%20training%20%E2%86%92%20signals%20%E2%86%92%20Streamlit%20app&descSize=15&descAlignY=72" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:000C3D,100:0A4FD6&height=180&section=header&text=CryptoFarm&fontSize=48&fontColor=ffffff&desc=113-module%20ML%20trading%20platform%20%7C%20ingestion%20%E2%86%92%20training%20%E2%86%92%20signals%20%E2%86%92%20Streamlit%20app&descSize=15&descAlignY=72" />
 
-<a href="https://git.io/typing-svg"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=7CFFA0&center=true&vCenter=true&width=700&lines=109+modules%3A+data+acquisition+to+live+order+placement;Parquet+store+of+5m+candles%2C+15+pairs%2C+2017+%E2%86%92+today;GRU+%2F+LSTM+%2F+CNN+%2F+gradient+boosting+on+the+same+pipeline;1%2C214+tests+in+40+suites%2C+enforced+by+GitHub+Actions;Deployed+on+Render+%E2%80%94+multi-stage+Docker" /></a>
+<a href="https://git.io/typing-svg"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=7CFFA0&center=true&vCenter=true&width=700&lines=113+modules%3A+data+acquisition+to+live+order+placement;Parquet+store+of+5m+candles%2C+15+pairs%2C+2017+%E2%86%92+today;GRU+%2F+LSTM+%2F+CNN+%2F+gradient+boosting+on+the+same+pipeline;1%2C276+tests+in+43+suites%2C+enforced+by+GitHub+Actions;Deployed+on+Render+%E2%80%94+multi-stage+Docker" /></a>
 
 [![CI](https://github.com/MarcoMonini/CryptoFarm/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcoMonini/CryptoFarm/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/Live_demo-cryptofarm.onrender.com-7CFFA0?style=for-the-badge&logo=render&logoColor=white)](https://cryptofarm.onrender.com)
@@ -44,16 +44,16 @@ this README comes from a bench in [`scripts/`](scripts/) that reproduces it.
 
 <div align="center">
 
-| 15 USDT pairs | 5m base interval | 109 modules | 415 tests / 40 suites | 3,129 backtests |
+| 15 USDT pairs | 5m base interval | 113 modules | 437 tests / 43 suites | 3,129 backtests |
 |:---:|:---:|:---:|:---:|:---:|
-| **2017 → today** | **Parquet, ~4 GB** | **ruff · black · pytest in CI** | **1,214 collected cases** | **9.65 years, 338,114 bars** |
+| **2017 → today** | **Parquet, ~4 GB** | **ruff · black · pytest in CI** | **1,276 collected cases** | **9.65 years, 338,114 bars** |
 
 </div>
 
-## 🧱 The platform — 109 modules
+## 🧱 The platform — 113 modules
 
-46 package modules, 21 bench modules, 41 files under `tests/` and one Docker entrypoint helper:
-**109 Python files** end to end, from the first HTTP request to the order sent to Binance. Every
+46 package modules, 22 bench modules, 44 files under `tests/` and one Docker entrypoint helper:
+**113 Python files** end to end, from the first HTTP request to the order sent to Binance. Every
 folder carries its own `README.md` listing its files and their functions.
 
 ```
@@ -61,8 +61,8 @@ src/cryptofarm/
 ├── data/      the candle store: bulk dumps, Parquet, incremental updates
 ├── ml/        features → labels → dataset → model → evaluation → serving
 └── trading/   indicators, strategies, P&L, the two Streamlit pages, the live bot
-scripts/       20 measurement benches: they produce the documents' numbers
-tests/         40 suites, no network, no candle store required
+scripts/       21 measurement benches: they produce the documents' numbers
+tests/         43 suites, no network, no candle store required
 .claude/docs/  the decisions, and the measurements that justify them
 ```
 
@@ -83,7 +83,7 @@ tests/         40 suites, no network, no candle store required
 | **App** | `trading.simulator` · `panels` · `config` · `tuned_defaults` | Streamlit + Plotly, two views, a data-driven panel registry, and per-interval defaults that are **generated, not hand-tuned**. |
 | **Research pages** | `trading.decomposer` · `candle_features` · `zones` · `zone_signals` · `swing_structure` | A second page that describes one pair's candles before any model: indicator zones, pivots, the windowless swing hierarchy. Two of its readings reach the simulator's menu: «Zone Signals» (marks, no trades) and «Swing Structure (Wyckoff LPS)». |
 | **Live** | `trading.live_bot` | Headless bot on `python-binance`. Real orders, credentials from the environment. |
-| **Benches** | `scripts/*` (20) | `analysis`, `strategy_sweep`, `entry_lab`, `swing_lab`, `rl_lab`, `confluence_lab`, `cross_section`, `tune_defaults`, … — each one regenerates a document's tables. |
+| **Benches** | `scripts/*` (21) | `analysis`, `strategy_sweep`, `entry_lab`, `swing_lab`, `rl_lab`, `confluence_lab`, `cross_section`, `tune_defaults`, … — each one regenerates a document's tables. |
 
 </details>
 
@@ -241,7 +241,7 @@ deleted, and a test enforces that. `git log --diff-filter=D --name-only` is the 
 
 Two views that ask two different questions, not two strategies:
 
-- **Single asset** — loads a symbol from the exchange, runs a strategy from a 13-entry menu (12 when no model artifact is on disk), prices
+- **Single asset** — loads a symbol from the exchange, runs a strategy from a 14-entry menu (13 when no model artifact is on disk), prices
   every trade with commissions. It picks *when* to be in.
 - **Cross-asset rotation** — reads the universe from the local store, ranks it by relative strength,
   holds the top names. It picks *which*. It uses no network, so in production it says so instead of
@@ -267,10 +267,10 @@ where the speed comes from — **4,295 ms → 125 ms** for the whole simulator, 
 
 ## ⚙️ Engineering
 
-- **415 test functions across 40 suites, 1,214 collected cases** (parametrisation does the rest), all
+- **437 test functions across 43 suites, 1,276 collected cases** (parametrisation does the rest), all
   green in CI; five skip in a clean clone because they need a trained model or the candle store. No network, no candle store, no model artifact required: synthetic data and
   monkeypatching throughout.
-- **A golden master pins behaviour, not coverage.** `tests/test_simulator_golden.py` compares 21
+- **A golden master pins behaviour, not coverage.** `tests/test_simulator_golden.py` compares 27
   functions across four synthetic market scenarios against a committed JSON. It must pass before a
   change to `trading/` and pass again afterwards **without being regenerated** — regenerating accepts
   any difference, including a regression. The scenarios are not interchangeable: removing one
@@ -344,7 +344,7 @@ A leaner image for the page alone is not obtained by dropping pyarrow: `streamli
 
 </details>
 
-The remaining commands — the other trainers, the strategy sweeps, the 20 measurement benches — are
+The remaining commands — the other trainers, the strategy sweeps, the 21 measurement benches — are
 in [`CLAUDE.md`](CLAUDE.md) and in the READMEs of [`scripts/`](scripts/) and
 [`src/cryptofarm/ml/`](src/cryptofarm/ml/).
 
@@ -355,19 +355,24 @@ The full list, in priority order, is at the top of [`HANDOFF.md`](.claude/docs/H
 1. **A forward window nobody has looked at.** The entry model and the RL policy were trained on a
    store ending 2026-08-19; every candle after it is out of sample for both, and none has been
    measured. The swing structure rule is clean only on what accrues after 2026-11-21.
-2. **The confluence grid with and without the `modello` voter**, same assets, same window. It is the
+2. **«Open/Close EMA» at the maker fee.** The signal the defective «Trend Zones» measured — EMA of
+   the close above EMA of the open, ~0.07% gross a trade at 15m — is back in the menu with up to
+   three lengths voting, and the project now prices at the 0.02% maker fee with a limit-order fill
+   model. `scripts/open_close_lab.py` has the grid and the pass criterion declared before running;
+   it needs the store (`.claude/docs/open-close-ema.md`).
+3. **The confluence grid with and without the `modello` voter**, same assets, same window. It is the
    only way to say whether the model *adds* to the strategy or merely reduces its exposure. Same for
    the RL policy; neither has been done.
-3. **The block control.** The random control samples overlapping rows across symbols; on
+4. **The block control.** The random control samples overlapping rows across symbols; on
    `swing_model` a weekly block bootstrap already moved a verdict once. Until that is redone, the
    entry model's numbers are strong but not yet "significant".
-4. **Below 5 minutes nothing is measured**, and below the hour **no measurement in this project has
+5. **Below 5 minutes nothing is measured**, and below the hour **no measurement in this project has
    ever found anything that beats passive holding** — the 15m defaults are the best among those
    tried, not good.
-5. **`live_bot.py` starts its `while True` at import**, with no `main()` and no signal handling,
+6. **`live_bot.py` starts its `while True` at import**, with no `main()` and no signal handling,
    which is why it is deliberately *not* a compose service: a container restarting on its own would
    put it back to placing orders unsupervised. That refactor comes first.
-6. **A known defect.** `buy_sell_limits_simulation` reads a `MACD` column still commented out in
+7. **A known defect.** `buy_sell_limits_simulation` reads a `MACD` column still commented out in
    `add_technical_indicator`, so it raises `KeyError` on call. No menu entry reaches it; making it
    usable means restoring the indicator **and** adding the entry.
 

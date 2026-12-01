@@ -17,7 +17,8 @@ Whoever wants to understand *how far the project has got*, in chronological orde
 `backtest-strategie.md` → `strategie-nuove.md` → `ricerca-quant-ml.md` → `strategia-confluenza.md`
 → `politica-rl.md` → `modello-swing.md` → **`modello-ingresso.md`**, which is the only one with
 numbers that pass the matched-exposure control. `pivot-study.md` comes after it in time: a rule read on the swing
-hierarchy that gets close to that control and does not pass it.
+hierarchy that gets close to that control and does not pass it. `open-close-ema.md` changes how
+everything after it is priced: maker costs with a fill model, and buy & hold by windows.
 
 Whoever is about to touch labels or training reads **`labeling-strategy.md`** first: it is the
 document a whole family of models depends on.
@@ -38,6 +39,7 @@ document a whole family of models depends on.
 | [`modello-swing.md`](modello-swing.md) | **the AI model redone and measured** (2026-08-28). The audit that closed the leg model (§1), the label and why 93% of that target is free, and the measurements for which the signal exists but **does not beat chance at matched exposure** (1 symbol out of 15). §5.4: what was wired in and what deliberately was not. |
 | [`modello-ingresso.md`](modello-ingresso.md) | **the model leading today, wired in** (2026-08-29). It changes the question: not "how close are we to an extreme" but "what does buying here return". The lever is **selectivity**, not accuracy. These are the project's first numbers that pass the matched-exposure control: +2.071% net per trade out of sample, 14/15 symbols profitable, 100th percentile. The fast one trades, the slow one gates it. |
 | [`pivot-study.md`](pivot-study.md) | **the pivot study and the swing structure strategy** (2026-11-21). The legs between the market's turns, with a window and without one; the swing hierarchy dated live; Wyckoff's rules on it, 192 cells; the last point of support in the simulator's menu. 98th / 94th percentile against matched random placement: **a candidate, not a result**. The 192-cell sweep itself is not in the repository. |
+| [`open-close-ema.md`](open-close-ema.md) | **(2026-12-01) costs and the benchmark, changed with the user, and «Open/Close EMA».** The 0.02% maker fee as the base with a limit-order fill model; buy & hold compared window by window; the signal the defective «Trend Zones» measured, back as a strategy with a grid and a pass criterion declared before running. Not yet measured on real candles. |
 | [`MAPPA-modello-ai.md`](MAPPA-modello-ai.md) | **a pre-registration**: the success criteria of the AI-model work, declared *before* the measurements. It is here on purpose, to check the target was not moved after seeing it — and it moved twice. It is not a specification to execute. |
 
 ## Rules

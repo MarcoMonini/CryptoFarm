@@ -2,7 +2,7 @@
 
 A single file: **`simulator_golden.json`**, the expectation of `../test_simulator_golden.py`.
 
-It holds the output of 21 functions of `trading/simulator.py` and its modules over four synthetic
+It holds the output of 27 functions of `trading/simulator.py` and its modules over four synthetic
 market scenarios (trend, sideways, regimes, spikes). It is not a configuration file and is not edited
 by hand: it is regenerated with
 

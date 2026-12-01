@@ -204,8 +204,9 @@ def maker_fills(
     - **vendita**: limite in vendita a `p`, eseguito se il massimo sale sopra `p`. Un'uscita non si
       puo' saltare: se non viene eseguita si chiude a mercato al close dell'ultima barra di attesa,
       pagando la commissione taker;
-    - se il segnale opposto arriva prima che l'ordine d'ingresso sia eseguito, l'ordine si cancella
-      e cadono entrambi.
+    - se il segnale opposto arriva al close di una barra **precedente** a quella dell'esecuzione,
+      l'ordine si cancella e cadono entrambi. Sulla barra stessa dell'esecuzione no: l'ordine e'
+      stato eseguito dentro la barra, prima che quel close esistesse.
 
     La differenza di commissione del ripiego taker (`taker_fee - maker_fee`) viene **incorporata nel
     prezzo** (piu' alto in acquisto, piu' basso in vendita), cosi' i motori esistenti, che conoscono
@@ -260,7 +261,10 @@ def maker_fills(
             opposto = eventi[k + 1] if k + 1 < len(eventi) and eventi[k + 1][1] == 1 else None
             t_opposto = int(index.get_indexer([opposto[0]])[0]) if opposto else n
             ultima = min(t + patience, n - 1)
-            if j is not None and j < t_opposto:
+            # `<=`, non `<`: l'ordine si esegue *dentro* la barra `j`, prima del close su cui nasce il
+            # segnale opposto. Con `<` cadevano proprio i trade che si invertono alla barra dopo --
+            # i perdenti -- e il maker batteva il lordo: un'occhiata al futuro, trovata cosi'.
+            if j is not None and j <= t_opposto:
                 acquisti.append((index[j], prezzo, *resto))
                 conteggi["ingressi_maker"] += 1
                 in_posizione = True
