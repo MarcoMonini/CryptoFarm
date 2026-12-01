@@ -122,6 +122,8 @@ STRATEGIES = {
     "green_candles_simulation": strategies.green_candles_simulation,
     "supertrend_simulation": strategies.supertrend_simulation,
     "trend_zone_simulation": strategies.trend_zone_simulation,
+    # Tre lunghezze con isteresi: copre il conteggio dei voti, che con una lunghezza sola non esiste.
+    "open_close_ema_simulation": lambda f: strategies.open_close_ema_simulation(f, (5, 20, 50), 2, 0),
 }
 
 KEYS = [
@@ -133,6 +135,10 @@ KEYS = [
     "simulate_trading_with_commisions",
     "simulate_trading_with_commisions_multiple_buy",
     "simulate_positions",
+    "calmar",
+    "finestre_contro_buy_hold",
+    "sintesi_contro_buy_hold",
+    "maker_fills",
     *(
         f"{scenario}/{name}"
         for scenario in SCENARIOS
@@ -142,6 +148,7 @@ KEYS = [
             "identify_trend_zones",
             "bullish_condition",
             "bearish_condition",
+            "corpo_medio",
             *STRATEGIES,
         )
     ),
@@ -162,6 +169,7 @@ def build_snapshot() -> dict:
         probes = [i for i in (210, 250, 300, 350, 500) if i < len(table)]
         snapshot[f"{scenario}/bullish_condition"] = [bool(strategies.bullish_condition(table, i)) for i in probes]
         snapshot[f"{scenario}/bearish_condition"] = [bool(strategies.bearish_condition(table, i)) for i in probes]
+        snapshot[f"{scenario}/corpo_medio"] = [round(float(strategies.corpo_medio(table, 20)[i]), 8) for i in probes]
         # `latest_bands` e' il nucleo numpy su cui gira `simulate_candles`: va fissato anche lui.
         closes = table["Close"].to_numpy()
         snapshot[f"{scenario}/latest_bands"] = [
@@ -187,6 +195,13 @@ def build_snapshot() -> dict:
     indice = pd.date_range("2024-01-01", periods=len(curva), freq="1D", name="Open time")
     snapshot["drawdown"] = round(float(pnl.drawdown(curva)), 8)
     snapshot["annualised"] = [round(float(v), 8) for v in pnl.annualised(curva, indice)]
+    snapshot["calmar"] = round(float(pnl.calmar(curva, indice)), 8)
+    asset = 100.0 * np.exp(np.cumsum(np.random.default_rng(7).normal(0.0004, 0.03, len(curva))))
+    finestre = pnl.finestre_contro_buy_hold(curva, asset, indice, "MS")
+    snapshot["finestre_contro_buy_hold"] = [[round(float(v), 8) for v in riga] for riga in finestre.to_numpy()]
+    snapshot["sintesi_contro_buy_hold"] = {
+        k: round(float(v), 8) for k, v in pnl.sintesi_contro_buy_hold(finestre).items()
+    }
 
     # `simulate_candles` ricalcola gli indicatori a ogni candela: e' troppo lento per girare su
     # tutti gli scenari, quindi resta su una finestra corta.
@@ -206,6 +221,14 @@ def build_snapshot() -> dict:
 
     # Il motore a due versi: gli stessi segnali riscritti come cambi di posizione, piu'
     # un'inversione diretta da lungo a corto, che nel formato a due liste non e' esprimibile.
+    # Gli stessi segnali passati dall'esecuzione maker: quali ordini limite sarebbero stati eseguiti.
+    regimi = scenario_frame("regimi")
+    acquisti, vendite, conteggi = pnl.maker_fills(regimi, buy, sell)
+    snapshot["maker_fills"] = {
+        "segnali": _signals((acquisti, vendite)),
+        "conteggi": conteggi,
+    }
+
     events = [(time, price, 1) for time, price in buy[:20]]
     events += [(time, price, 0) for time, price in sell[:20]]
     events.sort(key=lambda event: event[0])

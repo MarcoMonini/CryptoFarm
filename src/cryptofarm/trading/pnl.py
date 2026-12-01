@@ -14,6 +14,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+# Commissione per gamba, in percento: il costo **maker** dei futures USDⓈ-M di Binance al VIP 0
+# (0,02%; 0,018% pagando in BNB). Base scelta con l'utente il 2026-12-01 al posto dello 0,1% spot
+# taker usato fino ad allora: simulare con il costo peggiore scartava strategie che con l'ordine
+# limite pagano. Attenzione al rovescio: il costo maker presuppone che l'ordine limite venga
+# eseguito, e `maker_fills` dice quali lo sarebbero davvero. `config.FEE_PERCENT` ne e' una
+# copia letterale (config non importa niente per disegno) e un test le tiene uguali.
+FEE_PERCENT = 0.02
+
 # Un segnale e' `(quando, prezzo)`, e puo' portare **altri elementi dopo**: la confluenza ci
 # attacca la spiegazione di chi l'ha generato, che il grafico mostra al passaggio del mouse. Da
 # qui lo `[:2]` su ogni scompattamento: il motore legge i due che gli servono e ignora il resto,
@@ -21,7 +29,7 @@ import pandas as pd
 
 
 def simulate_trading_with_commisions(
-    buy_signals: list, sell_signals: list, wallet: float = 100, fee_percent: float = 0.1
+    buy_signals: list, sell_signals: list, wallet: float = 100, fee_percent: float = FEE_PERCENT
 ):
     operations = []
     holding = False  # Flag che indica se stiamo detenendo l'asset
@@ -77,7 +85,7 @@ def simulate_trading_with_commisions(
 
 
 def simulate_trading_with_commisions_multiple_buy(
-    buy_signals: list, sell_signals: list, wallet: float = 100, fee_percent: float = 0.1
+    buy_signals: list, sell_signals: list, wallet: float = 100, fee_percent: float = FEE_PERCENT
 ):
     operations = []
     holding = False  # Flag che indica se stiamo detenendo l'asset
@@ -160,6 +168,126 @@ def simulate_trading_with_commisions_multiple_buy(
 
 
 # -------------------------------------------------------------------------------------------------
+# Esecuzione maker: quali ordini limite sarebbero stati eseguiti davvero
+# -------------------------------------------------------------------------------------------------
+
+# Commissione taker per gamba dei futures USDⓈ-M di Binance al VIP 0. Serve solo a prezzare il
+# ripiego: un'uscita il cui ordine limite non viene eseguito va chiusa comunque, a mercato.
+TAKER_FEE_PERCENT = 0.05
+
+
+def maker_fills(
+    df: pd.DataFrame,
+    buy_signals: list,
+    sell_signals: list,
+    patience: int = 1,
+    entry_fallback: str = "skip",
+    through: bool = True,
+    maker_fee: float = FEE_PERCENT,
+    taker_fee: float = TAKER_FEE_PERCENT,
+) -> tuple[list, list, dict]:
+    """Riscrive i segnali come li avrebbe eseguiti un ordine **limite** al prezzo del segnale.
+
+    Il costo maker presuppone che l'ordine limite venga eseguito. Senza questo filtro i motori
+    eseguono sempre al prezzo del segnale, cioe' assumono il costo maker *e* l'esecuzione certa del
+    taker: il meglio dei due mondi, che non esiste. Per una strategia di momentum e' il caso peggiore,
+    perche' l'ordine limite viene eseguito quando il prezzo torna indietro -- sui trade che vanno
+    male -- e manca quelli che partono subito.
+
+    Regola, per ogni segnale alla barra `t` al prezzo `p`:
+
+    - **acquisto**: limite in acquisto a `p`, valido per le `patience` barre successive. Eseguito
+      alla prima barra il cui minimo scende **sotto** `p` (`through=True`, prudente: toccare il
+      prezzo non basta, in coda davanti ci sono altri) o lo tocca (`through=False`). Se non viene
+      eseguito, con `entry_fallback="skip"` il trade non esiste e cade anche la sua uscita; con
+      `"taker"` si entra al close dell'ultima barra di attesa pagando la differenza di commissione;
+    - **vendita**: limite in vendita a `p`, eseguito se il massimo sale sopra `p`. Un'uscita non si
+      puo' saltare: se non viene eseguita si chiude a mercato al close dell'ultima barra di attesa,
+      pagando la commissione taker;
+    - se il segnale opposto arriva prima che l'ordine d'ingresso sia eseguito, l'ordine si cancella
+      e cadono entrambi.
+
+    La differenza di commissione del ripiego taker (`taker_fee - maker_fee`) viene **incorporata nel
+    prezzo** (piu' alto in acquisto, piu' basso in vendita), cosi' i motori esistenti, che conoscono
+    una sola commissione, la pagano senza cambiare firma.
+
+    I segnali vanno alternati, acquisto-vendita, come li accoppiano `simulate_trading_with_commisions`;
+    eventuali elementi dopo `(quando, prezzo)` si conservano. Restituisce `(acquisti, vendite,
+    conteggi)`, dove i conteggi dicono quanti ingressi e uscite sono stati eseguiti come maker, quanti
+    ingressi sono caduti e quante uscite sono andate a mercato.
+    """
+    if entry_fallback not in ("skip", "taker"):
+        raise ValueError(f"entry_fallback deve essere 'skip' o 'taker', non {entry_fallback!r}")
+    patience = max(int(patience), 1)
+    index = df.index
+    lows = df["Low"].to_numpy(dtype=float)
+    highs = df["High"].to_numpy(dtype=float)
+    closes = df["Close"].to_numpy(dtype=float)
+    n = len(df)
+    surcharge = (taker_fee - maker_fee) / 100.0
+
+    eventi = sorted(
+        [(s[0], 0, s) for s in buy_signals] + [(s[0], 1, s) for s in sell_signals],
+        key=lambda e: (e[0], e[1]),
+    )
+    conteggi = {"ingressi_maker": 0, "ingressi_taker": 0, "ingressi_caduti": 0, "uscite_maker": 0, "uscite_taker": 0}
+    acquisti, vendite = [], []
+
+    def _esegui(t: int, prezzo: float, compra: bool) -> int | None:
+        """La prima barra dopo `t`, entro la pazienza, che attraversa il limite; altrimenti None."""
+        for j in range(t + 1, min(t + patience, n - 1) + 1):
+            if compra and (lows[j] < prezzo if through else lows[j] <= prezzo):
+                return j
+            if not compra and (highs[j] > prezzo if through else highs[j] >= prezzo):
+                return j
+        return None
+
+    in_posizione = False
+    ultima_uscita = -1  # barra dell'ultima uscita eseguita: prima di li' non si e' liberi di entrare
+    k = 0
+    while k < len(eventi):
+        quando, lato, segnale = eventi[k]
+        t = int(index.get_indexer([quando])[0])
+        prezzo = float(segnale[1])
+        resto = tuple(segnale[2:])
+        if t < 0:
+            raise KeyError(f"segnale fuori dalle candele: {quando}")
+        if lato == 0 and not in_posizione:
+            # Con pazienza > 1 l'uscita precedente puo' essere eseguita dopo questo segnale: l'ordine
+            # d'ingresso parte solo quando la posizione e' davvero chiusa.
+            t = max(t, ultima_uscita)
+            j = _esegui(t, prezzo, compra=True)
+            opposto = eventi[k + 1] if k + 1 < len(eventi) and eventi[k + 1][1] == 1 else None
+            t_opposto = int(index.get_indexer([opposto[0]])[0]) if opposto else n
+            ultima = min(t + patience, n - 1)
+            if j is not None and j < t_opposto:
+                acquisti.append((index[j], prezzo, *resto))
+                conteggi["ingressi_maker"] += 1
+                in_posizione = True
+            elif entry_fallback == "taker" and ultima < t_opposto and ultima > t:
+                acquisti.append((index[ultima], closes[ultima] * (1 + surcharge), *resto))
+                conteggi["ingressi_taker"] += 1
+                in_posizione = True
+            else:
+                conteggi["ingressi_caduti"] += 1
+                if opposto is not None:
+                    k += 1  # cade anche l'uscita di un trade mai aperto
+        elif lato == 1 and in_posizione:
+            j = _esegui(t, prezzo, compra=False)
+            if j is not None:
+                vendite.append((index[j], prezzo, *resto))
+                conteggi["uscite_maker"] += 1
+            else:
+                j = min(t + patience, n - 1)
+                vendite.append((index[j], closes[j] * (1 - surcharge), *resto))
+                conteggi["uscite_taker"] += 1
+            ultima_uscita = j
+            in_posizione = False
+        k += 1
+    return acquisti, vendite, conteggi
+
+
+# -------------------------------------------------------------------------------------------------
 # Posizioni con verso: long, flat, short
 # -------------------------------------------------------------------------------------------------
 
@@ -175,7 +303,7 @@ CARRY_DAILY_PERCENT = 0.03
 def simulate_positions(
     events: list,
     wallet: float = 100,
-    fee_percent: float = 0.1,
+    fee_percent: float = FEE_PERCENT,
     carry_daily_percent: float = CARRY_DAILY_PERCENT,
     leverage: float = 1.0,
 ) -> list:
@@ -275,3 +403,63 @@ def annualised(equity: np.ndarray, index: pd.DatetimeIndex) -> tuple[float, floa
     volatility = float(daily.std() * np.sqrt(365) * 100)
     sharpe = float(daily.mean() / daily.std() * np.sqrt(365))
     return cagr, volatility, sharpe
+
+
+def finestre_contro_buy_hold(
+    equity: np.ndarray, closes: np.ndarray, index: pd.DatetimeIndex, frequenza: str = "MS"
+) -> pd.DataFrame:
+    """Rendimento della strategia e del buy & hold **finestra per finestra** di calendario.
+
+    Un solo confronto sull'intero periodo e' deciso dalla data d'inizio: partire prima di un rialzo
+    del +7.947% lo rende imbattibile per chiunque stia fuori dal mercato una parte del tempo. Qui
+    ogni finestra (`"MS"` mese, `"6MS"` semestre, qualunque frequenza di `resample`) riparte da zero:
+    il rendimento e' quello dal valore di fine finestra precedente a quello di fine finestra, per la
+    strategia e per l'asset tenuto. Le finestre non si sovrappongono, quindi si possono contare.
+
+    Restituisce una riga per finestra con `strategia_%`, `buy_hold_%` ed `eccesso_%`.
+    """
+    serie = pd.DataFrame({"strategia": np.asarray(equity, dtype=float), "asset": closes}, index=index)
+    fine = serie.resample(frequenza).last().dropna()
+    inizio = pd.concat([serie.iloc[[0]], fine.iloc[:-1]])
+    inizio.index = fine.index
+    rendimenti = (fine / inizio - 1) * 100
+    return pd.DataFrame(
+        {
+            "strategia_%": rendimenti["strategia"],
+            "buy_hold_%": rendimenti["asset"],
+            "eccesso_%": rendimenti["strategia"] - rendimenti["asset"],
+        }
+    )
+
+
+def sintesi_contro_buy_hold(finestre: pd.DataFrame) -> dict:
+    """Le quattro letture di `finestre_contro_buy_hold`, quelle che non dipendono dalla data d'inizio.
+
+    - `eccesso_mediano_%` e `finestre_vinte_%`: batte il buy & hold con regolarita', o in un periodo
+      solo?
+    - `cattura_rialzi` e `cattura_ribassi`: il rendimento medio della strategia nelle finestre in cui
+      l'asset sale (scende) diviso quello dell'asset nelle stesse. Una strategia che prende 0,6 dei
+      rialzi e 0,3 dei ribassi perde quasi ogni finestra di mercato toro e vale comunque la pena:
+      senza questa separazione le finestre di mercato toro premiano il buy & hold per costruzione.
+    """
+    su = finestre[finestre["buy_hold_%"] > 0]
+    giu = finestre[finestre["buy_hold_%"] < 0]
+
+    def _cattura(parte: pd.DataFrame) -> float:
+        media = parte["buy_hold_%"].mean()
+        return float(parte["strategia_%"].mean() / media) if len(parte) and media else float("nan")
+
+    return {
+        "finestre": int(len(finestre)),
+        "eccesso_mediano_%": float(finestre["eccesso_%"].median()) if len(finestre) else float("nan"),
+        "finestre_vinte_%": float((finestre["eccesso_%"] > 0).mean() * 100) if len(finestre) else float("nan"),
+        "cattura_rialzi": _cattura(su),
+        "cattura_ribassi": _cattura(giu),
+    }
+
+
+def calmar(equity: np.ndarray, index: pd.DatetimeIndex) -> float:
+    """CAGR diviso drawdown massimo: quanto rende per ogni punto di caduta sopportata."""
+    cagr, _, _ = annualised(np.asarray(equity, dtype=float), index)
+    dd = drawdown(np.asarray(equity, dtype=float))
+    return float(cagr / dd) if dd > 0 and np.isfinite(cagr) else float("nan")

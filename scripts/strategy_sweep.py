@@ -49,12 +49,13 @@ from ta.volatility import AverageTrueRange
 from cryptofarm.data.klines import load_klines
 from cryptofarm.paths import PROJECT_ROOT
 from cryptofarm.trading import strategies as strat
+from cryptofarm.trading.pnl import FEE_PERCENT as PNL_FEE_PERCENT
 from cryptofarm.trading.pnl import annualised, drawdown, simulate_trading_with_commisions
 
 SYMBOL = "BTCUSD"
 SINCE = "2017-01-01"  # prima di questa data la fonte e' fatta per meta' di barre piatte
 WALLET = 100.0
-FEE_PERCENT = 0.1  # commissione per gamba, il default della pagina
+FEE_PERCENT = PNL_FEE_PERCENT  # per gamba, la stessa base della pagina (maker, 0,02%); fino al 2026-12-01 era 0,1
 # Il PSAR ha due parametri, `step` e `max_step`, ma i widget che li muovevano sono commentati in
 # `simulator.py`: la pagina usa sempre i default di `trading_analysis`, e questi sono quelli.
 PSAR_STEP = 0.01

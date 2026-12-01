@@ -21,7 +21,7 @@ from cryptofarm.trading.market_data import (
     get_market_data,
     get_market_data_between_dates,
 )
-from cryptofarm.trading.pnl import simulate_positions, simulate_trading_with_commisions
+from cryptofarm.trading.pnl import FEE_PERCENT, simulate_positions, simulate_trading_with_commisions
 from cryptofarm.trading.strategies import identify_trend_zones
 
 # Disattiva i FutureWarning
@@ -74,7 +74,7 @@ def trading_analysis(
     valori: dict,
     strategia: str = panels.VUOTA,
     time_hours: int = 24,
-    fee_percent: float = 0.1,
+    fee_percent: float = FEE_PERCENT,
     show: bool = True,
     market_data=None,
 ):
@@ -586,6 +586,11 @@ if __name__ == "__main__":
     time_hours = col2.number_input(label="Hours of history", **config.TIME_HOURS)
     symbol = asset + currency
     wallet = st.sidebar.number_input(label=f"Wallet ({currency})", **config.WALLET)
+    fee_percent = st.sidebar.number_input(
+        label="Fee per leg %",
+        help="0.02% is the Binance USD-M futures maker fee at VIP 0. It assumes the limit order fills.",
+        **config.FEE_PERCENT.widget,
+    )
 
     if st.sidebar.button("FETCH CANDLES", use_container_width=True, type="primary"):
         st.session_state["df"], _ = get_market_data(asset=symbol, interval=interval, time_hours=time_hours)
@@ -889,7 +894,7 @@ if __name__ == "__main__":
             valori=valori,
             strategia=strategia,
             time_hours=time_hours,
-            fee_percent=0.1,
+            fee_percent=fee_percent,
             market_data=st.session_state["df"],
         )
         with text_placeholder.container():

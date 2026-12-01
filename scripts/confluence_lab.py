@@ -55,6 +55,7 @@ import pandas as pd
 from cryptofarm.paths import PROJECT_ROOT
 from cryptofarm.trading import confluence, rotation, strategies_ls
 from cryptofarm.trading.indicators_extra import ExtraCache
+from cryptofarm.trading.pnl import FEE_PERCENT as PNL_FEE_PERCENT
 from cryptofarm.trading.pnl import annualised, drawdown, simulate_positions
 from cryptofarm.trading.portfolio import curva_capitale, simulate_shared_capital
 from cryptofarm.trading.voters import PAVIMENTO_DEL_VOTO
@@ -64,7 +65,7 @@ INTERVALLO = "15m"
 DA = "2021-01-01"
 CAPITALE = 100.0
 # Una strategia che puo' andare corta si esegue sui perpetui: listino taker 0,045%, maker sotto.
-COMMISSIONE = 0.05
+COMMISSIONE = PNL_FEE_PERCENT  # per gamba, maker 0,02%; fino al 2026-12-01 era 0,05 (`--fee 0.05` rifa i numeri vecchi)
 MANTENIMENTO = 0.03
 USCITA = PROJECT_ROOT / "analysis_cache" / "confluence"
 

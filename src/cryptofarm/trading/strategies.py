@@ -795,6 +795,71 @@ def trend_zone_simulation(df):
     return buy_signals, sell_signals
 
 
+def corpo_medio(df: pd.DataFrame, lunghezza: int) -> np.ndarray:
+    """La media esponenziale del corpo della candela (close - open), in punti base del close.
+
+    E' la stessa cosa di `EMA(close, n) - EMA(open, n)`: la media esponenziale e' lineare, quindi la
+    differenza delle due medie e' la media della differenza. Positiva quando, pesando di piu' le
+    candele recenti, i corpi verdi prevalgono su quelli rossi. Divisa per il close per poter
+    confrontare asset e anni con prezzi diversi; le prime `lunghezza - 1` barre sono NaN, come
+    nell'`EMAIndicator` di `ta` con cui la versione originale la calcolava.
+    """
+    corpo = (df["Close"] - df["Open"]).ewm(span=int(lunghezza), adjust=False, min_periods=int(lunghezza)).mean()
+    return (corpo / df["Close"] * 1e4).to_numpy(dtype=float)
+
+
+def open_close_ema_simulation(
+    df: pd.DataFrame,
+    lunghezze: tuple[int, ...] = (10,),
+    voti_ingresso: int | None = None,
+    voti_uscita: int | None = None,
+) -> tuple[list, list]:
+    """«Open/Close EMA»: long quando la media del close sta sopra la media dell'open.
+
+    Nasce da un difetto: fino ad agosto 2026 «Trend Zones» confrontava `EMA20` con una colonna
+    `EMA200` che era in realta' l'EMA dell'**open** sulla stessa finestra. Corretta quella, il segnale
+    originale e' sparito dal menu, ma misurava qualcosa: su BTC 15m 2017-2026 senza commissioni
+    faceva +10.672% (`.claude/docs/backtest-strategie.md` §6), e perdeva tutto per la frequenza --
+    circa 0,07% lordo a operazione contro lo 0,2% di commissioni di allora. Qui torna come
+    strategia a se', con il nome di quello che fa.
+
+    Ogni lunghezza in `lunghezze` vota rialzo quando `corpo_medio > 0`. Si entra quando i voti al
+    rialzo sono almeno `voti_ingresso` (default: tutte le lunghezze d'accordo) e si esce quando
+    scendono a `voti_uscita` o meno (default: `voti_ingresso - 1`, cioe' appena una cambia idea).
+    Un `voti_uscita` piu' basso e' un'isteresi: si resta dentro finche' non sono in tanti a dire
+    di uscire, e la frequenza cala. Con una sola lunghezza e i default la regola e' esattamente la
+    vecchia: dentro sopra, fuori a parita' o sotto. Una lunghezza a 0 o negativa e' spenta.
+
+    Legge solo barre chiuse fino a `i` compresa ed esegue al close di `i`, come le altre `close_*`.
+    """
+    attive = tuple(int(n) for n in lunghezze if int(n) > 0)
+    if not attive:
+        return [], []
+    voti_ingresso = len(attive) if voti_ingresso is None else int(voti_ingresso)
+    voti_ingresso = min(max(voti_ingresso, 1), len(attive))
+    voti_uscita = voti_ingresso - 1 if voti_uscita is None else int(voti_uscita)
+    voti_uscita = min(max(voti_uscita, 0), voti_ingresso - 1)
+
+    # NaN > 0 e' False: una media non ancora formata non vota.
+    corpi = [corpo_medio(df, n) for n in attive]
+    voti = np.sum([c > 0 for c in corpi], axis=0)
+    pronta = np.all([np.isfinite(c) for c in corpi], axis=0)
+    index = df.index
+    closes = df["Close"].to_numpy()
+    buy_signals, sell_signals = [], []
+    holding = False
+    for i in range(1, len(df)):
+        if not pronta[i]:
+            continue
+        if not holding and voti[i] >= voti_ingresso:
+            buy_signals.append((index[i], float(closes[i])))
+            holding = True
+        elif holding and voti[i] <= voti_uscita:
+            sell_signals.append((index[i], float(closes[i])))
+            holding = False
+    return buy_signals, sell_signals
+
+
 def get_green_red_percentage(df: pd.DataFrame):
     # calcola la percentuale di candele verdi dopo una candela verde e dopo una candela rossa
     green = 0
