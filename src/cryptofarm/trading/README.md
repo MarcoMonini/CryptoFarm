@@ -18,9 +18,10 @@ config, panels, tuned_defaults → simulator
 
 | file | lines | what it is for |
 |---|---|---|
-| `hourly_rotation.py` | 751 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit — the page view comes next (`.claude/docs/hourly-rotation.md`) |
-| `config.py` | 317 | the widgets' starting values and the menu lists. No logic |
-| `market_data.py` | 304 | point downloads from Binance for the page (the public REST, not the dumps) |
+| `hourly_rotation.py` | 776 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
+| `rotation_view.py` | 622 | the page's *Hourly rotation* view: sidebar with every parameter, summary, capital vs references, ranking heatmap, one candlestick chart per asset with every buy and sell, trades table |
+| `config.py` | 309 | the widgets' starting values and the menu lists. No logic |
+| `market_data.py` | 346 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe |
 | `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
 | `indicators_extra.py` | 186 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
 | `strategies.py` | 913 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
@@ -33,7 +34,7 @@ config, panels, tuned_defaults → simulator
 | `rotation.py` | 214 | cross-sectional rotation: it chooses *which* asset, not *when* |
 | `panels.py` | 1494 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
 | `tuned_defaults.py` | 61 | **generated** by `scripts/tune_defaults.py`: measured starting values, per interval |
-| `simulator.py` | 948 | the Streamlit page, two views |
+| `simulator.py` | 811 | the Streamlit page, two views |
 | `live_bot.py` | 472 | the headless bot that places real orders |
 | `decomposer.py` | 1,667 | a second Streamlit page, from TradingVision: what one pair's candles look like, before any model |
 | `candle_features.py` | 313 | TradingVision's 29 candidate columns, copied unchanged: the decomposer's indicator section reads them |
@@ -52,7 +53,10 @@ test pins the two together, and without it the page would draw one label while t
 another.
 
 **`market_data.py`** — `get_market_data`, `get_market_data_between_dates`, `download_market_data`,
-`interval_to_minutes`.
+`interval_to_minutes` (handles `"1d"` since 2026-12-02; it returned 0 and the page's daily interval
+failed), `get_universe_data` (several symbols, its own cache of 4 entries, errors per symbol instead
+of silence) and `solo_chiuse`, which drops the candle still forming: the REST returns it last, and
+deciding on it is deciding on a close that will change.
 
 **`indicators.py`** — `add_technical_indicator`, `latest_bands`, `calculate_latest_indicators`.
 `_atr_ema` replicates `ta` 0.11's formulas in numpy line by line and is what makes
@@ -133,8 +137,13 @@ enough, because at least one strategy takes the moving averages with a variable 
 tree analysis does not see.
 
 **`simulator.py`** — `available_strategies`, `trading_analysis` (*Single asset* view),
-`rotation_page` and `rotation_analysis` (*Cross-asset rotation* view), `modello_di_sessione`,
-`modelli_dingresso`, `universo_di_sessione`.
+`modello_di_sessione`, `modelli_dingresso`. The *Hourly rotation* view is `rotation_view.pagina`.
+
+**`rotation_view.py`** — `barra_laterale` (every widget, keys prefixed `hr_`; starting values read from
+`hourly_rotation.Parametri`, the only place they are written), `carica` (exchange by default, local
+store on request; always `riscaldamento(p)` extra hours and BTC as the reference), `figura_capitale`,
+`figura_classifica`, `figura_candele`, `tabella_operazioni`, `riepilogo`, `pagina`. Replaced the weekly
+rotation view on 2026-12-02; `rotation.py` stays for the measurements in `ricerca-quant-ml.md`.
 
 **`decomposer.py`** — `streamlit run src/cryptofarm/trading/decomposer.py`. Reads the local store
 through `klines.load_klines(..., clip=False)` and downloads nothing. Sections: the candles and the

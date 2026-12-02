@@ -130,6 +130,23 @@ def nomi_dei_parametri() -> list[str]:
     return [f.name for f in fields(Parametri)]
 
 
+def riscaldamento(p: Parametri) -> int:
+    """Le barre orarie che servono prima che un asset abbia tutte le componenti e l'idoneita'.
+
+    La pagina ne carica tante in piu' delle ore mostrate, cosi' la finestra visibile e' tutta
+    operabile invece di cominciare con giorni di classifica vuota.
+    """
+    servono = [
+        max(p.trend_orizzonti) + p.trend_volatilita,
+        p.forza_btc_finestra,
+        max(p.struttura_ema_lunga, p.struttura_ema_corta, p.struttura_atr),
+        p.volume_finestra + p.volume_base,
+        p.rsi_finestra,
+        p.idoneita_ema,
+    ]
+    return int(max(servono)) + 24
+
+
 # --- componenti ---------------------------------------------------------------------------------
 
 
@@ -677,17 +694,25 @@ def simula(
 # --- tutto in una chiamata ----------------------------------------------------------------------
 
 
-def ruota(candele: dict[str, pd.DataFrame], giornaliere: dict[str, pd.DataFrame], p: Parametri = Parametri()) -> Esito:
+def ruota(
+    candele: dict[str, pd.DataFrame],
+    giornaliere: dict[str, pd.DataFrame],
+    p: Parametri = Parametri(),
+    riferimento: pd.DataFrame | None = None,
+) -> Esito:
     """Dalle candele orarie (per asset negoziato) e giornaliere (almeno BTC) all'esito.
 
-    `candele` puo' contenere BTC anche se non lo si vuole negoziare: in quel caso lo si passa in
-    `giornaliere` e la sua serie oraria come `candele[RIFERIMENTO]`; chi chiama decide l'universo.
+    Gli asset negoziati sono le chiavi di `candele`. Se BTC non e' fra questi, le sue candele orarie
+    si passano in `riferimento`: servono alla forza contro BTC (C2), non vengono mai comprate.
     """
     if not candele:
         raise ValueError("nessun asset")
     if p.regime_attivo and RIFERIMENTO not in giornaliere:
         raise ValueError("il regime legge le candele giornaliere di BTC, che mancano")
-    btc_close = candele[RIFERIMENTO]["Close"] if RIFERIMENTO in candele else None
+    if RIFERIMENTO in candele:
+        btc_close = candele[RIFERIMENTO]["Close"]
+    else:
+        btc_close = riferimento["Close"] if riferimento is not None else None
     comp = componenti(candele, p, btc_close=btc_close)
     punti = punteggio(comp, p)
     rango = classifica(punti)

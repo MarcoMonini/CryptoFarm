@@ -1,7 +1,8 @@
 # Hourly rotation — specification (draft, 2026-12-02)
 
-**Status: specification approved 2026-12-02 with the changes in §6. Step 2 done: the module
-`trading/hourly_rotation.py` and `tests/test_hourly_rotation.py` (21 tests). Step 3, the page, is next.** Agreed with the user on 2026-12-02 in three
+**Status: specification approved 2026-12-02 with the changes in §6. Steps 2 and 3 done: the module
+`trading/hourly_rotation.py` (23 tests) and the page view `trading/rotation_view.py` (2 AppTest tests). Next: the
+lab of §4.** Agreed with the user on 2026-12-02 in three
 steps: (1) specify every aspect of the strategy, (2) implement its base functions in their own
 module, (3) rebuild the page view that shows it. A model comes later; for now the assets are ranked
 with technical indicators. This document is step 1 and is to be approved before step 2 starts.
@@ -263,3 +264,26 @@ Declared now so that it cannot be shaped by what the page shows:
   daily bar only after it closes; **no look-ahead** with a cut inside a day, for five variants (default,
   stop, taker, breadth, minimum hold); capital reconciling to the cent in both execution modes; a bear
   market that never trades; the maker fill bar by bar; the stop level known one bar earlier.
+
+## 8. Implementation notes (step 3, 2026-12-02)
+
+- **The view** is `trading/rotation_view.py`; `simulator.py` calls `rotation_view.pagina` from the
+  existing switch, now labelled *Hourly rotation*. The weekly view and its `config.ROTATION_*`
+  parameters are gone; `rotation.py` and `scripts/cross_section.py` stay.
+- **Data**: exchange by default through `market_data.get_universe_data` (one symbol after another,
+  errors collected per symbol and shown), local store on request. The candle still forming is
+  dropped (`market_data.solo_chiuse`). `riscaldamento(p)` extra hours are loaded and the window shown
+  starts after them, so it is all tradable. BTC is always loaded, traded or not
+  (`ruota(..., riferimento=...)`).
+- **A defect found on the way**: `market_data.interval_to_minutes("1d")` returned 0, so
+  `get_market_data` refused the daily interval the single-asset menu offers. Fixed; the golden
+  master's `interval_to_minutes` entry changed from 0 to 1440 and nothing else.
+- **Checked rendered, not only tested**: with synthetic candles the page shows the summary, the
+  capital chart with regime shading and slots, the heatmap with held periods, eight candlestick
+  charts with buy/sell markers and hover (quantity, rank, score, exit reason), and the trades table
+  with CSV download. Two layout defects were fixed after looking at it: the legend covering the first
+  chart's title, and sidebar selects truncated in two columns.
+- **First reading of the synthetic run, not a result**: most exits were `ineligible` (close dipping
+  under EMA50 or trend turning non-positive), averaging ~9 h held. If real candles show the same, the
+  eligibility exit is the turnover driver and the place for hysteresis — to be decided on the lab,
+  not on the chart.

@@ -250,3 +250,20 @@ def test_the_stop_fires_on_its_own_rule():
         atr = hr._atr_allineato(f, f.index, 14)
         massimo = max(r.prezzo_ingresso, f["Close"].iloc[entrata:t].max())
         assert f["Close"].iloc[t] < massimo - 1.0 * atr[t - 1]
+
+
+def test_btc_as_a_reference_only_is_never_bought():
+    candele = _universo()
+    giornaliere = _giornaliere(candele)
+    senza_btc = {a: f for a, f in candele.items() if a != "BTC"}
+    esito = hr.ruota(senza_btc, giornaliere, riferimento=candele["BTC"])
+    assert "BTC" not in set(esito.operazioni["asset"]) and "BTC" not in esito.punteggio.columns
+    assert esito.punteggio.notna().any().any()  # C2 still has its reference
+
+
+def test_the_warm_up_covers_every_component():
+    candele = _universo(giorni=60)
+    p = hr.Parametri()
+    punti = hr.punteggio(hr.componenti(candele, p), p)
+    primo = punti.notna().any(axis=1).idxmax()
+    assert candele["BTC"].index.get_loc(primo) <= hr.riscaldamento(p)

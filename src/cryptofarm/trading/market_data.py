@@ -25,6 +25,10 @@ def interval_to_minutes(interval: str) -> int:
         # Intervalli tipo "1h", "2h", ecc.
         hours = int(interval.replace("h", ""))
         return hours * 60
+    elif interval.endswith("d"):
+        # "1d": fino al 2026-12-02 cadeva nel ramo sotto e valeva 0, quindi `get_market_data`
+        # rifiutava l'intervallo giornaliero che il menu della pagina offre.
+        return int(interval.replace("d", "")) * 60 * 24
     else:
         # Se non corrisponde a 'm' o 'h', gestisci come preferisci (o ritorna 0)
         return 0
@@ -160,6 +164,44 @@ def get_market_data(asset: str, interval: str, time_hours: int) -> tuple:
     print(f"Scaricate {len(df)} ({actual_hours} ore) candele reali per {asset} (richieste iniziali: {needed_candles}).")
 
     return df, actual_hours
+
+
+def solo_chiuse(df: pd.DataFrame, interval: str, adesso: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Toglie la candela ancora in formazione: l'ultima che il REST restituisce e' quella corrente.
+
+    Decidere su una barra non chiusa e' decidere su un close che cambiera': nel backtest diventa una
+    barra il cui esito si conosce gia'. L'indice e' l'apertura, in UTC senza fuso come lo scrive
+    `get_market_data`; una barra e' chiusa quando apertura + durata <= adesso.
+    """
+    if df.empty:
+        return df
+    adesso = adesso if adesso is not None else pd.Timestamp.now(tz="UTC").tz_localize(None)
+    durata = pd.Timedelta(minutes=interval_to_minutes(interval))
+    return df[df.index + durata <= adesso]
+
+
+# Un universo intero a ogni ribilanciamento della pagina di rotazione: otto simboli, quindi una cache
+# sua. Condividere quella del singolo asset (`max_entries=8`) la svuoterebbe otto voci alla volta.
+@st.cache_data(ttl=300, max_entries=4)
+def get_universe_data(symbols: tuple[str, ...], interval: str, time_hours: int) -> tuple[dict, dict]:
+    """Le candele **chiuse** di piu' simboli dal REST di Binance.
+
+    Restituisce `(candele per simbolo, errori per simbolo)`: un simbolo che l'exchange non ha nella
+    valuta scelta (una coppia USDC che non esiste) finisce negli errori, mai in silenzio.
+    """
+    candele, errori = {}, {}
+    for simbolo in symbols:
+        try:
+            df, _ = get_market_data.__wrapped__(simbolo, interval, time_hours)
+        except Exception as errore:  # noqa: BLE001 - il motivo va mostrato, non deciso qui
+            errori[simbolo] = f"{type(errore).__name__}: {errore}"
+            continue
+        df = solo_chiuse(df, interval)
+        if df.empty:
+            errori[simbolo] = "no candles returned"
+        else:
+            candele[simbolo] = df
+    return candele, errori
 
 
 # Intervallo storico chiuso: cambia poco, ma la voce non puo' restare in memoria per sempre.

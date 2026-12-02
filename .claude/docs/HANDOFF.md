@@ -25,7 +25,7 @@ candidate, the rest are closed** — each with the measurement that says why.
 | swing model | closed | IC +0.043 out of sample, but wins 1/15 symbols at matched exposure | `modello-swing.md` |
 | confluence, gated and always-in | closed | every parameter is a proxy for trade count; in-sample → out-of-sample Spearman +0.056 | `strategia-confluenza.md` |
 | indicator strategies, short side | closed | below 1h nothing beats passive; out of sample no family does; the short worsens 5/5 | `backtest-strategie.md`, `strategie-nuove.md` |
-| hourly rotation | **not measured yet** — module built, page next | 8 liquid assets ranked every hour on five technical components, BTC's 100-day mean as bear switch; the random-selection control is the first measurement to run | `hourly-rotation.md` |
+| hourly rotation | **not measured yet** — module and page view built | 8 liquid assets ranked every hour on five technical components, BTC's 100-day mean as bear switch; the random-selection control is the first measurement to run | `hourly-rotation.md` |
 | «Open/Close EMA» | **not measured yet** — in the menu | the old defective «Trend Zones» signal: ~0.07% gross a trade at 15m, +10,672% at zero fee on BTC 2017-2026; the bench and its pass criterion are written, the store is needed | `open-close-ema.md` |
 | zones study («Zone Signals») | closed as a signal — marks candles, trades nothing | no indicator zone wins 60% of the time in every year | `reports/zones_study.html` |
 | 3-state ML pipeline, leg model | closed, code deleted | entering and exiting on confirmations captures zero before costs | `strategy.md` §10-13, `modello-swing.md` §1 |
@@ -55,9 +55,9 @@ end date is not recorded). Freeze the
 2. **Run `scripts/open_close_lab.py --all-intervals`** on the user's machine and read it against the
    criterion declared in `open-close-ema.md` §4: selection on 2018-2022 by median rank, confirmation
    on 2023 → 2026-08-19 under the maker execution, the forward window read once after the choice.
-3. **The hourly rotation** (`hourly-rotation.md`): specified and agreed 2026-12-02, **module done**
-   (`trading/hourly_rotation.py`, 21 tests). Next: the page view `trading/rotation_view.py` replacing
-   the current rotation view (spec §3), then its lab with the random-selection control (spec §4).
+3. **The hourly rotation** (`hourly-rotation.md`): specified and agreed 2026-12-02, **module and page
+   view done** (`trading/hourly_rotation.py`, `trading/rotation_view.py`). Next: its lab with the
+   component IC diagnostic and the random-selection control (spec §4), on the user's machine.
 4. **Re-price the strongest earlier candidates at the maker fee and by windows**: Close ATR, Trend
    Zones and Close EMA Crossover at 4h/1d, `ichimoku_trend` at 4h, the rotation. The old verdicts were
    at 0.1% / 0.05% against a single buy & hold period.
@@ -81,7 +81,7 @@ end date is not recorded). Freeze the
 | `CLAUDE.md` | repo architecture, commands, environment variables, Docker/Render constraints. **Every folder then has its own `README.md`** with the files and functions it contains |
 | `.claude/docs/README.md` | the reading order for everything else |
 | `.claude/docs/labeling-strategy.md` | **the labeling: labels from −1 to +1 oscillating between local extremes, several windows, and a temporal smoothing.** Read it before touching labels or training |
-| `.claude/docs/hourly-rotation.md` | **(2026-12-02) the last session.** The hourly rotation: specification agreed with the user, and the module `trading/hourly_rotation.py`. The page view and the lab are next |
+| `.claude/docs/hourly-rotation.md` | **(2026-12-02) the last session.** The hourly rotation: specification agreed with the user, the module `trading/hourly_rotation.py` and the page view `trading/rotation_view.py`. The lab is next |
 | `.claude/docs/open-close-ema.md` | **(2026-12-01)** The 0.02% maker fee as the commission base with a limit-order fill model, buy & hold compared by calendar windows, and «Open/Close EMA» with its bench, grid and pass criterion declared before running. **Not measured on real candles yet** |
 | `.claude/docs/pivot-study.md` | **(2026-11-21)** The legs between the market's turns, the windowless swing hierarchy dated live, Wyckoff's rules on it (192 cells), and the last point of support in the simulator's menu: 98th / 94th percentile against matched random placement, **a candidate, not a result** |
 | `.claude/docs/modello-ingresso.md` | **the first document to read on the model strand** (2026-08-29). The model at the head today, and the project's first numbers that pass the paired-exposure control |
@@ -98,7 +98,7 @@ Do not summarise that content: it is already written and up to date.
 
 ---
 
-## Last session (2026-12-02): the hourly rotation, specified and its module built
+## Last session (2026-12-02): the hourly rotation — specification, module, page view
 
 Full specification in [`hourly-rotation.md`](hourly-rotation.md). The user rejected the slow rotation
 (weekly, raw 20-day return) as too slow and as a weak reason to expect a rise. Agreed instead:
@@ -112,6 +112,11 @@ Full specification in [`hourly-rotation.md`](hourly-rotation.md). The user rejec
   default** — the user was not convinced by a forced hold;
 - the page view will **replace** the current rotation view; `rotation.py` stays for the documented
   measurements.
+
+**The page view** (`rotation_view.py`) replaced the weekly rotation view: exchange data by default
+(the candle still forming dropped), one candlestick chart per asset with every trade, a ranking
+heatmap, capital against the references, the trades table. On the way, `market_data.interval_to_minutes`
+was found returning 0 for `"1d"`, which broke the single-asset view's daily interval: fixed.
 
 **Two things to know before touching the module.** Decisions and execution are coupled in `simula`
 (a missed maker entry leaves its slot empty and the next hour must know it), so there is no separate
@@ -573,7 +578,7 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
 - **`models/*.joblib` and `*.json` are not tracked** (`models/.gitignore`, extended in 2026-08).
   `meta_model.*` is the previous strategy's model: do not delete it, `load_signal_model()` still
   loads it. `MODEL_PRECEDENCE` and `active_model_name()` are the only source of truth.
-- **Tests: 1,297 cases in 44 files — 1,292 passed, 5 skipped in a clean clone** (2026-12-02; the
+- **Tests: 1,300 cases in 44 files — 1,296 passed, 4 skipped in a clean clone** (2026-12-02; the
   skips need a trained model or the candle store). `ruff check src tests scripts` and `black --check`
   clean. CI runs both jobs on every PR.
 - The two long measurements (`strategy_sweep`, `strategy_lab`) take tens of minutes: start them in

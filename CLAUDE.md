@@ -79,7 +79,7 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
-  The page view that replaces the current rotation view is the next step. Not measured.
+  The page view (`rotation_view.py`) replaced the weekly rotation view. Not measured.
 - `.claude/docs/ricerca-quant-ml.md` — the measurements on five assets: cross-sectional rotation,
   the meta filter, and §2, the reason seven entries left the menu.
 - `.claude/docs/piano-strategie.md` — the plan agreed on 2026-08-27: multiplicity (done), then grid
@@ -142,7 +142,7 @@ src/cryptofarm/
     ├── rotation.py       cross-sectional rotation: it picks *which* asset, not *when*
     ├── tuned_defaults.py generated: measured starting values, per interval
     ├── config.py         starting values for the page's widgets
-    ├── simulator.py      the Streamlit page: two views, `trading_analysis` + `rotation_page`
+    ├── simulator.py      the Streamlit page: two views, `trading_analysis` + `rotation_view.pagina`
     ├── live_bot.py       headless bot that places real orders
     ├── decomposer.py     second Streamlit page, from TradingVision: descriptive statistics of one pair's candles
     ├── candle_features.py  TradingVision's 29 candidate columns, read only by the decomposer
@@ -150,7 +150,8 @@ src/cryptofarm/
     ├── project_features.py  this project's indicators as 13 columns for the zones study (scripts/zones_scan.py)
     ├── zone_signals.py   the Top 10 zones as signals; the simulator's «Zone Signals» marks them, no trades
     ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
-    └── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
+    ├── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
+    └── rotation_view.py    the page's «Hourly rotation» view: charts per asset with every trade, summary, sidebar
 scripts/analysis.py       command-line measurements producing the numbers in strategy.md
 ```
 
@@ -233,7 +234,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (44 files, 1,297 cases: 1,292 passed and 5 skipped in a clean
+Tests: `.venv312/bin/python -m pytest` (44 files, 1,300 cases: 1,296 passed and 4 skipped in a clean
 clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
@@ -284,20 +285,24 @@ not two strategies but **two different questions**:
 
 - **Single asset** — `trading_analysis`: loads a symbol from the exchange and runs a strategy from
   the menu on it. It picks *when* to be in.
-- **Cross-asset rotation** — `rotation_page` on `trading/rotation.py`: loads the universe **from the
-  local store**, ranks it by relative strength and keeps the top names. It picks *which*.
+- **Hourly rotation** — `trading/rotation_view.py` on `trading/hourly_rotation.py` (since
+  2026-12-02; it replaced the weekly rotation view): ranks 8 liquid assets every hour and holds the
+  top 3. It picks *which*. One candlestick chart per asset with every trade, a ranking heatmap,
+  capital against the references, every parameter in the sidebar (`hourly-rotation.md` §3).
 
-Three consequences to know before touching them:
+Four things to know before touching the rotation view:
 
-- **rotation does not use the network.** It reads `market_data/`, so in production (no persistent
-  disk) it has no data and says so, instead of attempting fifteen downloads. A test verifies this;
-- **the initial values are central, not optimal.** The correlation between in-sample and
-  out-of-sample return on the first ten configurations is **-0.69**: chasing the in-sample maximum
-  transfers worse than picking a configuration at random. Anyone changing them to "the ones that
-  return most on the chart" is making exactly the measured mistake;
+- **it downloads from the exchange by default**, eight symbols through `market_data.get_universe_data`
+  with its own cache (`max_entries=4`, so it does not evict the single-asset view's candles). The
+  local store is an option for long histories. With neither, the view says so and stops — the
+  test injects synthetic candles in place of the exchange;
+- **the candle still forming is dropped** (`market_data.solo_chiuse`): the REST returns it last, and
+  deciding on it would be deciding on a close that changes;
+- **the starting values live in `hourly_rotation.Parametri` and are not tuned.** Anyone moving them
+  to "what returns most on the chart" repeats the measured mistake (ρ = −0.69 on the weekly rotation);
 - **the benchmark to beat is the equal-weight universe, not BTC.** It carries the same survivorship
-  bias as the rotation, so the comparison isolates what rotation adds. Against BTC the rotation wins
-  in 95.6% of configurations; against the universe, in 44.4%.
+  bias, so the comparison isolates what the ranking adds. On the weekly rotation: against BTC it won
+  in 95.6% of configurations, against the universe in 44.4%.
 
 ### The starting values depend on the interval
 

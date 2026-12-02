@@ -21,7 +21,6 @@ def test_fee_constants_agree():
     """`config` imports nothing by design, so it holds a literal copy: the two must not drift."""
     assert pnl.FEE_PERCENT == 0.02
     assert config.FEE_PERCENT.value == pnl.FEE_PERCENT
-    assert config.ROTATION_FEE.value == pnl.FEE_PERCENT
     for funzione in (
         pnl.simulate_trading_with_commisions,
         pnl.simulate_trading_with_commisions_multiple_buy,

@@ -1,12 +1,11 @@
-# `tests/` — 44 files, 1,297 cases (1,292 passed, 5 skipped in a clean clone)
+# `tests/` — 44 files, 1,300 cases (1,296 passed, 4 skipped in a clean clone)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
 >
-> The five skips are the ones that need what a clone does not carry: a trained model (three in
-> `test_panels.py`), a candle store with at least two assets and both entry artifacts (two in
-> `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
-> Counted on 2026-12-02, after the hourly rotation module.
+> The four skips are the ones that need what a clone does not carry: a trained model (three in
+> `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
+> Counted on 2026-12-02, after the hourly rotation module and its page view.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -21,8 +20,8 @@ files that cover a **level** instead of a module.
 
 | file | tests | what it protects |
 |---|---|---|
-| `test_simulator_golden.py` | 87 | the **behaviour** of 27 functions over four synthetic scenarios, against `data/simulator_golden.json` |
-| `test_simulator_page.py` | 10 | the page **as a page**, run with `streamlit.testing.v1.AppTest` |
+| `test_simulator_golden.py` | 88 | the **behaviour** of 27 functions over four synthetic scenarios, against `data/simulator_golden.json` |
+| `test_simulator_page.py` | 10 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
 | `test_scripts_importabili.py` | 22 | that every module in `scripts/` at least imports |
 
 `test_simulator_page.py` is the level the fault that took the simulator out of production passed
@@ -66,7 +65,7 @@ never beat gross) and the declared grid.
 
 ### The hourly rotation
 
-`test_hourly_rotation.py` (21) — universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
+`test_hourly_rotation.py` (23) — BTC as a reference only is never bought; the warm-up covers every component; universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
 percentile ranks; one bar's rules in `decidi` (the k/m buffer, the minimum hold only when switched on,
 ineligibility exiting inside it, regime off); the daily regime readable only after its bar closes;
 **no look-ahead** with a cut inside a day for five variants; capital reconciling in maker and taker;

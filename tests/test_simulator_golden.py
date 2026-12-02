@@ -128,6 +128,7 @@ STRATEGIES = {
 
 KEYS = [
     "interval_to_minutes",
+    "solo_chiuse",
     "drawdown",
     "annualised",
     "calculate_latest_indicators",
@@ -159,6 +160,11 @@ def build_snapshot() -> dict:
     snapshot: dict = {
         "interval_to_minutes": {i: market_data.interval_to_minutes(i) for i in ("1m", "5m", "15m", "1h", "4h", "1d")},
     }
+    # La barra corrente non e' chiusa: alle 10:30 l'ultima oraria tenuta e' quella delle 09:00.
+    ore = pd.DataFrame({"Close": range(12)}, index=pd.date_range("2024-01-01", periods=12, freq="1h"))
+    snapshot["solo_chiuse"] = [
+        str(t) for t in market_data.solo_chiuse(ore, "1h", pd.Timestamp("2024-01-01 10:30")).index[-2:]
+    ]
 
     for scenario in SCENARIOS:
         raw = scenario_frame(scenario)
@@ -274,6 +280,7 @@ def test_snapshot_covers_every_public_function(golden):
             "get_market_data",
             "get_market_data_between_dates",
             "download_market_data",
+            "get_universe_data",
             "ai_model_simulation",
         }
     )
