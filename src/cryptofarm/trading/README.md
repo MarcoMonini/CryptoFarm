@@ -18,8 +18,8 @@ config, panels, tuned_defaults → simulator
 
 | file | lines | what it is for |
 |---|---|---|
-| `hourly_rotation.py` | 776 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
-| `rotation_view.py` | 622 | the page's *Hourly rotation* view: sidebar with every parameter, summary, capital vs references, ranking heatmap, one candlestick chart per asset with every buy and sell, trades table |
+| `hourly_rotation.py` | 780 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
+| `rotation_view.py` | 682 | the page's *Hourly rotation* view: sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
 | `config.py` | 309 | the widgets' starting values and the menu lists. No logic |
 | `market_data.py` | 346 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe |
 | `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
@@ -142,7 +142,8 @@ tree analysis does not see.
 **`rotation_view.py`** — `barra_laterale` (every widget, keys prefixed `hr_`; starting values read from
 `hourly_rotation.Parametri`, the only place they are written), `carica` (exchange by default, local
 store on request; always `riscaldamento(p)` extra hours and BTC as the reference), `figura_capitale`,
-`figura_classifica`, `figura_candele`, `tabella_operazioni`, `riepilogo`, `pagina`. Replaced the weekly
+`figura_posizioni` (the timeline of positions held, which replaced the unreadable ranking heatmap),
+`classifica_attuale` (the last hour's ranking with each component's rank), `figura_candele`, `tabella_operazioni`, `riepilogo`, `pagina`. Replaced the weekly
 rotation view on 2026-12-02; `rotation.py` stays for the measurements in `ricerca-quant-ml.md`.
 
 **`decomposer.py`** — `streamlit run src/cryptofarm/trading/decomposer.py`. Reads the local store

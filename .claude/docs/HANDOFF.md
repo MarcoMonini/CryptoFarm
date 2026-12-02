@@ -115,7 +115,8 @@ Full specification in [`hourly-rotation.md`](hourly-rotation.md). The user rejec
 
 **The page view** (`rotation_view.py`) replaced the weekly rotation view: exchange data by default
 (the candle still forming dropped), one candlestick chart per asset with every trade, a ranking
-heatmap, capital against the references, the trades table. On the way, `market_data.interval_to_minutes`
+timeline of the positions held, the ranking at the last hour, capital against the references, the
+trades table (the ranking heatmap was dropped as unreadable, at the user's request). On the way, `market_data.interval_to_minutes`
 was found returning 0 for `"1d"`, which broke the single-asset view's daily interval: fixed.
 
 **Two things to know before touching the module.** Decisions and execution are coupled in `simula`
@@ -578,7 +579,7 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
 - **`models/*.joblib` and `*.json` are not tracked** (`models/.gitignore`, extended in 2026-08).
   `meta_model.*` is the previous strategy's model: do not delete it, `load_signal_model()` still
   loads it. `MODEL_PRECEDENCE` and `active_model_name()` are the only source of truth.
-- **Tests: 1,300 cases in 44 files — 1,296 passed, 4 skipped in a clean clone** (2026-12-02; the
+- **Tests: 1,301 cases in 44 files — 1,297 passed, 4 skipped in a clean clone** (2026-12-02; the
   skips need a trained model or the candle store). `ruff check src tests scripts` and `black --check`
   clean. CI runs both jobs on every PR.
 - The two long measurements (`strategy_sweep`, `strategy_lab`) take tens of minutes: start them in

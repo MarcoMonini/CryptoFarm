@@ -267,3 +267,11 @@ def test_the_warm_up_covers_every_component():
     punti = hr.punteggio(hr.componenti(candele, p), p)
     primo = punti.notna().any(axis=1).idxmax()
     assert candele["BTC"].index.get_loc(primo) <= hr.riscaldamento(p)
+
+
+def test_the_component_ranks_explain_the_score():
+    candele = _universo()
+    esito = hr.ruota(candele, _giornaliere(candele))
+    assert set(esito.ranghi_componenti) == set(hr.COMPONENTI)
+    media = sum(esito.ranghi_componenti.values()) / len(hr.COMPONENTI)
+    pd.testing.assert_frame_equal(media, esito.punteggio, check_names=False)

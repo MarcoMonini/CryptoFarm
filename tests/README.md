@@ -1,4 +1,4 @@
-# `tests/` — 44 files, 1,300 cases (1,296 passed, 4 skipped in a clean clone)
+# `tests/` — 44 files, 1,301 cases (1,297 passed, 4 skipped in a clean clone)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -65,7 +65,7 @@ never beat gross) and the declared grid.
 
 ### The hourly rotation
 
-`test_hourly_rotation.py` (23) — BTC as a reference only is never bought; the warm-up covers every component; universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
+`test_hourly_rotation.py` (24) — the component ranks average back to the score; BTC as a reference only is never bought; the warm-up covers every component; universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
 percentile ranks; one bar's rules in `decidi` (the k/m buffer, the minimum hold only when switched on,
 ineligibility exiting inside it, regime off); the daily regime readable only after its bar closes;
 **no look-ahead** with a cut inside a day for five variants; capital reconciling in maker and taker;

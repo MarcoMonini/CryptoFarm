@@ -192,7 +192,11 @@ calls it from the existing switch.
    against the universe (weekly). A one-line caption with turnover and maker fill rate.
 2. **Equity curve**: strategy against equal-weight universe and BTC, with the regime-off periods
    shaded and the number of slots used as a thin area below.
-3. **Ranking heatmap**: assets × hours, colour = rank, the held cells outlined — the one chart that
+3. ~~Ranking heatmap~~ — **replaced (2026-12-02)**: unreadable over hundreds of hours, said the user, and
+   it was. In its place a **timeline of the positions held** (one row per asset, one bar per holding,
+   green closed in profit, red at a loss, grey open; hover with dates, gross, net, exit reason) and the
+   **ranking at the last hour** (rank, score, each component's percentile rank, eligible, held). The
+   rest of the original item, for the record: assets × hours, colour = rank, the held cells outlined — the one chart that
    explains *why* each trade happened.
 4. **One candlestick chart per asset**, in a two-column grid, each with:
    - buy ▲ and sell ▼ markers (green/red, the page's state colours), hover with time, price,
@@ -279,7 +283,8 @@ Declared now so that it cannot be shaped by what the page shows:
   `get_market_data` refused the daily interval the single-asset menu offers. Fixed; the golden
   master's `interval_to_minutes` entry changed from 0 to 1440 and nothing else.
 - **Checked rendered, not only tested**: with synthetic candles the page shows the summary, the
-  capital chart with regime shading and slots, the heatmap with held periods, eight candlestick
+  capital chart with regime shading and slots, the positions timeline and the last-hour ranking
+  (which replaced the heatmap), eight candlestick
   charts with buy/sell markers and hover (quantity, rank, score, exit reason), and the trades table
   with CSV download. Two layout defects were fixed after looking at it: the legend covering the first
   chart's title, and sidebar selects truncated in two columns.

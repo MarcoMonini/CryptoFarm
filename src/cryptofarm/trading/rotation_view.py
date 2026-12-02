@@ -311,44 +311,94 @@ def figura_capitale(esito: hr.Esito, riferimenti: dict[str, pd.Series], da: pd.T
     return fig
 
 
-def figura_classifica(esito: hr.Esito, da: pd.Timestamp) -> go.Figure:
-    """Rango di ogni asset ora per ora; le linee bianche sono i periodi in cui era tenuto."""
-    rango = esito.rango.loc[da:]
-    asset = list(rango.columns)
-    fig = go.Figure(
-        go.Heatmap(
-            z=rango.T.to_numpy(),
-            x=rango.index,
-            y=asset,
-            colorscale="Blues_r",
-            zmin=1,
-            zmax=len(asset),
-            colorbar={"title": "Rank"},
-            hovertemplate="%{y} · %{x}<br>rank %{z}<extra></extra>",
-        )
-    )
-    fine = rango.index[-1] if len(rango) else da
-    for r in esito.operazioni.itertuples():
-        uscita = r.uscita if pd.notna(r.uscita) else fine
-        if uscita < da:
+def figura_posizioni(esito: hr.Esito, da: pd.Timestamp) -> go.Figure:
+    """Una riga per asset, una barra per ogni periodo tenuto: verde se ha chiuso in utile, rosso se
+    in perdita, grigia se ancora aperta. Sostituisce la heatmap della classifica, illeggibile su
+    centinaia di ore: questa dice chi e' stato tenuto, quando, e se ha pagato.
+    """
+    asset = list(esito.punteggio.columns)
+    ops = esito.operazioni
+    fine = esito.equity.index[-1] + pd.Timedelta(hours=1) if len(esito.equity) else da
+    fig = go.Figure()
+    for etichetta, colore, maschera in (
+        ("Closed in profit", panels.RIALZO, (ops["motivo"] != "open") & (ops["netto"] > 0)),
+        ("Closed at a loss", panels.RIBASSO, (ops["motivo"] != "open") & (ops["netto"] <= 0)),
+        ("Open", "#9aa0a6", ops["motivo"] == "open"),
+    ):
+        parte = ops[maschera]
+        if parte.empty:
             continue
+        inizio = parte["ingresso"].clip(lower=da)
+        uscita = parte["uscita"].fillna(fine)
+        visibili = uscita > da
+        parte, inizio, uscita = parte[visibili], inizio[visibili], uscita[visibili]
+        if parte.empty:
+            continue
+        durata_ms = (uscita - inizio).dt.total_seconds() * 1000
         fig.add_trace(
-            go.Scatter(
-                x=[max(r.ingresso, da), uscita],
-                y=[r.asset, r.asset],
-                mode="lines",
-                line={"color": "#ffffff", "width": 3},
-                showlegend=False,
-                hoverinfo="skip",
+            go.Bar(
+                y=parte["asset"],
+                x=durata_ms,
+                base=inizio,
+                orientation="h",
+                name=etichetta,
+                marker={"color": colore, "line": {"width": 0}},
+                customdata=np.column_stack(
+                    [
+                        parte["ingresso"].dt.strftime("%Y-%m-%d %H:%M"),
+                        parte["uscita"].dt.strftime("%Y-%m-%d %H:%M").fillna("open"),
+                        parte["netto"].fillna(0.0),
+                        parte["lordo_%"],
+                        parte["motivo"],
+                        parte["ore"],
+                    ]
+                ),
+                hovertemplate="%{y}: %{customdata[0]} → %{customdata[1]} (%{customdata[5]} h)"
+                "<br>gross %{customdata[3]:+.2f}% · net %{customdata[2]:+.2f} · exit: %{customdata[4]}<extra></extra>",
             )
         )
+    for inizio, fine_spento in _periodi_spenti(esito.regime.loc[da:]):
+        fig.add_vrect(x0=inizio, x1=fine_spento, fillcolor=panels.RIBASSO, opacity=0.08, line_width=0)
     fig.update_layout(
-        title="Ranking every hour (1 = best) — white: held",
+        title="Positions held — green: closed in profit, red: at a loss, grey: open; shaded: regime off",
         template="plotly_dark",
-        height=max(260, 34 * len(asset) + 120),
-        margin={"t": 60, "b": 20},
+        barmode="overlay",
+        height=max(260, 34 * len(asset) + 130),
+        margin={"t": 70, "b": 20},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
     )
+    fig.update_xaxes(type="date", range=[da, fine])
+    fig.update_yaxes(categoryorder="array", categoryarray=list(reversed(asset)))
     return fig
+
+
+def classifica_attuale(esito: hr.Esito) -> pd.DataFrame:
+    """La classifica dell'ultima ora: rango, punteggio, rango di ogni componente, idoneita', tenuto.
+
+    E' la risposta a "perche' adesso tiene questi": le componenti sono ranghi percentili fra gli
+    asset (1,00 = il migliore), il punteggio e' la loro media pesata.
+    """
+    if esito.rango.empty:
+        return pd.DataFrame()
+    t = esito.rango.index[-1]
+    tenuti = set(esito.operazioni.loc[esito.operazioni["motivo"] == "open", "asset"])
+    righe = []
+    for a in esito.rango.columns:
+        riga = {
+            "Asset": a,
+            "Rank": esito.rango.at[t, a],
+            "Score": esito.punteggio.at[t, a],
+            **{
+                hr.COMPONENTI[nome].etichetta.split(" · ")[1]: ranghi.at[t, a]
+                for nome, ranghi in esito.ranghi_componenti.items()
+            },
+            "Eligible": bool(esito.idoneita.at[t, a]),
+            "Held": a in tenuti,
+        }
+        righe.append(riga)
+    tabella = pd.DataFrame(righe).sort_values("Rank", na_position="last").reset_index(drop=True)
+    tabella["Rank"] = tabella["Rank"].astype("Int64")  # un rango e' un intero, non 1.00
+    return tabella
 
 
 def _sovrapposti(frame: pd.DataFrame, p: hr.Parametri, indicatori: tuple[str, ...]) -> list[tuple[str, pd.Series, str]]:
@@ -605,7 +655,17 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
             st.warning("Dropped: " + "; ".join(f"{s} ({e})" for s, e in dati["errori"].items()))
         riepilogo(esito, riferimenti, da)
         st.plotly_chart(figura_capitale(esito, riferimenti, da), use_container_width=True)
-        st.plotly_chart(figura_classifica(esito, da), use_container_width=True)
+        st.plotly_chart(figura_posizioni(esito, da), use_container_width=True)
+        st.markdown(f"**Ranking at the last hour** ({esito.rango.index[-1]:%Y-%m-%d %H:%M})")
+        st.dataframe(
+            classifica_attuale(esito).style.format(precision=2, na_rep="—"),
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.caption(
+            "Components are percentile ranks across the assets (1.00 = best); the score is their weighted mean. "
+            "Bought only if eligible (close above its EMA and a positive trend) and within the top k."
+        )
         st.plotly_chart(figura_candele(negoziati, esito, da, scelte["indicatori"]), use_container_width=True)
         st.subheader("Trades")
         tabella = tabella_operazioni(esito)

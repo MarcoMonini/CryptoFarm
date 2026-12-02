@@ -234,7 +234,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (44 files, 1,300 cases: 1,296 passed and 4 skipped in a clean
+Tests: `.venv312/bin/python -m pytest` (44 files, 1,301 cases: 1,297 passed and 4 skipped in a clean
 clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
@@ -287,7 +287,8 @@ not two strategies but **two different questions**:
   the menu on it. It picks *when* to be in.
 - **Hourly rotation** — `trading/rotation_view.py` on `trading/hourly_rotation.py` (since
   2026-12-02; it replaced the weekly rotation view): ranks 8 liquid assets every hour and holds the
-  top 3. It picks *which*. One candlestick chart per asset with every trade, a ranking heatmap,
+  top 3. It picks *which*. One candlestick chart per asset with every trade, a timeline of the positions held,
+  the ranking at the last hour,
   capital against the references, every parameter in the sidebar (`hourly-rotation.md` §3).
 
 Four things to know before touching the rotation view:

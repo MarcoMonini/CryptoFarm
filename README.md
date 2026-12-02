@@ -2,7 +2,7 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:000C3D,100:0A4FD6&height=180&section=header&text=CryptoFarm&fontSize=48&fontColor=ffffff&desc=116-module%20ML%20trading%20platform%20%7C%20ingestion%20%E2%86%92%20training%20%E2%86%92%20signals%20%E2%86%92%20Streamlit%20app&descSize=15&descAlignY=72" />
 
-<a href="https://git.io/typing-svg"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=7CFFA0&center=true&vCenter=true&width=700&lines=116+modules%3A+data+acquisition+to+live+order+placement;Parquet+store+of+5m+candles%2C+15+pairs%2C+2017+%E2%86%92+today;GRU+%2F+LSTM+%2F+CNN+%2F+gradient+boosting+on+the+same+pipeline;1%2C300+tests+in+44+suites%2C+enforced+by+GitHub+Actions;Deployed+on+Render+%E2%80%94+multi-stage+Docker" /></a>
+<a href="https://git.io/typing-svg"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=7CFFA0&center=true&vCenter=true&width=700&lines=116+modules%3A+data+acquisition+to+live+order+placement;Parquet+store+of+5m+candles%2C+15+pairs%2C+2017+%E2%86%92+today;GRU+%2F+LSTM+%2F+CNN+%2F+gradient+boosting+on+the+same+pipeline;1%2C301+tests+in+44+suites%2C+enforced+by+GitHub+Actions;Deployed+on+Render+%E2%80%94+multi-stage+Docker" /></a>
 
 [![CI](https://github.com/MarcoMonini/CryptoFarm/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcoMonini/CryptoFarm/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/Live_demo-cryptofarm.onrender.com-7CFFA0?style=for-the-badge&logo=render&logoColor=white)](https://cryptofarm.onrender.com)
@@ -44,9 +44,9 @@ this README comes from a bench in [`scripts/`](scripts/) that reproduces it.
 
 <div align="center">
 
-| 15 USDT pairs | 5m base interval | 116 modules | 456 tests / 44 suites | 3,129 backtests |
+| 15 USDT pairs | 5m base interval | 116 modules | 457 tests / 44 suites | 3,129 backtests |
 |:---:|:---:|:---:|:---:|:---:|
-| **2017 → today** | **Parquet, ~4 GB** | **ruff · black · pytest in CI** | **1,300 collected cases** | **9.65 years, 338,114 bars** |
+| **2017 → today** | **Parquet, ~4 GB** | **ruff · black · pytest in CI** | **1,301 collected cases** | **9.65 years, 338,114 bars** |
 
 </div>
 
@@ -245,7 +245,8 @@ Two views that ask two different questions, not two strategies:
   every trade with commissions. It picks *when* to be in.
 - **Hourly rotation** — ranks 8 liquid assets every hour on five technical components and holds the
   top 3, out of the market when BTC is below its 100-day mean. It picks *which*. One candlestick chart
-  per asset with every buy and sell, a ranking heatmap, capital against the equal-weight universe and
+  per asset with every buy and sell, a timeline of the positions held, the ranking at the last hour,
+  capital against the equal-weight universe and
   BTC. Not measured yet ([`hourly-rotation.md`](.claude/docs/hourly-rotation.md)).
 
 Three things that make it more than a chart:
@@ -268,7 +269,7 @@ where the speed comes from — **4,295 ms → 125 ms** for the whole simulator, 
 
 ## ⚙️ Engineering
 
-- **456 test functions across 44 suites, 1,300 collected cases** (parametrisation does the rest), all
+- **457 test functions across 44 suites, 1,301 collected cases** (parametrisation does the rest), all
   green in CI; four skip in a clean clone because they need a trained model or the candle store. No network, no candle store, no model artifact required: synthetic data and
   monkeypatching throughout.
 - **A golden master pins behaviour, not coverage.** `tests/test_simulator_golden.py` compares 27

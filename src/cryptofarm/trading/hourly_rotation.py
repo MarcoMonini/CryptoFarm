@@ -461,6 +461,8 @@ class Esito:
     regime: pd.Series
     conteggi: dict = field(default_factory=dict)
     parametri: Parametri = field(default_factory=Parametri)
+    # Il rango percentile di ogni componente accesa (1 = migliore), per spiegare una classifica.
+    ranghi_componenti: dict = field(default_factory=dict)
 
 
 COLONNE_OPERAZIONI = [
@@ -718,7 +720,9 @@ def ruota(
     rango = classifica(punti)
     idonei = idoneita(candele, comp, punti, p)
     acceso = regime(giornaliere, punti.index, p)
-    return simula(candele, punti, rango, idonei, acceso, p)
+    esito = simula(candele, punti, rango, idonei, acceso, p)
+    esito.ranghi_componenti = {nome: ranghi_percentili(comp[nome]) for nome in pesi(p)}
+    return esito
 
 
 # --- lettura ------------------------------------------------------------------------------------

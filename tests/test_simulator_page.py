@@ -124,9 +124,12 @@ def test_la_vista_oraria_mostra_riepilogo_grafici_e_operazioni(monkeypatch) -> N
     assert not prova.exception, prova.exception
     etichette = {metrica.label for metrica in prova.metric}
     assert {"Return", "Trades", "Max drawdown", "Equal-weight universe", "BTC held", "Maker fill rate"} <= etichette
-    # Capitale, classifica, candele: tre figure, e quella delle candele ha un grafico per asset.
+    # Capitale, posizioni tenute, candele: tre figure. La heatmap della classifica non c'e' piu'
+    # (illeggibile): al suo posto la timeline delle posizioni e la classifica dell'ultima ora.
     figure = prova.get("plotly_chart")
     assert len(figure) == 3
+    classifica = prova.dataframe[0].value
+    assert list(classifica["Asset"])[:1] and {"Rank", "Score", "Eligible", "Held"} <= set(classifica.columns)
     # La barra laterale ha i controlli concordati, tenuta minima spenta compresa.
     caselle = {c.label: c.value for c in prova.checkbox}
     assert caselle["Minimum hold"] is False and caselle["Stay out in bear markets"] is True
