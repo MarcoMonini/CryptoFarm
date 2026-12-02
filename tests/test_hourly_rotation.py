@@ -275,3 +275,31 @@ def test_the_component_ranks_explain_the_score():
     assert set(esito.ranghi_componenti) == set(hr.COMPONENTI)
     media = sum(esito.ranghi_componenti.values()) / len(hr.COMPONENTI)
     pd.testing.assert_frame_equal(media, esito.punteggio, check_names=False)
+
+
+def test_the_view_window_by_hours_or_by_dates():
+    from cryptofarm.trading.rotation_view import Finestra
+
+    adesso = pd.Timestamp("2026-12-02 10:30")
+    assert Finestra(ore=48).limiti(adesso) == (adesso - pd.Timedelta(hours=48), adesso)
+    per_date = Finestra(ore=None, inizio=pd.Timestamp("2025-01-01"), fine=pd.Timestamp("2025-03-31"))
+    assert per_date.per_date and per_date.limiti(adesso) == (pd.Timestamp("2025-01-01"), pd.Timestamp("2025-04-01"))
+    # A period ending today stops now, not at tomorrow's midnight.
+    oggi = Finestra(ore=None, inizio=pd.Timestamp("2026-11-01"), fine=pd.Timestamp("2026-12-02"))
+    assert oggi.limiti(adesso)[1] == adesso
+
+
+def test_the_store_loader_slices_by_dates(monkeypatch):
+    from cryptofarm.data import klines
+    from cryptofarm.trading import rotation_view
+
+    candele = _universo(giorni=30)
+    monkeypatch.setattr(klines, "load_klines", lambda simbolo, interval: candele[simbolo.replace("USDT", "")])
+    per_date, errori = rotation_view._dallo_store.__wrapped__(
+        ("BTCUSDT", "ETHUSDT"), "1h", 0, "2024-01-10 00:00:00", "2024-01-12 00:00:00"
+    )
+    assert not errori
+    assert per_date["BTCUSDT"].index[0] == pd.Timestamp("2024-01-10")
+    assert per_date["BTCUSDT"].index[-1] == pd.Timestamp("2024-01-11 23:00")
+    fuori, errori = rotation_view._dallo_store.__wrapped__(("BTCUSDT",), "1h", 0, "2030-01-01", "2030-02-01")
+    assert not fuori and "BTCUSDT" in errori

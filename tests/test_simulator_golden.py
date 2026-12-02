@@ -281,6 +281,7 @@ def test_snapshot_covers_every_public_function(golden):
             "get_market_data_between_dates",
             "download_market_data",
             "get_universe_data",
+            "get_universe_data_between",
             "ai_model_simulation",
         }
     )

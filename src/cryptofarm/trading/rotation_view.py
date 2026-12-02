@@ -17,6 +17,7 @@ tutta operabile, e BTC anche quando non e' fra gli asset negoziati: serve al reg
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -33,7 +34,10 @@ FONTI = ("Exchange (recent hours)", "Local store")
 VALUTE = ("USDT", "USDC")
 ORE_PREDEFINITE = 720
 ORE_MASSIME = 8760
-ORE_GRAFICI = 2160  # sopra, le candele mostrano le ultime 2.160 ore; i conti restano su tutto
+ORE_GRAFICI = 4392  # sei mesi: sopra, le candele mostrano gli ultimi sei; i conti restano su tutto
+PERIODI = ("Last hours", "Date range")
+GIORNI_PREDEFINITI = 180  # la finestra per date di partenza
+GIORNI_MASSIMI_EXCHANGE = 1095  # oltre, troppe richieste al REST: si usa lo store locale
 INDICATORI = ("Fast/slow EMA", "Eligibility EMA", "Donchian 72h")
 CHIAVE = "hr_"  # i widget di questa vista non devono scontrarsi con quelli della vista a un asset
 
@@ -92,6 +96,50 @@ def _orizzonti(testo: str) -> tuple[int, ...]:
     return valori or hr.Parametri().trend_orizzonti
 
 
+@dataclass(frozen=True)
+class Finestra:
+    """Il periodo mostrato: le ultime `ore`, oppure da `inizio` a `fine` (date incluse, UTC).
+
+    Le date servono a guardare un periodo passato: in un mercato ribassista lungo il regime tiene la
+    strategia in contanti, e le ultime settimane da sole non mostrano nessuna operazione.
+    """
+
+    ore: int | None = ORE_PREDEFINITE
+    inizio: pd.Timestamp | None = None
+    fine: pd.Timestamp | None = None
+
+    @property
+    def per_date(self) -> bool:
+        return self.inizio is not None
+
+    def limiti(self, adesso: pd.Timestamp | None = None) -> tuple[pd.Timestamp, pd.Timestamp]:
+        """Inizio e fine della parte mostrata; la fine e' la mezzanotte dopo l'ultimo giorno, al piu' adesso."""
+        adesso = adesso if adesso is not None else pd.Timestamp.now(tz="UTC").tz_localize(None)
+        if not self.per_date:
+            return adesso - pd.Timedelta(hours=int(self.ore)), adesso
+        return self.inizio, min(self.fine + pd.Timedelta(days=1), adesso)
+
+
+def _finestra() -> Finestra:
+    """«Last hours» con il numero di ore, o «Date range» con due date."""
+    periodo = st.sidebar.radio("Period", options=PERIODI, index=0, horizontal=True, key=f"{CHIAVE}periodo")
+    if periodo == PERIODI[0]:
+        ore = st.sidebar.number_input(
+            "Hours shown", min_value=48, max_value=ORE_MASSIME, value=ORE_PREDEFINITE, step=24, key=f"{CHIAVE}ore"
+        )
+        return Finestra(ore=int(ore))
+    oggi = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    # Una sotto l'altra: affiancate nella barra laterale le date si leggevano troncate ("2026/06/0.").
+    inizio = st.sidebar.date_input(
+        "From",
+        value=(oggi - pd.Timedelta(days=GIORNI_PREDEFINITI)).date(),
+        max_value=oggi.date(),
+        key=f"{CHIAVE}inizio",
+    )
+    fine = st.sidebar.date_input("To", value=oggi.date(), max_value=oggi.date(), key=f"{CHIAVE}fine")
+    return Finestra(ore=None, inizio=pd.Timestamp(inizio), fine=pd.Timestamp(fine))
+
+
 def barra_laterale() -> dict:
     """Tutti i controlli della vista; restituisce universo, dati, parametri e opzioni di disegno."""
     st.sidebar.header("Universe")
@@ -106,9 +154,7 @@ def barra_laterale() -> dict:
     # A tutta larghezza: affiancati nella barra laterale i nomi venivano troncati ("US…", "Ex…").
     valuta = st.sidebar.selectbox("Quote", options=VALUTE, index=0, key=f"{CHIAVE}valuta")
     fonte = st.sidebar.selectbox("Data", options=FONTI, index=0, key=f"{CHIAVE}fonte")
-    ore = st.sidebar.number_input(
-        "Hours shown", min_value=48, max_value=ORE_MASSIME, value=ORE_PREDEFINITE, step=24, key=f"{CHIAVE}ore"
-    )
+    finestra = _finestra()
     capitale = st.sidebar.number_input(
         f"Wallet ({valuta})", min_value=1.0, value=100.0, step=10.0, key=f"{CHIAVE}capitale"
     )
@@ -196,7 +242,7 @@ def barra_laterale() -> dict:
         "asset": tuple(asset),
         "valuta": valuta,
         "fonte": fonte,
-        "ore": int(ore),
+        "finestra": finestra,
         "parametri": parametri,
         "indicatori": tuple(indicatori),
     }
@@ -206,8 +252,11 @@ def barra_laterale() -> dict:
 
 
 @st.cache_data(ttl=3600, max_entries=4)
-def _dallo_store(simboli: tuple[str, ...], interval: str, ore: int) -> tuple[dict, dict]:
-    """Le ultime `ore` candele chiuse di ogni simbolo dallo store locale."""
+def _dallo_store(
+    simboli: tuple[str, ...], interval: str, ore: int, inizio: str | None = None, fine: str | None = None
+) -> tuple[dict, dict]:
+    """Le candele chiuse di ogni simbolo dallo store locale: fra `inizio` e `fine` se date, altrimenti le
+    ultime `ore`."""
     from cryptofarm.data.klines import load_klines
 
     candele, errori = {}, {}
@@ -220,24 +269,48 @@ def _dallo_store(simboli: tuple[str, ...], interval: str, ore: int) -> tuple[dic
         if frame.empty:
             errori[simbolo] = "not in the local store"
             continue
-        passo = 24 if interval == "1d" else 1
-        candele[simbolo] = frame[["Open", "High", "Low", "Close", "Volume"]].iloc[-max(ore // passo, 1) :]
+        frame = frame[["Open", "High", "Low", "Close", "Volume"]]
+        if inizio is not None:
+            frame = frame[(frame.index >= pd.Timestamp(inizio)) & (frame.index < pd.Timestamp(fine))]
+            if frame.empty:
+                errori[simbolo] = "no candles in that period in the local store"
+                continue
+            candele[simbolo] = frame
+        else:
+            passo = 24 if interval == "1d" else 1
+            candele[simbolo] = frame.iloc[-max(ore // passo, 1) :]
     return candele, errori
 
 
-def carica(asset: tuple[str, ...], valuta: str, fonte: str, ore: int, p: hr.Parametri) -> dict:
-    """Candele orarie e giornaliere, per asset base (`"BTC"`), piu' gli avvisi da mostrare."""
+def carica(asset: tuple[str, ...], valuta: str, fonte: str, finestra: Finestra, p: hr.Parametri) -> dict:
+    """Candele orarie e giornaliere, per asset base (`"BTC"`), piu' gli avvisi da mostrare.
+
+    Prima dell'inizio si caricano `riscaldamento(p)` ore e i giorni che servono alla media del regime:
+    la finestra mostrata e' cosi' tutta operabile, anche quando comincia in una data passata.
+    """
     universo = tuple(dict.fromkeys((*asset, hr.RIFERIMENTO)))
     simboli = tuple(hr.simboli(universo, valuta))
-    ore_totali = ore + hr.riscaldamento(p)
     giorni = max(p.regime_sma, p.ampiezza_ema if p.ampiezza_attiva else 0) + 10
     giornalieri = simboli if p.ampiezza_attiva else (f"{hr.RIFERIMENTO}{valuta}",)
-    if fonte == FONTI[0]:
-        orarie, errori = market_data.get_universe_data(simboli, "1h", ore_totali)
-        giornaliere, errori_g = market_data.get_universe_data(giornalieri, "1d", giorni * 24)
+    if finestra.per_date:
+        inizio, fine = finestra.limiti()
+        da_orarie = (inizio - pd.Timedelta(hours=hr.riscaldamento(p))).strftime("%Y-%m-%d %H:%M:%S")
+        da_giornaliere = (inizio - pd.Timedelta(days=giorni)).strftime("%Y-%m-%d %H:%M:%S")
+        a = fine.strftime("%Y-%m-%d %H:%M:%S")
+        if fonte == FONTI[0]:
+            orarie, errori = market_data.get_universe_data_between(simboli, "1h", da_orarie, a)
+            giornaliere, errori_g = market_data.get_universe_data_between(giornalieri, "1d", da_giornaliere, a)
+        else:
+            orarie, errori = _dallo_store(simboli, "1h", 0, da_orarie, a)
+            giornaliere, errori_g = _dallo_store(giornalieri, "1d", 0, da_giornaliere, a)
     else:
-        orarie, errori = _dallo_store(simboli, "1h", ore_totali)
-        giornaliere, errori_g = _dallo_store(giornalieri, "1d", giorni * 24)
+        ore_totali = int(finestra.ore) + hr.riscaldamento(p)
+        if fonte == FONTI[0]:
+            orarie, errori = market_data.get_universe_data(simboli, "1h", ore_totali)
+            giornaliere, errori_g = market_data.get_universe_data(giornalieri, "1d", giorni * 24)
+        else:
+            orarie, errori = _dallo_store(simboli, "1h", ore_totali)
+            giornaliere, errori_g = _dallo_store(giornalieri, "1d", giorni * 24)
     base = {s: a for s, a in zip(simboli, universo)}
     return {
         "orarie": {base[s]: f for s, f in orarie.items()},
@@ -622,7 +695,21 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
         text_placeholder.warning(f"Pick at least {p.k + 1} assets: with {p.k} slots a ranking needs more candidates.")
         return
 
-    dati = carica(asset, scelte["valuta"], scelte["fonte"], scelte["ore"], p)
+    finestra: Finestra = scelte["finestra"]
+    if finestra.per_date:
+        if finestra.fine < finestra.inizio:
+            text_placeholder.warning("«From» comes after «To»: pick a period that starts before it ends.")
+            return
+        giorni = (finestra.fine - finestra.inizio).days + 1
+        if scelte["fonte"] == FONTI[0] and giorni > GIORNI_MASSIMI_EXCHANGE:
+            text_placeholder.warning(
+                f"{giorni} days is too much to download from the exchange at every change (about "
+                f"{math.ceil(giorni * 24 / 1000)} requests per asset): pick at most {GIORNI_MASSIMI_EXCHANGE} days, "
+                "or the local store."
+            )
+            return
+    with st.spinner("Loading candles…"):
+        dati = carica(asset, scelte["valuta"], scelte["fonte"], finestra, p)
     orarie, giornaliere = dati["orarie"], dati["giornaliere"]
     if hr.RIFERIMENTO not in orarie or (p.regime_attivo and hr.RIFERIMENTO not in giornaliere):
         sorgente = (
@@ -643,7 +730,14 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
 
     esito = hr.ruota(negoziati, giornaliere, p, riferimento=orarie[hr.RIFERIMENTO])
     indice = esito.equity.index
-    da = indice[max(len(indice) - scelte["ore"], 0)]
+    if finestra.per_date:
+        dentro = indice[indice >= finestra.inizio]
+        if dentro.empty:
+            text_placeholder.warning("No candles inside the chosen period.")
+            return
+        da = dentro[0]
+    else:
+        da = indice[max(len(indice) - int(finestra.ore), 0)]
     riferimenti = hr.riferimenti({a: f.loc[da:] for a, f in negoziati.items()}, capitale=p.capitale)
     if hr.RIFERIMENTO not in negoziati:
         btc = orarie[hr.RIFERIMENTO]["Close"].loc[da:]
@@ -667,10 +761,20 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
             "Bought only if eligible (close above its EMA and a positive trend) and within the top k."
         )
         st.plotly_chart(figura_candele(negoziati, esito, da, scelte["indicatori"]), use_container_width=True)
+        if esito.equity.index[-1] - da > pd.Timedelta(hours=ORE_GRAFICI):
+            st.caption(
+                f"The candlestick charts show the last {ORE_GRAFICI // 24} days of the period; the summary, the "
+                "capital, the positions and the trades cover all of it."
+            )
         st.subheader("Trades")
         tabella = tabella_operazioni(esito)
         if tabella.empty:
-            st.info("No trade in this window. With the regime on, BTC may simply be below its daily mean.")
+            spento = 100.0 - float(esito.regime.loc[da:].mean() * 100.0)
+            st.info(
+                f"No trade in this window. The regime was off {spento:.0f}% of the time "
+                f"(BTC below its {p.regime_sma}-day mean): the strategy stays in cash in bear markets. "
+                "Pick a «Date range» in a rising phase to see it trade."
+            )
         else:
             st.dataframe(tabella, use_container_width=True, hide_index=True)
             st.download_button(

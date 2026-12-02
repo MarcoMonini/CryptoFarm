@@ -204,6 +204,31 @@ def get_universe_data(symbols: tuple[str, ...], interval: str, time_hours: int) 
     return candele, errori
 
 
+# Come sopra, fra due date: un periodo passato cambia poco, quindi un'ora di vita invece di cinque minuti.
+@st.cache_data(ttl=3600, max_entries=4)
+def get_universe_data_between(
+    symbols: tuple[str, ...], interval: str, start_date: str, end_date: str
+) -> tuple[dict, dict]:
+    """Le candele **chiuse** di piu' simboli fra `start_date` e `end_date` (UTC, "YYYY-MM-DD HH:MM:SS").
+
+    Stessa forma di `get_universe_data`: `(candele per simbolo, errori per simbolo)`. Se la fine e'
+    nel presente, la candela ancora in formazione si toglie anche qui.
+    """
+    candele, errori = {}, {}
+    for simbolo in symbols:
+        try:
+            df, _ = get_market_data_between_dates.__wrapped__(simbolo, interval, start_date, end_date)
+        except Exception as errore:  # noqa: BLE001 - il motivo va mostrato, non deciso qui
+            errori[simbolo] = f"{type(errore).__name__}: {errore}"
+            continue
+        df = solo_chiuse(df, interval)
+        if df.empty:
+            errori[simbolo] = "no candles in that period"
+        else:
+            candele[simbolo] = df
+    return candele, errori
+
+
 # Intervallo storico chiuso: cambia poco, ma la voce non puo' restare in memoria per sempre.
 @st.cache_data(ttl=3600, max_entries=8)
 def get_market_data_between_dates(asset: str, interval: str, start_date: str, end_date: str) -> tuple:

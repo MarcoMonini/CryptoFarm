@@ -137,6 +137,39 @@ def test_la_vista_oraria_mostra_riepilogo_grafici_e_operazioni(monkeypatch) -> N
     assert tuple(scelti.value) == hr.UNIVERSO_PREDEFINITO
 
 
+def _universo_fra_date(simboli: tuple[str, ...], interval: str, inizio: str, fine: str) -> tuple[dict, dict]:
+    """Come `_universo_finto`, ma fra due date: la forma di `get_universe_data_between`."""
+    passo = pd.Timedelta(days=1) if interval == "1d" else pd.Timedelta(hours=1)
+    ore = int((pd.Timestamp(fine) - pd.Timestamp(inizio)) / pd.Timedelta(hours=1))
+    candele, errori = _universo_finto(simboli, interval, ore)
+    indice = pd.date_range(pd.Timestamp(inizio), pd.Timestamp(fine) - passo, freq=passo, name="Open time")
+    uscita = {}
+    for simbolo, frame in candele.items():
+        frame = frame.iloc[-len(indice) :].copy()
+        frame.index = indice[-len(frame) :]
+        uscita[simbolo] = frame
+    return uscita, errori
+
+
+def test_la_vista_oraria_per_date_guarda_un_periodo_passato(monkeypatch) -> None:
+    """In un mercato ribassista lungo le ultime ore non mostrano operazioni: serve poter scegliere le date."""
+    monkeypatch.setattr(market_data, "get_universe_data_between", _universo_fra_date)
+    prova = _vista_oraria(monkeypatch, _universo_finto)
+    prova.radio[1].set_value("Date range").run()
+    st.cache_data.clear()
+    assert not prova.exception, prova.exception
+    etichette = {d.label for d in prova.date_input}
+    assert {"From", "To"} <= etichette
+    assert {"Return", "Trades"} <= {metrica.label for metrica in prova.metric}
+    # «From» dopo «To»: un avviso, non un'eccezione.
+    oggi = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize().date()
+    next(d for d in prova.date_input if d.label == "From").set_value(oggi).run()
+    next(d for d in prova.date_input if d.label == "To").set_value(oggi - pd.Timedelta(days=3)).run()
+    st.cache_data.clear()
+    assert not prova.exception
+    assert any("comes after" in avviso.value for avviso in prova.warning)
+
+
 def test_la_vista_oraria_senza_dati_avvisa_invece_di_rompersi(monkeypatch) -> None:
     """In produzione lo store manca e l'exchange puo' non rispondere: deve dirlo, non sollevare."""
     prova = _vista_oraria(monkeypatch, lambda simboli, interval, ore: ({}, {s: "unreachable" for s in simboli}))
