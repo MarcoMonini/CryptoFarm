@@ -1,7 +1,11 @@
-# `tests/` — 35 files, 1,027 cases (1,024 passed, 3 skipped)
+# `tests/` — 44 files, 1,301 cases (1,297 passed, 4 skipped in a clean clone)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
-> there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 410 cases).
+> there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
+>
+> The four skips are the ones that need what a clone does not carry: a trained model (three in
+> `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
+> Counted on 2026-12-02, after the hourly rotation module and its page view.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -16,9 +20,9 @@ files that cover a **level** instead of a module.
 
 | file | tests | what it protects |
 |---|---|---|
-| `test_simulator_golden.py` | 75 | the **behaviour** of 21 functions over four synthetic scenarios, against `data/simulator_golden.json` |
-| `test_simulator_page.py` | 8 | the page **as a page**, run with `streamlit.testing.v1.AppTest` |
-| `test_scripts_importabili.py` | 18 | that every module in `scripts/` at least imports |
+| `test_simulator_golden.py` | 88 | the **behaviour** of 27 functions over four synthetic scenarios, against `data/simulator_golden.json` |
+| `test_simulator_page.py` | 10 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
+| `test_scripts_importabili.py` | 22 | that every module in `scripts/` at least imports |
 
 `test_simulator_page.py` is the level the fault that took the simulator out of production passed
 through: every function had its own tests and they all passed, while an unconditional
@@ -41,10 +45,40 @@ model, which is the one at the head today.
 
 ### The strategies and the accounting
 
-`test_confluence.py` (57) · `test_confluence_lab.py` (8) · `test_confluence_audit.py` (4) ·
-`test_ai_voter.py` (3) · `test_voters.py` (10) · `test_mtf.py` (5) · `test_long_short.py` (25) ·
-`test_portfolio.py` (13) · `test_rotation.py` (9) · `test_panels.py` (410) ·
+`test_confluence.py` (86) · `test_confluence_lab.py` (10) · `test_confluence_audit.py` (4) ·
+`test_ai_voter.py` (3) · `test_voters.py` (13) · `test_mtf.py` (5) · `test_long_short.py` (25) ·
+`test_portfolio.py` (13) · `test_rotation.py` (9) · `test_panels.py` (559) ·
 `test_tuned_defaults.py` (177) · `test_strategy_sweep.py` (15)
+
+### Costs, and «Open/Close EMA»
+
+`test_costs.py` (14) — the commission base: `pnl.FEE_PERCENT` and its literal copy in `config` agree,
+and every engine defaults to it; `maker_fills` bar by bar — an entry fills only on a later bar that
+trades *through* the limit, a missed entry drops its exit, an unfilled exit goes to market at the
+taker fee, and **a fill on the bar of the opposite signal stands** (dropping it read the future: it
+removed the trades that reverse at once, and the maker execution beat the gross one); the windowed
+comparison with buy & hold and `calmar` ·
+`test_open_close_ema.py` (8) — with one length the strategy gives **exactly** the signals of the old
+defective «Trend Zones» rule, checked against `ta`'s two EMAs; more votes trade less; no look-ahead ·
+`test_open_close_lab.py` (2) — the bench's self-check (on candles where every limit fills, maker must
+never beat gross) and the declared grid.
+
+### The hourly rotation
+
+`test_hourly_rotation.py` (24) — the component ranks average back to the score; BTC as a reference only is never bought; the warm-up covers every component; universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
+percentile ranks; one bar's rules in `decidi` (the k/m buffer, the minimum hold only when switched on,
+ineligibility exiting inside it, regime off); the daily regime readable only after its bar closes;
+**no look-ahead** with a cut inside a day for five variants; capital reconciling in maker and taker;
+a bear market that never trades; the maker fill bar by bar; the stop level known one bar earlier.
+
+### The research pages and the rules read on them
+
+`test_decomposer.py` (5) — the decomposer page, its self-checks and its reading of the store ·
+`test_zone_signals.py` (6) — «Zone Signals» on the simulator's chart ·
+`test_swing_structure.py` (11) — the swing hierarchy dated live never revises a decision, every exit
+is pinned to the first close past the stop or exactly `HORIZON` bars, and a confirmation bar is read
+whole (two of these fail on the pre-fix code: keep them) · `test_oi_zones.py` (1),
+`test_winrate_folds.py` (1) — the `_selfcheck` of the two zone benches in `scripts/`.
 
 ### The data
 

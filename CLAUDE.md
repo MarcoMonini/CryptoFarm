@@ -58,7 +58,7 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   maximum drawdown**, but the *when* is only weakly above chance.
 - `.claude/docs/modello-swing.md` — **the swing model, measured and wired in.** The audit that
   removed `leg_model` from the chain, the labeling, and the measurements for which the signal
-  exists (IC +0.0385 out of sample, 14/15 symbols agreeing) but does not beat chance at matched
+  exists (IC +0.0433 out of sample, 14/15 symbols agreeing) but does not beat chance at matched
   exposure. §5.4 covers **what was wired in and what deliberately was not**.
 - `.claude/docs/modello-ingresso.md` — **the model leading the chain today, wired in (2026-08-29).**
   It changes the question: not "how close are we to an extreme" but "what does buying here return".
@@ -71,7 +71,25 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   it, and the last point of support in the simulator's menu. Against the same holds placed at random
   at matched exposure it sits at the 98th / 94th percentile: **a candidate, not a result**, picked out
   of 192 cells whose sweep is not in the repository.
+- `.claude/docs/open-close-ema.md` — **maker costs, a benchmark by windows, and «Open/Close EMA»
+  (2026-12-01).** The commission base is now the 0.02% maker fee, with a limit-order fill model
+  that keeps it honest; buy & hold is compared window by window, not over one period decided by its
+  start date; and the signal the defective «Trend Zones» measured is back as a strategy, with a
+  grid and a pass criterion declared before running. **Not measured on real candles yet.**
+- `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
+  module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
+  eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
+  The page view (`rotation_view.py`) replaced the weekly rotation view. Not measured.
+- `.claude/docs/ricerca-quant-ml.md` — the measurements on five assets: cross-sectional rotation,
+  the meta filter, and §2, the reason seven entries left the menu.
+- `.claude/docs/piano-strategie.md` — the plan agreed on 2026-08-27: multiplicity (done), then grid
+  ensemble, volatility targeting, residual momentum and the 2017-2020 cycle (**not executed**).
+- `.claude/docs/MAPPA-modello-ai.md` — a pre-registration of the AI-model success criteria, kept to
+  check the target was not moved after the fact. Not a specification.
 - `.claude/docs/README.md` — suggested reading order.
+
+**Where the project stands** — which strand passed, which is a candidate, which is closed, and the
+open work in priority order — is at the top of `HANDOFF.md`, under *State at a glance*.
 
 Before changing the ML pipeline, read `strategy.md`: it contains measurements that explicitly rule
 out several roads that look reasonable at first sight.
@@ -115,7 +133,8 @@ src/cryptofarm/
     ├── strategies.py     from candles with indicators to (buy_signals, sell_signals)
     ├── strategies_ls.py  two-sided strategies: from candles to position changes (+1/0/-1)
     ├── pnl.py            from signals to trades: `simulate_trading_with_commisions` (long only)
-    │                     and `simulate_positions` (long/short, with leverage and carry cost)
+    │                     and `simulate_positions` (long/short, with leverage and carry cost);
+    │                     `FEE_PERCENT` (0.02, maker), `maker_fills`, the windowed benchmark
     ├── mtf.py            alignment across intervals: reads the **closed** long bar, never the current one
     ├── voters.py         from position changes to a per-bar vote, with memory and decay
     ├── confluence.py     the confluence strategy: seven voters on four planes, dynamic threshold
@@ -123,14 +142,16 @@ src/cryptofarm/
     ├── rotation.py       cross-sectional rotation: it picks *which* asset, not *when*
     ├── tuned_defaults.py generated: measured starting values, per interval
     ├── config.py         starting values for the page's widgets
-    ├── simulator.py      the Streamlit page: two views, `trading_analysis` + `rotation_page`
+    ├── simulator.py      the Streamlit page: two views, `trading_analysis` + `rotation_view.pagina`
     ├── live_bot.py       headless bot that places real orders
     ├── decomposer.py     second Streamlit page, from TradingVision: descriptive statistics of one pair's candles
     ├── candle_features.py  TradingVision's 29 candidate columns, read only by the decomposer
     ├── zones.py          the zones of both studies and how one is read: the decomposer's last section
     ├── project_features.py  this project's indicators as 13 columns for the zones study (scripts/zones_scan.py)
     ├── zone_signals.py   the Top 10 zones as signals; the simulator's «Zone Signals» marks them, no trades
-    └── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
+    ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
+    ├── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
+    └── rotation_view.py    the page's «Hourly rotation» view: charts per asset with every trade, summary, sidebar
 scripts/analysis.py       command-line measurements producing the numbers in strategy.md
 ```
 
@@ -201,6 +222,10 @@ streamlit run src/cryptofarm/trading/simulator.py
 # Decomposer: one pair's candles, before any model (from TradingVision; see reports/zones_study.html)
 streamlit run src/cryptofarm/trading/decomposer.py
 
+# Open/Close EMA: the mean candle body, at the maker fee with limit-order fills (see .claude/docs/open-close-ema.md)
+.venv312/bin/python -m scripts.open_close_lab --selfcheck          # runs without the store
+.venv312/bin/python -m scripts.open_close_lab --all-intervals      # 21 configurations × 4 intervals × 15 symbols
+
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
 .venv312/bin/python -m cryptofarm.trading.swing_structure --control   # against random placement
@@ -209,8 +234,28 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (40 files: 1,211 passed, 3 skipped). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (44 files, 1,301 cases: 1,297 passed and 4 skipped in a clean
+clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
+
+## Costs and the benchmark
+
+Two project-wide rules since 2026-12-01 (`.claude/docs/open-close-ema.md`):
+
+- **the commission base is the maker fee, 0.02% per side** (Binance USD-M futures, VIP 0).
+  `pnl.FEE_PERCENT` is the single source; `config.FEE_PERCENT` is its literal copy and a test pins
+  them. The page and the strategy benches use it; the model strand (`entry_trainer`, `rl_trainer`,
+  `swing_lab`) keeps the cost its artifacts were trained with. Numbers written before that date were
+  at 0.1% or 0.05% and reproduce with `--fee`;
+- **the maker fee needs `pnl.maker_fills`.** The engines fill at the signal price, so a maker fee
+  alone would assume the taker's certain execution. `maker_fills` turns signals into limit orders
+  that fill only when a later bar trades through them. A fill on the bar of the opposite signal
+  **stands**: the order fills inside the bar, before that close exists. Dropping it removed exactly
+  the trades that reverse at once and made the maker execution beat the gross one — a test holds it;
+- **buy & hold is not compared over one period.** One window is decided by its start date.
+  `pnl.finestre_contro_buy_hold` and `sintesi_contro_buy_hold` restart every month or semester and
+  read the windows won and the up/down capture. The matched-exposure random control remains the test
+  of whether the *when* is skill.
 
 ## The simulator
 
@@ -240,20 +285,25 @@ not two strategies but **two different questions**:
 
 - **Single asset** — `trading_analysis`: loads a symbol from the exchange and runs a strategy from
   the menu on it. It picks *when* to be in.
-- **Cross-asset rotation** — `rotation_page` on `trading/rotation.py`: loads the universe **from the
-  local store**, ranks it by relative strength and keeps the top names. It picks *which*.
+- **Hourly rotation** — `trading/rotation_view.py` on `trading/hourly_rotation.py` (since
+  2026-12-02; it replaced the weekly rotation view): ranks 8 liquid assets every hour and holds the
+  top 3. It picks *which*. One candlestick chart per asset with every trade, a timeline of the positions held,
+  the ranking at the last hour,
+  capital against the references, every parameter in the sidebar (`hourly-rotation.md` §3).
 
-Three consequences to know before touching them:
+Four things to know before touching the rotation view:
 
-- **rotation does not use the network.** It reads `market_data/`, so in production (no persistent
-  disk) it has no data and says so, instead of attempting fifteen downloads. A test verifies this;
-- **the initial values are central, not optimal.** The correlation between in-sample and
-  out-of-sample return on the first ten configurations is **-0.69**: chasing the in-sample maximum
-  transfers worse than picking a configuration at random. Anyone changing them to "the ones that
-  return most on the chart" is making exactly the measured mistake;
+- **it downloads from the exchange by default**, eight symbols through `market_data.get_universe_data`
+  with its own cache (`max_entries=4`, so it does not evict the single-asset view's candles). The
+  local store is an option for long histories. With neither, the view says so and stops — the
+  test injects synthetic candles in place of the exchange;
+- **the candle still forming is dropped** (`market_data.solo_chiuse`): the REST returns it last, and
+  deciding on it would be deciding on a close that changes;
+- **the starting values live in `hourly_rotation.Parametri` and are not tuned.** Anyone moving them
+  to "what returns most on the chart" repeats the measured mistake (ρ = −0.69 on the weekly rotation);
 - **the benchmark to beat is the equal-weight universe, not BTC.** It carries the same survivorship
-  bias as the rotation, so the comparison isolates what rotation adds. Against BTC the rotation wins
-  in 95.6% of configurations; against the universe, in 44.4%.
+  bias, so the comparison isolates what the ranking adds. On the weekly rotation: against BTC it won
+  in 95.6% of configurations, against the universe in 44.4%.
 
 ### The starting values depend on the interval
 
@@ -315,9 +365,11 @@ Three things to know before touching it:
 
 ### The confluence strategy
 
-`trading/confluence.py` is the only menu entry that is not an indicator strategy: it reads **four
-time planes derived from the chosen interval** (`FATTORI` — ×1 trigger, ×4 confirmation, ×16
-structure, ×96 regime, i.e. 15m/1h/4h/1d starting from 15m) and has eight different strategies vote.
+`trading/confluence.py` is a menu entry built out of other strategies rather than out of indicators:
+it reads **four time planes derived from the chosen interval** (`FATTORI` — ×1 trigger, ×4
+confirmation, ×16 structure, ×96 regime, i.e. 15m/1h/4h/1d starting from 15m) and has seven
+strategies vote by default — eight are registered, and the eighth, `modello`, stays out of the default
+collegio (below).
 Things to know before touching it:
 
 - **adding a voter is `confluence.registra(Votante(...))`, almost and that is all.** Families,
@@ -415,7 +467,7 @@ excluded on one interval is not excluded on all of them**.
 
 ### The golden master
 
-`tests/test_simulator_golden.py` pins the behaviour of 21 functions across four synthetic market
+`tests/test_simulator_golden.py` pins the behaviour of 27 functions across four synthetic market
 scenarios, comparing it against `tests/data/simulator_golden.json`. It covers the **behaviour of the
 functions**: **before touching it, this must pass; afterwards, it must pass again without
 regenerating it**.

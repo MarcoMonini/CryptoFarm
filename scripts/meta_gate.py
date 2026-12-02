@@ -44,12 +44,13 @@ from cryptofarm.ml.validation import PurgedKFold
 from cryptofarm.paths import PROJECT_ROOT
 from cryptofarm.trading import strategies_ls as ls
 from cryptofarm.trading.indicators_extra import ExtraCache
+from cryptofarm.trading.pnl import FEE_PERCENT as PNL_FEE_PERCENT
 from cryptofarm.trading.pnl import simulate_positions
 from cryptofarm.trading.rotation import MAJORS, WIDE
 
 SINCE = "2021-01-01"
 WALLET = 100.0
-FEE_PERCENT = 0.05
+FEE_PERCENT = PNL_FEE_PERCENT  # per gamba, maker 0,02%; fino al 2026-12-01 era 0,05 (`--fee 0.05` rifa i numeri vecchi)
 CARRY_PERCENT = 0.0  # a pronti e solo lunghi non c'e' funding da pagare
 OUTPUT_DIR = PROJECT_ROOT / "reports"
 

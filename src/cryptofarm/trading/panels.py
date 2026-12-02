@@ -345,6 +345,20 @@ def _colonne(*nomi: str):
     return lambda df, cache, valori: {nome: df[nome] for nome in nomi}
 
 
+def _lunghezze_corpo(valori: dict) -> tuple[int, ...]:
+    """Le tre lunghezze di «Open/Close EMA», nell'ordine dei widget; 0 vuol dire spenta."""
+    return tuple(int(valori[f"OC_EMA_{k}"]) for k in (1, 2, 3))
+
+
+def _serie_corpo_medio(df: pd.DataFrame, cache: ExtraCache, valori: dict) -> dict[str, pd.Series]:
+    """Una serie per lunghezza accesa: la media del corpo della candela in punti base."""
+    return {
+        f"corpo_{k}": pd.Series(strategies.corpo_medio(df, n), index=df.index)
+        for k, n in enumerate(_lunghezze_corpo(valori), start=1)
+        if n > 0
+    }
+
+
 def _serie(indice: pd.Index, **colonne) -> dict[str, pd.Series]:
     """Gli array numpy che tornano da `ExtraCache`, allineati all'indice delle candele."""
     return {nome: pd.Series(valori, index=indice) for nome, valori in colonne.items()}
@@ -639,6 +653,17 @@ INDICATORI: dict[str, Indicatore] = {
         ),
         tracce=(Traccia("stochrsi", "StochRSI", ACQUA, larghezza=1.8),),
     ),
+    "corpo_medio": Indicatore(
+        etichetta="Mean candle body",
+        parametri=("OC_EMA_1", "OC_EMA_2", "OC_EMA_3"),
+        pannello="Mean candle body (bp)",
+        serie=_serie_corpo_medio,
+        tracce=tuple(
+            # La seconda e la terza lunghezza partono spente (0): la loro serie puo' mancare.
+            Traccia(f"corpo_{k}", f"Body EMA {k}", colore, larghezza=1.0 + 0.8 * k, condizionale=k > 1)
+            for k, colore in zip((1, 2, 3), FAMIGLIA_BLU)
+        ),
+    ),
     "obv": Indicatore(
         etichetta="OBV slope",
         parametri=("OBV_WINDOW",),
@@ -914,6 +939,20 @@ STRATEGIE: dict[str, Strategia] = {
     "Trend Zones": Strategia(
         indicatori=("medie_trend",),
         esegui=lambda df, cache, v: strategies.trend_zone_simulation(df=df),
+    ),
+    "Open/Close EMA": Strategia(
+        indicatori=("corpo_medio",),
+        parametri=("OC_VOTES_IN", "OC_VOTES_OUT"),
+        esegui=lambda df, cache, v: strategies.open_close_ema_simulation(
+            df=df,
+            lunghezze=_lunghezze_corpo(v),
+            voti_ingresso=int(v["OC_VOTES_IN"]),
+            voti_uscita=int(v["OC_VOTES_OUT"]),
+        ),
+        note="Long while the EMA of the close sits above the EMA of the open — the mean candle body is "
+        "green. Up to three lengths vote: enter when at least «votes to enter» point up, exit when "
+        "«votes to exit» or fewer do. With one short length it trades very often, so the fee decides "
+        "it: at 15m the original rule made ~0.07% gross a trade.",
     ),
     "TP/SL with ATR": Strategia(
         indicatori=("bande_atr",),
@@ -1406,6 +1445,11 @@ ETICHETTE: dict[str, str] = {
     "ZONE_RETURN_WINDOW": "Return window",
     "ZONE_SLOPE_WINDOW": "EMA slope window",
     "ZONE_VWAP_WINDOW": "VWAP window",
+    "OC_EMA_1": "Body EMA 1",
+    "OC_EMA_2": "Body EMA 2 (0 = off)",
+    "OC_EMA_3": "Body EMA 3 (0 = off)",
+    "OC_VOTES_IN": "Votes to enter",
+    "OC_VOTES_OUT": "Votes to exit",
 }
 
 

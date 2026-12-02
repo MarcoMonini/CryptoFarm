@@ -2,8 +2,9 @@
 
 **Not tracked.** Around 4.2 GB with a full store, 15 symbols from 2017. A clone of the repository
 finds this folder empty (apart from this file), and in production — where Render has no persistent
-disks — it stays empty forever: that is the condition for which the *Cross-asset rotation* view says
-it has no data instead of attempting fifteen downloads.
+disks — it stays empty forever. That is why the *Hourly rotation* view downloads from the exchange by
+default and reads this store only when asked (*Data → Local store*), for histories longer than the
+REST serves comfortably.
 
 ## What ends up in here
 

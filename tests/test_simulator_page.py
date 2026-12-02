@@ -5,12 +5,13 @@ nell'assemblaggio. `load_signal_model()` chiamata senza condizione dentro `__mai
 la pagina non si apriva affatto -- mentre ogni funzione che ci girava dentro aveva i suoi test e
 passavano tutti. `AppTest` esegue lo script come lo esegue Streamlit, quindi vede quel livello.
 
-Non serve la rete: la vista a un asset parte senza candele e lo dice, e quella di rotazione legge
-lo store locale, che qui viene svuotato di proposito in uno dei casi.
+Non serve la rete: la vista a un asset parte senza candele e lo dice, e a quella di rotazione oraria
+si iniettano candele sintetiche al posto dell'exchange (`market_data.get_universe_data`).
 """
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 import streamlit as st
@@ -18,7 +19,8 @@ from streamlit.testing.v1 import AppTest
 
 from cryptofarm.ml import signals
 from cryptofarm.ml.signals import entry_model_disponibile
-from cryptofarm.trading import config, confluence, rotation
+from cryptofarm.trading import config, confluence, market_data
+from cryptofarm.trading import hourly_rotation as hr
 
 PAGINA = "src/cryptofarm/trading/simulator.py"
 ROTAZIONE = config.ROTATION_MODES[1]
@@ -50,18 +52,6 @@ def test_il_menu_offre_solo_le_strategie_del_registro(pagina: AppTest) -> None:
     assert "Close RSI Reverse" in menu.options  # rimessa sulle stesse
 
 
-@pytest.mark.skipif(
-    rotation.load_universe(rotation.MAJORS, "1d", "2021-01-01").shape[1] < 2,
-    reason="lo store delle candele non ha almeno due asset: la vista non ha cosa mostrare",
-)
-def test_la_vista_di_rotazione_confronta_con_i_due_riferimenti(pagina: AppTest) -> None:
-    """Il numero da battere e' l'universo a peso uguale, non BTC: deve stare sotto gli occhi."""
-    pagina.radio[0].set_value(ROTAZIONE).run()
-    assert not pagina.exception
-    etichette = {metrica.label for metrica in pagina.metric}
-    assert {"Rotation", "Equal-weight universe", "BTC buy and hold", "Max drawdown"} <= etichette
-
-
 def test_cambiare_intervallo_ricarica_i_valori_di_partenza(pagina: AppTest) -> None:
     """Il difetto che questa asserzione previene e' invisibile leggendo il codice.
 
@@ -90,32 +80,68 @@ def test_cambiare_intervallo_ricarica_i_valori_di_partenza(pagina: AppTest) -> N
     assert chiave_ora.endswith("_1h") and chiave_giorno.endswith("_1d")
 
 
-def test_la_vista_di_rotazione_senza_store_avvisa_invece_di_rompersi(monkeypatch) -> None:
-    """In produzione `market_data/` e' vuota: il piano non ha dischi persistenti.
+def _universo_finto(simboli: tuple[str, ...], interval: str, ore: int) -> tuple[dict, dict]:
+    """Candele sintetiche al posto del REST: stessa firma e stessa forma di `get_universe_data`."""
+    passo = "1D" if interval == "1d" else "1h"
+    barre = max(ore // 24, 2) if interval == "1d" else ore
+    fine = pd.Timestamp("2026-11-30 23:00") if interval == "1h" else pd.Timestamp("2026-11-30")
+    indice = pd.date_range(end=fine, periods=barre, freq=passo, name="Open time")
+    uscita = {}
+    for numero, simbolo in enumerate(simboli):
+        rng = np.random.default_rng(numero + (100 if interval == "1d" else 0))
+        deriva = 0.002 if interval == "1d" else 0.00004 * (numero - 2)
+        close = 100 * np.exp(np.cumsum(deriva + rng.normal(0, 0.006 if interval == "1h" else 0.02, barre)))
+        open_ = np.r_[close[0], close[:-1]]
+        spread = np.abs(rng.normal(0, 0.003, barre)) * close
+        uscita[simbolo] = pd.DataFrame(
+            {
+                "Open": open_,
+                "High": np.maximum(open_, close) + spread,
+                "Low": np.minimum(open_, close) - spread,
+                "Close": close,
+                "Volume": rng.uniform(100, 1000, barre),
+            },
+            index=indice,
+        )
+    return uscita, {}
 
-    La vista legge lo store e non l'exchange, quindi li' non ha dati -- e deve dirlo, non
-    sollevare. E' la stessa lezione del modello mancante, applicata alle candele.
-    """
-    # Si sostituisce `rotation.load_universe`, non la funzione decorata della pagina: `rotation`
-    # e' un modulo vero e condiviso, mentre `AppTest` esegue lo script in un suo spazio dei nomi e
-    # una toppa sulla funzione della pagina non lo raggiungerebbe.
-    #
-    # La cache si svuota **tutta**: `AppTest` riesegue lo script, quindi la funzione decorata che
-    # la pagina usa non e' lo stesso oggetto di `simulator.universo_di_sessione`, e svuotare quella
-    # lascerebbe in piedi l'universo pieno letto da un test precedente. Senza questa riga il test
-    # passa da solo e fallisce in suite, che e' il modo peggiore di fallire.
-    monkeypatch.setattr(rotation, "load_universe", lambda *args, **kwargs: pd.DataFrame())
+
+def _vista_oraria(monkeypatch, sorgente) -> AppTest:
+    # Si sostituisce la funzione del modulo `market_data`, non quella della pagina: `AppTest` esegue
+    # lo script in un suo spazio dei nomi, ma i moduli importati sono condivisi. La cache si svuota
+    # prima e dopo, per non portare candele da un test all'altro.
+    monkeypatch.setattr(market_data, "get_universe_data", sorgente)
     st.cache_data.clear()
-
-    prova = AppTest.from_file(PAGINA, default_timeout=120)
+    prova = AppTest.from_file(PAGINA, default_timeout=180)
     prova.run()
     prova.radio[0].set_value(ROTAZIONE).run()
     st.cache_data.clear()
+    return prova
 
+
+def test_la_vista_oraria_mostra_riepilogo_grafici_e_operazioni(monkeypatch) -> None:
+    prova = _vista_oraria(monkeypatch, _universo_finto)
+    assert not prova.exception, prova.exception
+    etichette = {metrica.label for metrica in prova.metric}
+    assert {"Return", "Trades", "Max drawdown", "Equal-weight universe", "BTC held", "Maker fill rate"} <= etichette
+    # Capitale, posizioni tenute, candele: tre figure. La heatmap della classifica non c'e' piu'
+    # (illeggibile): al suo posto la timeline delle posizioni e la classifica dell'ultima ora.
+    figure = prova.get("plotly_chart")
+    assert len(figure) == 3
+    classifica = prova.dataframe[0].value
+    assert list(classifica["Asset"])[:1] and {"Rank", "Score", "Eligible", "Held"} <= set(classifica.columns)
+    # La barra laterale ha i controlli concordati, tenuta minima spenta compresa.
+    caselle = {c.label: c.value for c in prova.checkbox}
+    assert caselle["Minimum hold"] is False and caselle["Stay out in bear markets"] is True
+    scelti = next(m for m in prova.multiselect if m.label == "Assets")
+    assert tuple(scelti.value) == hr.UNIVERSO_PREDEFINITO
+
+
+def test_la_vista_oraria_senza_dati_avvisa_invece_di_rompersi(monkeypatch) -> None:
+    """In produzione lo store manca e l'exchange puo' non rispondere: deve dirlo, non sollevare."""
+    prova = _vista_oraria(monkeypatch, lambda simboli, interval, ore: ({}, {s: "unreachable" for s in simboli}))
     assert not prova.exception
-    # Non basta "non e' esplosa": deve aver detto perche', altrimenti il test passerebbe anche
-    # senza che la toppa arrivi alla pagina.
-    assert any("candle store is empty" in avviso.value for avviso in prova.warning), [w.value for w in prova.warning]
+    assert any("No BTC candles" in avviso.value for avviso in prova.warning), [w.value for w in prova.warning]
     assert not prova.metric
 
 

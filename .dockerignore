@@ -5,6 +5,7 @@
 .gitattributes
 .gitignore
 .github
+assets/
 
 # Dati e artefatti: stanno nei volumi, non nell'immagine.
 market_data/

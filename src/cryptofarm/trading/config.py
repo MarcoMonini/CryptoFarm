@@ -38,6 +38,9 @@ INTERVALS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"]
 INTERVAL_INDEX = 3
 TIME_HOURS = {"value": 240, "min_value": 0, "step": 24}
 WALLET = {"value": 100, "min_value": 0, "step": 1}
+# Commissione per gamba: copia letterale di `pnl.FEE_PERCENT` (maker futures Binance, 0,02%).
+# Il test `test_fee_constants_agree` le tiene uguali.
+FEE_PERCENT = Param(0.02, 0.0, 1.0, 0.01)
 
 # Il nome sta in una costante perche' lo usano sia il menu sia il dispatch di
 # `trading_analysis`, e perche' la pagina lo toglie dalle opzioni quando manca il modello.
@@ -56,6 +59,11 @@ ZONE_STRATEGY = "Zone Signals"
 # level above the one it trades built first, so a short history shows no trade: the page says so.
 STRUCTURE_STRATEGY = "Swing Structure (Wyckoff LPS)"
 
+# Long when the EMA of the close sits above the EMA of the open, i.e. the mean candle body is green
+# (`strategies.open_close_ema_simulation`). It is the signal the defective «Trend Zones» measured
+# before August 2026, back under its own name and with up to three lengths voting.
+OPEN_CLOSE_STRATEGY = "Open/Close EMA"
+
 # Il menu e' stato potato sulle misure di `.claude/docs/ricerca-quant-ml.md` §2: scelta della
 # configurazione sul 2021-2023, resa sul 2024-2026, su BTC/ETH/SOL/XRP/BNB a 1d e 4h. Restano le
 # voci che fuori campione hanno mediana positiva o almeno due celle su dieci sopra il possesso
@@ -66,6 +74,7 @@ STRATEGIES = [
     "-",
     "ATR Bands",
     "Trend Zones",
+    OPEN_CLOSE_STRATEGY,
     "Close EMA Crossover",
     "Close RSI Reverse",
     "Supertrend",
@@ -256,6 +265,14 @@ REVERSION_STOP_MULT = Param(2.0, 0.5, 10.0, 0.1)
 # intervallo, e limitarla a un lato della media lunga le toglie meta' delle occasioni.
 REVERSION_REGIME_EMA = Param(0, 0, 500, 10)
 
+# «Open/Close EMA»: up to three lengths of the mean candle body, 0 switches one off, and how many
+# must point up to enter and how few to exit. One length with 1/0 is the original rule.
+OC_EMA_1 = Param(10, 0, 1000, 1)
+OC_EMA_2 = Param(0, 0, 1000, 1)
+OC_EMA_3 = Param(0, 0, 1000, 1)
+OC_VOTES_IN = Param(1, 1, 3, 1)
+OC_VOTES_OUT = Param(0, 0, 2, 1)
+
 # Il PSAR non ha widget: questi erano i valori con cui la pagina lo calcolava, e restano tali.
 # I default di `add_technical_indicator` sono diversi (0,02), quindi vanno passati per esteso.
 PSAR_STEP = 0.01
@@ -281,19 +298,11 @@ CONF_ALLOW_SHORT = False
 CONFIRM_VOLUME = True
 REQUIRE_CLOUD = True
 
-# --- Rotazione trasversale ---------------------------------------------------------------------
-# La seconda vista della pagina. I valori iniziali sono quelli **centrali** raccomandati da
-# `.claude/docs/ricerca-quant-ml.md` §7, non l'ottimo di una griglia: la correlazione fra resa in
-# stima e resa in verifica sulle prime dieci configurazioni e' -0,69, quindi cercare il massimo in
-# campione e' peggio che prendere una configurazione qualunque.
-ROTATION_MODES = ["Single asset", "Cross-asset rotation"]
-ROTATION_UNIVERSES = ["majors", "wide"]
-ROTATION_INTERVALS = ["4h", "1d"]
-ROTATION_SINCE = "2021-01-01"
-ROTATION_LOOKBACK = Param(20, 5, 200, 1)
-ROTATION_TOP = Param(2, 1, 10, 1)
-ROTATION_EVERY = Param(7, 1, 60, 1)
-ROTATION_FEE = Param(0.1, 0.0, 1.0, 0.01)
+# --- Le due viste della pagina -------------------------------------------------------------------
+# La seconda e' la rotazione oraria (`rotation_view`, `hourly_rotation`): i suoi valori iniziali
+# stanno in `hourly_rotation.Parametri`, l'unico posto in cui sono scritti. Fino al 2026-12-02 qui
+# c'erano quelli della rotazione settimanale, che la pagina non mostra piu'.
+ROTATION_MODES = ["Single asset", "Hourly rotation"]
 
 # Percorso del CSV storico, specifico della macchina: si passa da variabile d'ambiente.
 CSV_FILE = os.environ.get("MARKET_DATA_CSV", "")

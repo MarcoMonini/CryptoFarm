@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from cryptofarm.data.klines import load_klines
-from cryptofarm.trading.pnl import annualised, drawdown
+from cryptofarm.trading.pnl import FEE_PERCENT, annualised, drawdown
 
 # I cinque ad alta capitalizzazione, e l'universo largo dello store. Allargare **peggiora**: a
 # quindici asset la mediana fuori campione passa da +62% a -0,9% (§2.5 del documento). `WIDE`
@@ -47,7 +47,6 @@ UNIVERSI = {"majors": MAJORS, "wide": WIDE, "btc_eth": ["BTCUSDT", "ETHUSDT"]}
 
 WALLET = 100.0
 # A pronti si paga il listino taker di Binance, non quello dei perpetui: 0,1% per gamba.
-FEE_PERCENT = 0.1
 
 # I parametri centrali raccomandati. **Non sono l'ottimo di una griglia, di proposito**: la
 # correlazione fra resa in stima e resa in verifica sulle prime dieci configurazioni e' -0,69,

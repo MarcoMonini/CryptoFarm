@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from cryptofarm.trading.pnl import CARRY_DAILY_PERCENT
+from cryptofarm.trading.pnl import CARRY_DAILY_PERCENT, FEE_PERCENT
 
 
 @dataclass
@@ -62,7 +62,7 @@ class Portafoglio:
 def simulate_shared_capital(
     eventi_per_asset: dict[str, list],
     wallet: float = 100.0,
-    fee_percent: float = 0.1,
+    fee_percent: float = FEE_PERCENT,
     carry_daily_percent: float = CARRY_DAILY_PERCENT,
     leverage: float = 1.0,
 ) -> Portafoglio:
@@ -151,7 +151,7 @@ def simulate_slots(
     eventi_per_asset: dict[str, list],
     n_slot: int = 3,
     wallet: float = 100.0,
-    fee_percent: float = 0.1,
+    fee_percent: float = FEE_PERCENT,
     carry_daily_percent: float = CARRY_DAILY_PERCENT,
 ) -> Portafoglio:
     """Lo stesso capitale su **piu' posizioni contemporanee**, una per asset, fino a `n_slot`.

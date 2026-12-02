@@ -18,21 +18,23 @@ config, panels, tuned_defaults → simulator
 
 | file | lines | what it is for |
 |---|---|---|
-| `config.py` | 300 | the widgets' starting values and the menu lists. No logic |
-| `market_data.py` | 304 | point downloads from Binance for the page (the public REST, not the dumps) |
+| `hourly_rotation.py` | 780 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
+| `rotation_view.py` | 682 | the page's *Hourly rotation* view: sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
+| `config.py` | 309 | the widgets' starting values and the menu lists. No logic |
+| `market_data.py` | 346 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe |
 | `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
 | `indicators_extra.py` | 186 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
-| `strategies.py` | 848 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
+| `strategies.py` | 913 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
 | `strategies_ls.py` | 537 | from candles to **position changes** `(when, price, +1\|0\|-1)` — long, flat, short |
-| `pnl.py` | 277 | from signals to trades: commissions, leverage, carry cost |
+| `pnl.py` | 469 | from signals to trades: commissions, maker fills, leverage, carry cost, windowed benchmark |
 | `mtf.py` | 87 | the alignment between intervals: it reads the **closed** long bar, never the current one |
 | `voters.py` | 217 | from position changes to a vote per bar, with memory and decay |
-| `confluence.py` | 1444 | the confluence strategy: six voters on four planes, dynamic threshold |
+| `confluence.py` | 1444 | the confluence strategy: seven voters on four planes (an eighth, `modello`, out of the default), dynamic threshold |
 | `portfolio.py` | 308 | one capital across several assets: it opens on the first that speaks |
-| `rotation.py` | 215 | cross-sectional rotation: it chooses *which* asset, not *when* |
-| `panels.py` | 1448 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
+| `rotation.py` | 214 | cross-sectional rotation: it chooses *which* asset, not *when* |
+| `panels.py` | 1494 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
 | `tuned_defaults.py` | 61 | **generated** by `scripts/tune_defaults.py`: measured starting values, per interval |
-| `simulator.py` | 943 | the Streamlit page, two views |
+| `simulator.py` | 811 | the Streamlit page, two views |
 | `live_bot.py` | 472 | the headless bot that places real orders |
 | `decomposer.py` | 1,667 | a second Streamlit page, from TradingVision: what one pair's candles look like, before any model |
 | `candle_features.py` | 313 | TradingVision's 29 candidate columns, copied unchanged: the decomposer's indicator section reads them |
@@ -51,7 +53,10 @@ test pins the two together, and without it the page would draw one label while t
 another.
 
 **`market_data.py`** — `get_market_data`, `get_market_data_between_dates`, `download_market_data`,
-`interval_to_minutes`.
+`interval_to_minutes` (handles `"1d"` since 2026-12-02; it returned 0 and the page's daily interval
+failed), `get_universe_data` (several symbols, its own cache of 4 entries, errors per symbol instead
+of silence) and `solo_chiuse`, which drops the candle still forming: the REST returns it last, and
+deciding on it is deciding on a close that will change.
 
 **`indicators.py`** — `add_technical_indicator`, `latest_bands`, `calculate_latest_indicators`.
 `_atr_ema` replicates `ta` 0.11's formulas in numpy line by line and is what makes
@@ -61,14 +66,17 @@ because a silent divergence here moves every signal.
 **`indicators_extra.py`** — just `ExtraCache`: it computes one family of indicators at a time and
 keeps it, so a panel asking for three does not recompute the candles three times.
 
-**`strategies.py`** — `simulate_candles` (the engine) and twelve strategies:
+**`strategies.py`** — `simulate_candles` (the engine) and thirteen strategies:
 `buy_sell_limits_simulation`, `buy_sell_limits_close_simulation`,
 `close_rsi_buy_sell_limits_simulation`, `atr_buy_sell_simulation`, `close_atr_buy_sell_simulation`,
 `close_ema_crossover_simulation`, `close_bullish_ema_simulation`, `tp_sl_simulation`,
 `green_candles_simulation`, `supertrend_simulation`, `trend_zone_simulation`, `ai_model_simulation`,
-plus the helpers `bullish_condition`, `bearish_condition`, `identify_trend_zones`,
-`get_green_red_percentage`.
-**The menu reaches seven of them.** Of the five left out, four **exited by being measured**
+`open_close_ema_simulation`, plus the helpers `bullish_condition`, `bearish_condition`,
+`identify_trend_zones`, `get_green_red_percentage`, `corpo_medio`.
+**The menu reaches eight of them.** `open_close_ema_simulation` («Open/Close EMA», 2026-12-01) is the
+signal the defective «Trend Zones» measured before August 2026 — the EMA of the close above the EMA
+of the open, i.e. the mean candle body (`corpo_medio`) is green — with up to three lengths voting
+(`.claude/docs/open-close-ema.md`). Of the five left out, four **exited by being measured**
 (`.claude/docs/ricerca-quant-ml.md` §2) and `buy_sell_limits_simulation` is broken: it reads `MACD`,
 which stays commented out in `add_technical_indicator`, so it raises `KeyError` as soon as it is
 called. `close_rsi_buy_sell_limits_simulation` has instead **come back**, because the reason that
@@ -83,9 +91,23 @@ entries come from here (Ichimoku Trend, Squeeze Breakout, Donchian Breakout); `t
 **`pnl.py`** — `simulate_trading_with_commisions` and
 `simulate_trading_with_commisions_multiple_buy` for the long-only signals, `simulate_positions` for
 the position changes (leverage and carry cost included), `drawdown` and `annualised` to read the
-outcome.
+outcome. **`FEE_PERCENT = 0.02`** is the project's commission base per side (Binance USD-M futures
+maker, decided 2026-12-01); `config.FEE_PERCENT` is its literal copy. `maker_fills` rewrites
+alternating signals as limit orders — an entry fills only on a later bar that trades through it,
+missed entries drop with their exit, unfilled exits go to market at `TAKER_FEE_PERCENT` — because the
+maker fee without a fill model assumes the taker's certain execution. `finestre_contro_buy_hold`,
+`sintesi_contro_buy_hold` and `calmar` compare with buy & hold window by window instead of over one
+period decided by its start date.
 It unpacks the signals with `[:2]`: any strategy can add elements after the two the engine uses, and
 that is how the confluence makes the explanation travel with the signal.
+
+**`hourly_rotation.py`** — `UNIVERSO_PREDEFINITO` (BTC, ETH, SOL, XRP, BNB, ADA, LINK, UNI),
+`CANDIDATI`, `ESCLUSI`, `MASSIMO_ASSET`, `simboli`, `valida_universo`; `Parametri`; the component
+registry `COMPONENTI` with `registra`, `pesi`, `rsi`; `componenti`, `ranghi_percentili`, `punteggio`,
+`classifica`, `idoneita`, `regime`; `decidi` (one bar's rules, pure); `simula` (the hourly loop with
+shared capital in `k` slots and the maker fill rule); `ruota` (the whole pipeline); `riferimenti`,
+`statistiche`. Every decision at bar t reads closed bars up to t, and the daily regime only once its
+bar has closed.
 
 **`mtf.py`** — just `align_to_lower`. It is the point where a multi-timeframe strategy cheats, and
 the defence is to shift the long plane's state by a whole period before reading it.
@@ -115,8 +137,14 @@ enough, because at least one strategy takes the moving averages with a variable 
 tree analysis does not see.
 
 **`simulator.py`** — `available_strategies`, `trading_analysis` (*Single asset* view),
-`rotation_page` and `rotation_analysis` (*Cross-asset rotation* view), `modello_di_sessione`,
-`modelli_dingresso`, `universo_di_sessione`.
+`modello_di_sessione`, `modelli_dingresso`. The *Hourly rotation* view is `rotation_view.pagina`.
+
+**`rotation_view.py`** — `barra_laterale` (every widget, keys prefixed `hr_`; starting values read from
+`hourly_rotation.Parametri`, the only place they are written), `carica` (exchange by default, local
+store on request; always `riscaldamento(p)` extra hours and BTC as the reference), `figura_capitale`,
+`figura_posizioni` (the timeline of positions held, which replaced the unreadable ranking heatmap),
+`classifica_attuale` (the last hour's ranking with each component's rank), `figura_candele`, `tabella_operazioni`, `riepilogo`, `pagina`. Replaced the weekly
+rotation view on 2026-12-02; `rotation.py` stays for the measurements in `ricerca-quant-ml.md`.
 
 **`decomposer.py`** — `streamlit run src/cryptofarm/trading/decomposer.py`. Reads the local store
 through `klines.load_klines(..., clip=False)` and downloads nothing. Sections: the candles and the

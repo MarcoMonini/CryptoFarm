@@ -11,6 +11,12 @@ Decided on **2026-08-27** with the user, via `AskUserQuestion`, on branch
 > (`modello-ingresso.md`). They remain valid, unexpired proposals — in particular step 5, the
 > 2017-2020 cycle, which is **the last clean verification window left** and must be spent
 > deliberately. The "two decisions taken, not to be reopened" below still hold.
+>
+> **Update 2026-12-01.** Nothing here has been executed since. The 2017-2020 cycle is still unspent
+> *for the strands this plan covers* (rotation, meta filter), but no longer for the swing structure
+> rule, whose 2018-2022 discovery period covers most of it (`pivot-study.md` §6). For anything trained
+> before 2026-08-19 the cleanest window is now the forward one: the candles after that date
+> (`HANDOFF.md`, *Open work*).
 
 ## Where it comes from
 
