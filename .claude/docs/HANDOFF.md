@@ -54,20 +54,23 @@ end date is not recorded). Freeze the
 2. **Run `scripts/open_close_lab.py --all-intervals`** on the user's machine and read it against the
    criterion declared in `open-close-ema.md` §4: selection on 2018-2022 by median rank, confirmation
    on 2023 → 2026-08-19 under the maker execution, the forward window read once after the choice.
-3. **Re-price the strongest earlier candidates at the maker fee and by windows**: Close ATR, Trend
+3. **The hourly rotation** (`hourly-rotation.md`, specified 2026-12-02, awaiting the user's answers
+   to §6): module `trading/hourly_rotation.py`, the page view `trading/rotation_view.py` replacing the
+   current rotation view, then its lab with the random-selection control.
+4. **Re-price the strongest earlier candidates at the maker fee and by windows**: Close ATR, Trend
    Zones and Close EMA Crossover at 4h/1d, `ichimoku_trend` at 4h, the rotation. The old verdicts were
    at 0.1% / 0.05% against a single buy & hold period.
-4. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
+5. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
    overlapping rows across symbols; on `swing_model` the block version moved a verdict once. Until it
    is redone the entry model is strong, not "significant".
-5. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
+6. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
    and the swing model alike. Never run for any of them.
-6. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
+7. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
    be rebuilt first: it was run ad hoc and is not in the repository.
-7. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
+8. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
    residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
    structure strand, whose discovery period covers it.
-8. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
+9. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
    and before it could paper-trade the entry model, which would also produce forward data.
 
 ## Do not duplicate: read these first
