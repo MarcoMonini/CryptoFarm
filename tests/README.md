@@ -1,4 +1,4 @@
-# `tests/` — 44 files, 1,304 cases (1,300 passed, 4 skipped in a clean clone)
+# `tests/` — 44 files, 1,308 cases (1,304 passed, 4 skipped in a clean clone)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -21,7 +21,7 @@ files that cover a **level** instead of a module.
 | file | tests | what it protects |
 |---|---|---|
 | `test_simulator_golden.py` | 88 | the **behaviour** of 27 functions over four synthetic scenarios, against `data/simulator_golden.json` |
-| `test_simulator_page.py` | 11 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
+| `test_simulator_page.py` | 13 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
 | `test_scripts_importabili.py` | 22 | that every module in `scripts/` at least imports |
 
 `test_simulator_page.py` is the level the fault that took the simulator out of production passed
@@ -65,7 +65,7 @@ never beat gross) and the declared grid.
 
 ### The hourly rotation
 
-`test_hourly_rotation.py` (26) — the view's period by hours or by dates, the store sliced by dates; the component ranks average back to the score; BTC as a reference only is never bought; the warm-up covers every component; universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
+`test_hourly_rotation.py` (28) — the universe loader stopping at the first Binance ban and collecting other symbol errors; the view's period by hours or by dates, the store sliced by dates; the component ranks average back to the score; BTC as a reference only is never bought; the warm-up covers every component; universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
 percentile ranks; one bar's rules in `decidi` (the k/m buffer, the minimum hold only when switched on,
 ineligibility exiting inside it, regime off); the daily regime readable only after its bar closes;
 **no look-ahead** with a cut inside a day for five variants; capital reconciling in maker and taker;

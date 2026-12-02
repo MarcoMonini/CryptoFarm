@@ -282,6 +282,8 @@ def test_snapshot_covers_every_public_function(golden):
             "download_market_data",
             "get_universe_data",
             "get_universe_data_between",
+            # Un'eccezione, non un comportamento: la coprono i test del caricatore in test_hourly_rotation.
+            "LimiteRichieste",
             "ai_model_simulation",
         }
     )
