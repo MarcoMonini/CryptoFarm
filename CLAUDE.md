@@ -234,7 +234,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (44 files, 1,301 cases: 1,297 passed and 4 skipped in a clean
+Tests: `.venv312/bin/python -m pytest` (44 files, 1,304 cases: 1,300 passed and 4 skipped in a clean
 clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
@@ -294,8 +294,10 @@ not two strategies but **two different questions**:
 Four things to know before touching the rotation view:
 
 - **it downloads from the exchange by default**, eight symbols through `market_data.get_universe_data`
-  with its own cache (`max_entries=4`, so it does not evict the single-asset view's candles). The
-  local store is an option for long histories. With neither, the view says so and stops — the
+  (last hours) or `get_universe_data_between` (a date range) with their own caches (`max_entries=4`, so
+  they do not evict the single-asset view's candles). The local store is an option for long histories.
+  The date range exists because in a long bear market the regime keeps the strategy in cash and the
+  last hours show no trade at all. With neither, the view says so and stops — the
   test injects synthetic candles in place of the exchange;
 - **the candle still forming is dropped** (`market_data.solo_chiuse`): the REST returns it last, and
   deciding on it would be deciding on a close that changes;

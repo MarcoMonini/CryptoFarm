@@ -178,7 +178,7 @@ calls it from the existing switch.
 
 | group | fields |
 |---|---|
-| **Universe** | multiselect of assets (default the 8, max 10, meme coins not offered); quote currency (USDT default, USDC); data source: *Exchange, recent hours* (default, works in production) or *Local store* (long history, needs `market_data/`); hours of history (default 720 = 30 days); wallet |
+| **Universe** | multiselect of assets (default the 8, max 10, meme coins not offered); quote currency (USDT default, USDC); data source: *Exchange, recent hours* (default, works in production) or *Local store* (long history, needs `market_data/`); **period**: *Last hours* (default 720 = 30 days) or *Date range* with From/To dates (added 2026-12-02, see §9); wallet |
 | **Execution** | fee per leg % (0.02); mode `maker` / `taker` |
 | **Portfolio** | assets held `k` (1-5, default 3); exit rank `m` (k-n, default 5); minimum hold hours (3); trailing stop in ATR (0 = off) |
 | **Regime** | on/off; BTC daily SMA window (100); breadth filter on/off and threshold (50%) |
@@ -292,3 +292,22 @@ Declared now so that it cannot be shaped by what the page shows:
   under EMA50 or trend turning non-positive), averaging ~9 h held. If real candles show the same, the
   eligibility exit is the turnover driver and the place for hysteresis — to be decided on the lab,
   not on the chart.
+
+## 9. The date range (2026-12-02, after the merge of PR #14)
+
+Asked by the user right after the view went online: in a bear market that has lasted more than a
+year the regime keeps the strategy in cash, so the last hours show **no trade at all** — correctly,
+and uselessly for looking at the strategy. The sidebar's *Period* now offers *Last hours* or *Date
+range* (two date fields, From and To, inclusive, UTC, default the last 180 days).
+
+- **Loading**: `market_data.get_universe_data_between` (exchange, own cache, `ttl=3600`) or the local
+  store sliced by dates. Before *From* the view loads `riscaldamento(p)` hours and the days the regime
+  mean needs, so the window starts tradable even in the past; a *To* of today stops at the last closed
+  hour, not at tomorrow's midnight (`Finestra.limiti`).
+- **Limits**: more than 1,095 days from the exchange is refused with the reason (about nine REST
+  requests per asset per year); the local store has no such limit. The candlestick charts show at
+  most the last six months of the period (`ORE_GRAFICI`), with a caption saying so; summary, capital,
+  positions and trades always cover the whole period.
+- **No trades** is now explained: the message gives the share of the window with the regime off.
+- Tests: `Finestra` by hours and by dates, the store sliced by dates, and the page in *Date range*
+  mode with synthetic candles, including «From» after «To» giving a warning instead of an error.
