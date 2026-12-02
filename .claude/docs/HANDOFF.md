@@ -1,10 +1,9 @@
 # Handoff — CryptoFarm
 
-Date: **2026-12-02**. `main` holds everything up to **PR #14** (maker costs, «Open/Close EMA», the
-hourly rotation and its page view, merged 2026-12-02). Working branch
-**`claude/relaxed-planck-lna6pp`**, restarted from `main` after that merge: the *Date range* period of
-the hourly rotation view and its «FETCH CANDLES» button (PR #15). Merge history, newest first: PR #14 `claude/relaxed-planck-lna6pp`
-(2026-12-02), PR #13
+Date: **2026-12-02**. `main` holds everything up to **PR #15** (the *Date range* period of the hourly
+rotation view, merged 2026-12-02). Working branch **`claude/relaxed-planck-lna6pp`**: the view's
+«FETCH CANDLES» button, after the automatic download got the user's IP banned by Binance. Merge
+history, newest first: PR #15 and PR #14 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #13
 `claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer` (2026-10-10), PR #11
 `claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef` (2026-09-15), PR #9
 `claude/audit-confluenza` (2026-08-30), PR #8 `claude/ricerca-quant-ml-cinque-asset` (2026-08-27),
