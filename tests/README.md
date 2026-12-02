@@ -1,4 +1,4 @@
-# `tests/` — 43 files, 1,276 cases (1,271 passed, 5 skipped in a clean clone)
+# `tests/` — 44 files, 1,297 cases (1,292 passed, 5 skipped in a clean clone)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -6,7 +6,7 @@
 > The five skips are the ones that need what a clone does not carry: a trained model (three in
 > `test_panels.py`), a candle store with at least two assets and both entry artifacts (two in
 > `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
-> Counted on 2026-12-01, after «Open/Close EMA» and the maker costs.
+> Counted on 2026-12-02, after the hourly rotation module.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -63,6 +63,14 @@ comparison with buy & hold and `calmar` ·
 defective «Trend Zones» rule, checked against `ta`'s two EMAs; more votes trade less; no look-ahead ·
 `test_open_close_lab.py` (2) — the bench's self-check (on candles where every limit fills, maker must
 never beat gross) and the declared grid.
+
+### The hourly rotation
+
+`test_hourly_rotation.py` (21) — universe rules and defaults (UNI in, AVAX a candidate, DOGE refused);
+percentile ranks; one bar's rules in `decidi` (the k/m buffer, the minimum hold only when switched on,
+ineligibility exiting inside it, regime off); the daily regime readable only after its bar closes;
+**no look-ahead** with a cut inside a day for five variants; capital reconciling in maker and taker;
+a bear market that never trades; the maker fill bar by bar; the stop level known one bar earlier.
 
 ### The research pages and the rules read on them
 

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:000C3D,100:0A4FD6&height=180&section=header&text=CryptoFarm&fontSize=48&fontColor=ffffff&desc=113-module%20ML%20trading%20platform%20%7C%20ingestion%20%E2%86%92%20training%20%E2%86%92%20signals%20%E2%86%92%20Streamlit%20app&descSize=15&descAlignY=72" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:000C3D,100:0A4FD6&height=180&section=header&text=CryptoFarm&fontSize=48&fontColor=ffffff&desc=115-module%20ML%20trading%20platform%20%7C%20ingestion%20%E2%86%92%20training%20%E2%86%92%20signals%20%E2%86%92%20Streamlit%20app&descSize=15&descAlignY=72" />
 
-<a href="https://git.io/typing-svg"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=7CFFA0&center=true&vCenter=true&width=700&lines=113+modules%3A+data+acquisition+to+live+order+placement;Parquet+store+of+5m+candles%2C+15+pairs%2C+2017+%E2%86%92+today;GRU+%2F+LSTM+%2F+CNN+%2F+gradient+boosting+on+the+same+pipeline;1%2C276+tests+in+43+suites%2C+enforced+by+GitHub+Actions;Deployed+on+Render+%E2%80%94+multi-stage+Docker" /></a>
+<a href="https://git.io/typing-svg"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=7CFFA0&center=true&vCenter=true&width=700&lines=115+modules%3A+data+acquisition+to+live+order+placement;Parquet+store+of+5m+candles%2C+15+pairs%2C+2017+%E2%86%92+today;GRU+%2F+LSTM+%2F+CNN+%2F+gradient+boosting+on+the+same+pipeline;1%2C297+tests+in+44+suites%2C+enforced+by+GitHub+Actions;Deployed+on+Render+%E2%80%94+multi-stage+Docker" /></a>
 
 [![CI](https://github.com/MarcoMonini/CryptoFarm/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcoMonini/CryptoFarm/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/Live_demo-cryptofarm.onrender.com-7CFFA0?style=for-the-badge&logo=render&logoColor=white)](https://cryptofarm.onrender.com)
@@ -44,16 +44,16 @@ this README comes from a bench in [`scripts/`](scripts/) that reproduces it.
 
 <div align="center">
 
-| 15 USDT pairs | 5m base interval | 113 modules | 437 tests / 43 suites | 3,129 backtests |
+| 15 USDT pairs | 5m base interval | 115 modules | 454 tests / 44 suites | 3,129 backtests |
 |:---:|:---:|:---:|:---:|:---:|
-| **2017 → today** | **Parquet, ~4 GB** | **ruff · black · pytest in CI** | **1,276 collected cases** | **9.65 years, 338,114 bars** |
+| **2017 → today** | **Parquet, ~4 GB** | **ruff · black · pytest in CI** | **1,297 collected cases** | **9.65 years, 338,114 bars** |
 
 </div>
 
-## 🧱 The platform — 113 modules
+## 🧱 The platform — 115 modules
 
-46 package modules, 22 bench modules, 44 files under `tests/` and one Docker entrypoint helper:
-**113 Python files** end to end, from the first HTTP request to the order sent to Binance. Every
+47 package modules, 22 bench modules, 45 files under `tests/` and one Docker entrypoint helper:
+**115 Python files** end to end, from the first HTTP request to the order sent to Binance. Every
 folder carries its own `README.md` listing its files and their functions.
 
 ```
@@ -62,7 +62,7 @@ src/cryptofarm/
 ├── ml/        features → labels → dataset → model → evaluation → serving
 └── trading/   indicators, strategies, P&L, the two Streamlit pages, the live bot
 scripts/       21 measurement benches: they produce the documents' numbers
-tests/         43 suites, no network, no candle store required
+tests/         44 suites, no network, no candle store required
 .claude/docs/  the decisions, and the measurements that justify them
 ```
 
@@ -267,7 +267,7 @@ where the speed comes from — **4,295 ms → 125 ms** for the whole simulator, 
 
 ## ⚙️ Engineering
 
-- **437 test functions across 43 suites, 1,276 collected cases** (parametrisation does the rest), all
+- **454 test functions across 44 suites, 1,297 collected cases** (parametrisation does the rest), all
   green in CI; five skip in a clean clone because they need a trained model or the candle store. No network, no candle store, no model artifact required: synthetic data and
   monkeypatching throughout.
 - **A golden master pins behaviour, not coverage.** `tests/test_simulator_golden.py` compares 27

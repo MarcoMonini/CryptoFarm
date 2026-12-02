@@ -18,6 +18,7 @@ config, panels, tuned_defaults → simulator
 
 | file | lines | what it is for |
 |---|---|---|
+| `hourly_rotation.py` | 751 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit — the page view comes next (`.claude/docs/hourly-rotation.md`) |
 | `config.py` | 317 | the widgets' starting values and the menu lists. No logic |
 | `market_data.py` | 304 | point downloads from Binance for the page (the public REST, not the dumps) |
 | `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
@@ -95,6 +96,14 @@ maker fee without a fill model assumes the taker's certain execution. `finestre_
 period decided by its start date.
 It unpacks the signals with `[:2]`: any strategy can add elements after the two the engine uses, and
 that is how the confluence makes the explanation travel with the signal.
+
+**`hourly_rotation.py`** — `UNIVERSO_PREDEFINITO` (BTC, ETH, SOL, XRP, BNB, ADA, LINK, UNI),
+`CANDIDATI`, `ESCLUSI`, `MASSIMO_ASSET`, `simboli`, `valida_universo`; `Parametri`; the component
+registry `COMPONENTI` with `registra`, `pesi`, `rsi`; `componenti`, `ranghi_percentili`, `punteggio`,
+`classifica`, `idoneita`, `regime`; `decidi` (one bar's rules, pure); `simula` (the hourly loop with
+shared capital in `k` slots and the maker fill rule); `ruota` (the whole pipeline); `riferimenti`,
+`statistiche`. Every decision at bar t reads closed bars up to t, and the daily regime only once its
+bar has closed.
 
 **`mtf.py`** — just `align_to_lower`. It is the point where a multi-timeframe strategy cheats, and
 the defence is to shift the long plane's state by a whole period before reading it.

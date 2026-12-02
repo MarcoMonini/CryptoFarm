@@ -76,6 +76,10 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   that keeps it honest; buy & hold is compared window by window, not over one period decided by its
   start date; and the signal the defective «Trend Zones» measured is back as a strategy, with a
   grid and a pass criterion declared before running. **Not measured on real candles yet.**
+- `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
+  module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
+  eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
+  The page view that replaces the current rotation view is the next step. Not measured.
 - `.claude/docs/ricerca-quant-ml.md` — the measurements on five assets: cross-sectional rotation,
   the meta filter, and §2, the reason seven entries left the menu.
 - `.claude/docs/piano-strategie.md` — the plan agreed on 2026-08-27: multiplicity (done), then grid
@@ -145,7 +149,8 @@ src/cryptofarm/
     ├── zones.py          the zones of both studies and how one is read: the decomposer's last section
     ├── project_features.py  this project's indicators as 13 columns for the zones study (scripts/zones_scan.py)
     ├── zone_signals.py   the Top 10 zones as signals; the simulator's «Zone Signals» marks them, no trades
-    └── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
+    ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
+    └── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
 scripts/analysis.py       command-line measurements producing the numbers in strategy.md
 ```
 
@@ -228,7 +233,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (43 files, 1,276 cases: 1,271 passed and 5 skipped in a clean
+Tests: `.venv312/bin/python -m pytest` (44 files, 1,297 cases: 1,292 passed and 5 skipped in a clean
 clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 

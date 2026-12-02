@@ -1,6 +1,7 @@
 # Hourly rotation — specification (draft, 2026-12-02)
 
-**Status: specification only, nothing implemented.** Agreed with the user on 2026-12-02 in three
+**Status: specification approved 2026-12-02 with the changes in §6. Step 2 done: the module
+`trading/hourly_rotation.py` and `tests/test_hourly_rotation.py` (21 tests). Step 3, the page, is next.** Agreed with the user on 2026-12-02 in three
 steps: (1) specify every aspect of the strategy, (2) implement its base functions in their own
 module, (3) rebuild the page view that shows it. A model comes later; for now the assets are ranked
 with technical indicators. This document is step 1 and is to be approved before step 2 starts.
@@ -25,8 +26,8 @@ equal weights by default (estimated weights are a selection, and selection trans
 
 ### 1.1 Universe
 
-- **Default, 8 assets**: BTC, ETH, SOL, XRP, BNB, ADA, LINK, AVAX (USDT pairs, the store's quote).
-- **Candidates the user can add** (sidebar, up to **10** in total): DOT, LTC, TRX, NEAR, ATOM, UNI.
+- **Default, 8 assets**: BTC, ETH, SOL, XRP, BNB, ADA, LINK, UNI (USDT pairs, the store's quote).
+- **Candidates the user can add** (sidebar, up to **10** in total): AVAX, DOT, LTC, TRX, NEAR, ATOM.
 - **Excluded by rule, not by choice in the sidebar**: meme coins (DOGE is in the store and is not
   offered). The user's criterion: only the most liquid and most watched assets.
 - An asset with no candle yet at a bar (listed later) is simply not eligible at that bar. Nothing is
@@ -89,12 +90,13 @@ equivalent of the slow rotation's "negative strength goes to cash".
 ### 1.6 Selection and holding rules (evaluated every hour)
 
 Parameters: `k` held slots (default **3**), `m` exit rank (default **5**, m ≥ k), `min_hold` hours
-(default **3**), `stop_atr` (default **0** = off).
+(**off by default**: a checkbox on the page, 3 h when switched on — the user was not convinced by a
+forced minimum hold), `stop_atr` (default **0** = off).
 
 1. If the regime is off: exit everything, enter nothing.
 2. **Exits** (reason recorded on the trade):
-   - `rank` — the asset's rank is worse than `m` (buffer: between k+1 and m it stays held), and it has
-     been held at least `min_hold` hours;
+   - `rank` — the asset's rank is worse than `m` (buffer: between k+1 and m it stays held), and, when
+     the minimum hold is switched on, it has been held at least `min_hold` hours;
    - `ineligible` — it fails §1.4 (applies even before `min_hold`: it is a risk rule, not an opinion);
    - `regime` — §1.5;
    - `stop` — if `stop_atr > 0`, the close falls below `max close since entry − stop_atr · ATR14`,
@@ -141,15 +143,15 @@ Pure functions, no Streamlit, numpy arrays inside loops (the project's style). P
 | name | what it does |
 |---|---|
 | `UNIVERSO_PREDEFINITO`, `CANDIDATI`, `ESCLUSI`, `MASSIMO_ASSET = 10` | the universe rules of §1.1 |
-| `Parametri` (frozen dataclass) | every parameter of §1.3-1.7 with its default; one object for page, lab and tests |
+| `Parametri` (frozen dataclass) | every parameter of §1.3-1.7 with its default; one object for page, lab and tests. Weights are fields (`peso_*`), zero switches a component off |
 | `Componente` (dataclass) + `COMPONENTI` registry | name, label, parameters, `calcola(candles, cache, p) -> np.ndarray`, sign; adding a component is one registration, the sidebar adapts (the confluence's pattern) |
 | `componenti(candele: dict[str, DataFrame], p) -> dict[str, DataFrame]` | raw values, index = hours, columns = assets |
 | `punteggio(componenti, p) -> DataFrame` | cross-sectional percentile ranks, weighted mean; NaN where an asset is not ranked |
 | `idoneita(candele, componenti, p) -> DataFrame[bool]` | §1.4 |
-| `regime(giornaliere_btc, giornaliere_universo, indice_1h, p) -> Series[bool]` | §1.5, through `mtf.align_to_lower` |
-| `seleziona(punteggio, idoneita, regime, candele, p) -> dict[str, list]` | §1.6: per asset, alternating entry/exit signals `(time, price, reason, rank, score)` |
-| `simula(candele, segnali, p) -> Esito` | §1.7: shared capital in `k` slots, maker fills per asset, fees; `Esito` holds `operazioni` (DataFrame), `equity` (Series), `slot_usati` (Series) |
-| `statistiche(esito, candele) -> dict` and `riferimenti(candele) -> dict` | §1.8 |
+| `regime(giornaliere, indice_1h, p) -> Series[bool]` | §1.5, through `mtf.align_to_lower`, evaluated at the decision time (open + 1 h), so the daily bar that closes at midnight is usable at the close of the 23:00 bar and not before |
+| `decidi(held_hours, rank, eligible, regime_on, stop_hit, p) -> (exits, entries)` | §1.6 for one bar, pure and price-free: who exits with which reason, who enters in rank order |
+| `simula(candele, punteggio, rango, idoneita, regime, p) -> Esito` | §1.7: the hourly loop. Decisions and execution are coupled — a maker entry that does not fill leaves its slot empty, and the next hour's decision must know it — so `simula` calls `decidi` bar by bar instead of consuming precomputed signals. Shared capital in `k` slots, the `maker_fills` rule (patience 1, through), fees; `Esito` holds `operazioni`, `equity`, `slot_usati`, the score, rank, eligibility and regime frames, and the fill counts |
+| `statistiche(esito) -> dict` and `riferimenti(candele) -> dict` | §1.8 |
 | `ruota(candele, giornaliere, p) -> Esito` | the whole pipeline in one call, for the page and the lab |
 
 Data loaders stay **outside** the module, so the module never touches the network:
@@ -236,9 +238,28 @@ Declared now so that it cannot be shaped by what the page shows:
 - the page with `AppTest`: renders with fake candles via a patched loader, one chart per asset, as many
   markers as trades, and a clean warning with no data.
 
-## 6. Open decisions for the user
+## 6. Decisions taken with the user (2026-12-02)
 
-1. The default universe of 8 (§1.1).
-2. The regime: BTC above its 100-day SMA, or the 200-day, or breadth as well (§1.5).
-3. Replacing the current rotation view (the slow module stays for the documented measurements).
-4. `k = 3`, `m = 5`, `min_hold = 3` h as starting values.
+1. **Universe**: UNI instead of AVAX in the default 8; AVAX stays among the candidates.
+2. **Regime**: BTC's last closed daily close above its **100-day SMA**; breadth optional, off.
+3. **Page**: the hourly rotation **replaces** the current rotation view; `rotation.py` and
+   `scripts/cross_section.py` stay for the documented measurements.
+4. **Starting values**: `k = 3`, `m = 5`, the five components at equal weight; the **minimum hold
+   is a checkbox, off by default** (3 h when on).
+
+## 7. Implementation notes (step 2, 2026-12-02)
+
+- **Maker cash timing.** The proceeds of a maker exit decided at bar t arrive during bar t+1, so they
+  do not fund entries decided at bar t; a slot opens with `min(cash, equity / k)` and stays empty if
+  that is below half of `equity / k`. In taker mode exit proceeds are reinvested at the same close.
+- **The last bar.** A maker order decided on the last bar has no bar to execute in: positions stay
+  open and are marked to market, reported with reason `open`, instead of inventing an exit.
+- **Gaps in a held asset's data** keep its last known close for valuation.
+- **RSI** is computed in the module with Wilder's formula (the same as `ta.momentum.RSIIndicator`);
+  EMA and ATR come from `ExtraCache`, i.e. from `ta`, like the rest of the project.
+- **Tests** (`tests/test_hourly_rotation.py`): universe rules and defaults; percentile ranks invariant
+  to scale with missing assets excluded; `decidi` rule by rule (buffer, minimum hold only when on,
+  ineligibility exiting inside the minimum hold, regime, entries within k only); the regime reading the
+  daily bar only after it closes; **no look-ahead** with a cut inside a day, for five variants (default,
+  stop, taker, breadth, minimum hold); capital reconciling to the cent in both execution modes; a bear
+  market that never trades; the maker fill bar by bar; the stop level known one bar earlier.
