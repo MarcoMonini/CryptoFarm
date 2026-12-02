@@ -234,7 +234,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (44 files, 1,304 cases: 1,300 passed and 4 skipped in a clean
+Tests: `.venv312/bin/python -m pytest` (44 files, 1,308 cases: 1,304 passed and 4 skipped in a clean
 clone; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
@@ -293,6 +293,11 @@ not two strategies but **two different questions**:
 
 Four things to know before touching the rotation view:
 
+- **it downloads only when «FETCH CANDLES» is pressed**, and the candles live in the session: every other
+  widget reruns the strategy on them. The first version downloaded on every rerun with the indicator
+  windows inside the cache key, and Binance banned the user's IP (−1003). Keep the request independent
+  of the strategy's parameters (fixed warm-up), and keep `market_data.LimiteRichieste` stopping a batch
+  at the first refusal (`hourly-rotation.md` §10);
 - **it downloads from the exchange by default**, eight symbols through `market_data.get_universe_data`
   (last hours) or `get_universe_data_between` (a date range) with their own caches (`max_entries=4`, so
   they do not evict the single-asset view's candles). The local store is an option for long histories.

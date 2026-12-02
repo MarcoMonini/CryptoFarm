@@ -303,3 +303,41 @@ def test_the_store_loader_slices_by_dates(monkeypatch):
     assert per_date["BTCUSDT"].index[-1] == pd.Timestamp("2024-01-11 23:00")
     fuori, errori = rotation_view._dallo_store.__wrapped__(("BTCUSDT",), "1h", 0, "2030-01-01", "2030-02-01")
     assert not fuori and "BTCUSDT" in errori
+
+
+def test_the_universe_loader_stops_at_the_first_ban(monkeypatch):
+    """Binance lengthens a ban at every request made during it: one refusal stops the whole batch,
+    and the exception (unlike a returned error) is not kept by `st.cache_data`."""
+    from cryptofarm.trading import market_data
+
+    class Rifiuto(Exception):
+        code = -1003
+
+    chiesti = []
+
+    class Finto:
+        @staticmethod
+        def __wrapped__(simbolo, interval, ore):
+            chiesti.append(simbolo)
+            raise Rifiuto("Way too much request weight used; IP banned until 1796219698234.")
+
+    monkeypatch.setattr(market_data, "get_market_data", Finto)
+    with pytest.raises(market_data.LimiteRichieste) as blocco:
+        market_data.get_universe_data.__wrapped__(("BTCUSDT", "ETHUSDT", "SOLUSDT"), "1h", 24)
+    assert chiesti == ["BTCUSDT"]
+    assert blocco.value.fino_a == pd.Timestamp(1796219698234, unit="ms", tz="UTC")
+
+
+def test_a_symbol_error_that_is_not_a_ban_is_collected(monkeypatch):
+    from cryptofarm.trading import market_data
+
+    class Finto:
+        @staticmethod
+        def __wrapped__(simbolo, interval, ore):
+            if simbolo == "XXXUSDC":
+                raise ValueError("Invalid symbol")
+            return _universo(giorni=2)["BTC"], 48
+
+    monkeypatch.setattr(market_data, "get_market_data", Finto)
+    candele, errori = market_data.get_universe_data.__wrapped__(("BTCUSDC", "XXXUSDC"), "1h", 48)
+    assert set(candele) == {"BTCUSDC"} and "Invalid symbol" in errori["XXXUSDC"]

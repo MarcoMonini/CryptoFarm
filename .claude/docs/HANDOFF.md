@@ -1,10 +1,9 @@
 # Handoff — CryptoFarm
 
-Date: **2026-12-02**. `main` holds everything up to **PR #14** (maker costs, «Open/Close EMA», the
-hourly rotation and its page view, merged 2026-12-02). Working branch
-**`claude/relaxed-planck-lna6pp`**, restarted from `main` after that merge: the *Date range* period of
-the hourly rotation view. Merge history, newest first: PR #14 `claude/relaxed-planck-lna6pp`
-(2026-12-02), PR #13
+Date: **2026-12-02**. `main` holds everything up to **PR #15** (the *Date range* period of the hourly
+rotation view, merged 2026-12-02). Working branch **`claude/relaxed-planck-lna6pp`**: the view's
+«FETCH CANDLES» button, after the automatic download got the user's IP banned by Binance. Merge
+history, newest first: PR #15 and PR #14 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #13
 `claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer` (2026-10-10), PR #11
 `claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef` (2026-09-15), PR #9
 `claude/audit-confluenza` (2026-08-30), PR #8 `claude/ricerca-quant-ml-cinque-asset` (2026-08-27),
@@ -123,7 +122,8 @@ was found returning 0 for `"1d"`, which broke the single-asset view's daily inte
 **After the merge of PR #14 (same day)**: a *Date range* period in the view, From/To dates next to
 the hours. In a bear market of more than a year the regime keeps everything in cash and the last
 hours show no trade, correctly but uselessly; a past period shows the strategy at work
-(`hourly-rotation.md` §9).
+(`hourly-rotation.md` §9). Then a defect the user hit live: the view downloaded on every rerun and
+Binance banned the IP; now it downloads only on «FETCH CANDLES» (§10, and *Traps already met*).
 
 **Two things to know before touching the module.** Decisions and execution are coupled in `simula`
 (a missed maker entry leaves its slot empty and the next hour must know it), so there is no separate
@@ -585,7 +585,7 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
 - **`models/*.joblib` and `*.json` are not tracked** (`models/.gitignore`, extended in 2026-08).
   `meta_model.*` is the previous strategy's model: do not delete it, `load_signal_model()` still
   loads it. `MODEL_PRECEDENCE` and `active_model_name()` are the only source of truth.
-- **Tests: 1,304 cases in 44 files — 1,300 passed, 4 skipped in a clean clone** (2026-12-02; the
+- **Tests: 1,308 cases in 44 files — 1,304 passed, 4 skipped in a clean clone** (2026-12-02; the
   skips need a trained model or the candle store). `ruff check src tests scripts` and `black --check`
   clean. CI runs both jobs on every PR.
 - The two long measurements (`strategy_sweep`, `strategy_lab`) take tens of minutes: start them in
@@ -613,6 +613,11 @@ microstructure data (`aggTrades`) and the maker fill model (Phase 0.3).
 
 **On the simulator and the backtests**
 
+- **A download inside the rerun gets the IP banned** (2026-12-02): the hourly view downloaded nine
+  symbols on every Streamlit rerun, with the indicator windows inside the cache key, and Binance
+  banned the user's IP (−1003). A page that talks to the exchange downloads on a button, keeps the
+  candles in `st.session_state`, builds its request from data choices only (assets, quote, source,
+  period) and stops at the first refusal (`market_data.LimiteRichieste`).
 - **Look-ahead inside a fill model** (2026-12-01): a limit order fills *inside* the bar, before the
   close that produces the next signal. `pnl.maker_fills` first cancelled an entry when the opposite
   signal came on its fill bar, which dropped exactly the trades that reverse at once and made maker

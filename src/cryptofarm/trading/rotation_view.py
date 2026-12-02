@@ -10,8 +10,13 @@ Due fonti di dati:
   produzione, dove `market_data/` e' vuota;
 - **Store locale**: `data/klines.py`, per storie lunghe. In produzione non c'e' e la vista lo dice.
 
-Si caricano sempre `riscaldamento(p)` ore in piu' di quelle mostrate, cosi' la finestra visibile e'
-tutta operabile, e BTC anche quando non e' fra gli asset negoziati: serve al regime e a C2.
+**Le candele si scaricano solo con il bottone «FETCH CANDLES»**, come nella vista a un asset, e
+restano nella sessione: cambiare un parametro della strategia o un indicatore non chiede niente
+all'exchange. La prima versione scaricava a ogni ridisegno con una chiave di cache che conteneva il
+riscaldamento -- che dipende dalle finestre degli indicatori -- e Binance ha bloccato l'IP per peso
+delle richieste (codice -1003). Per la stessa ragione il riscaldamento caricato e' fisso
+(`ORE_RISCALDAMENTO`, `GIORNI_REGIME`) e non segue i parametri, e BTC si carica sempre: serve al
+regime e a C2 anche quando non e' fra gli asset negoziati.
 """
 
 from __future__ import annotations
@@ -38,6 +43,10 @@ ORE_GRAFICI = 4392  # sei mesi: sopra, le candele mostrano gli ultimi sei; i con
 PERIODI = ("Last hours", "Date range")
 GIORNI_PREDEFINITI = 180  # la finestra per date di partenza
 GIORNI_MASSIMI_EXCHANGE = 1095  # oltre, troppe richieste al REST: si usa lo store locale
+# Il riscaldamento caricato prima della finestra e' fisso, non `riscaldamento(p)`: se seguisse i
+# parametri, ogni ritocco di una finestra cambierebbe la richiesta e richiederebbe tutte le candele.
+ORE_RISCALDAMENTO = 720  # 30 giorni; con i default ne servono 222
+GIORNI_REGIME = 310  # la media del regime arriva al massimo a 300 giorni nel suo campo
 INDICATORI = ("Fast/slow EMA", "Eligibility EMA", "Donchian 72h")
 CHIAVE = "hr_"  # i widget di questa vista non devono scontrarsi con quelli della vista a un asset
 
@@ -155,6 +164,14 @@ def barra_laterale() -> dict:
     valuta = st.sidebar.selectbox("Quote", options=VALUTE, index=0, key=f"{CHIAVE}valuta")
     fonte = st.sidebar.selectbox("Data", options=FONTI, index=0, key=f"{CHIAVE}fonte")
     finestra = _finestra()
+    scarica = st.sidebar.button(
+        "FETCH CANDLES",
+        use_container_width=True,
+        type="primary",
+        key=f"{CHIAVE}scarica",
+        help="Downloads the assets above for the chosen period. Changing the strategy's parameters "
+        "afterwards does not download anything again.",
+    )
     capitale = st.sidebar.number_input(
         f"Wallet ({valuta})", min_value=1.0, value=100.0, step=10.0, key=f"{CHIAVE}capitale"
     )
@@ -243,6 +260,7 @@ def barra_laterale() -> dict:
         "valuta": valuta,
         "fonte": fonte,
         "finestra": finestra,
+        "scarica": bool(scarica),
         "parametri": parametri,
         "indicatori": tuple(indicatori),
     }
@@ -282,35 +300,51 @@ def _dallo_store(
     return candele, errori
 
 
-def carica(asset: tuple[str, ...], valuta: str, fonte: str, finestra: Finestra, p: hr.Parametri) -> dict:
+@dataclass(frozen=True)
+class Richiesta:
+    """Cosa si scarica: e' anche la chiave per capire se le candele in sessione sono quelle chieste."""
+
+    asset: tuple[str, ...]
+    valuta: str
+    fonte: str
+    finestra: Finestra
+
+
+def richiesta_di(scelte: dict) -> Richiesta:
+    """La richiesta corrispondente alla barra laterale: gli asset in ordine fisso, BTC sempre dentro."""
+    asset = tuple(sorted(set(scelte["asset"]) | {hr.RIFERIMENTO}))
+    return Richiesta(asset, scelte["valuta"], scelte["fonte"], scelte["finestra"])
+
+
+def carica(asset: tuple[str, ...], valuta: str, fonte: str, finestra: Finestra) -> dict:
     """Candele orarie e giornaliere, per asset base (`"BTC"`), piu' gli avvisi da mostrare.
 
-    Prima dell'inizio si caricano `riscaldamento(p)` ore e i giorni che servono alla media del regime:
-    la finestra mostrata e' cosi' tutta operabile, anche quando comincia in una data passata.
+    Prima dell'inizio si caricano `ORE_RISCALDAMENTO` ore e `GIORNI_REGIME` giorni, fissi: la finestra
+    mostrata e' operabile anche quando comincia in una data passata, e la richiesta non dipende dai
+    parametri della strategia. Le giornaliere sono di tutti gli asset, cosi' il filtro di ampiezza si
+    accende senza un nuovo scarico. Solleva `market_data.LimiteRichieste` se Binance blocca l'IP.
     """
     universo = tuple(dict.fromkeys((*asset, hr.RIFERIMENTO)))
     simboli = tuple(hr.simboli(universo, valuta))
-    giorni = max(p.regime_sma, p.ampiezza_ema if p.ampiezza_attiva else 0) + 10
-    giornalieri = simboli if p.ampiezza_attiva else (f"{hr.RIFERIMENTO}{valuta}",)
     if finestra.per_date:
         inizio, fine = finestra.limiti()
-        da_orarie = (inizio - pd.Timedelta(hours=hr.riscaldamento(p))).strftime("%Y-%m-%d %H:%M:%S")
-        da_giornaliere = (inizio - pd.Timedelta(days=giorni)).strftime("%Y-%m-%d %H:%M:%S")
+        da_orarie = (inizio - pd.Timedelta(hours=ORE_RISCALDAMENTO)).strftime("%Y-%m-%d %H:%M:%S")
+        da_giornaliere = (inizio - pd.Timedelta(days=GIORNI_REGIME)).strftime("%Y-%m-%d %H:%M:%S")
         a = fine.strftime("%Y-%m-%d %H:%M:%S")
         if fonte == FONTI[0]:
             orarie, errori = market_data.get_universe_data_between(simboli, "1h", da_orarie, a)
-            giornaliere, errori_g = market_data.get_universe_data_between(giornalieri, "1d", da_giornaliere, a)
+            giornaliere, errori_g = market_data.get_universe_data_between(simboli, "1d", da_giornaliere, a)
         else:
             orarie, errori = _dallo_store(simboli, "1h", 0, da_orarie, a)
-            giornaliere, errori_g = _dallo_store(giornalieri, "1d", 0, da_giornaliere, a)
+            giornaliere, errori_g = _dallo_store(simboli, "1d", 0, da_giornaliere, a)
     else:
-        ore_totali = int(finestra.ore) + hr.riscaldamento(p)
+        ore_totali = int(finestra.ore) + ORE_RISCALDAMENTO
         if fonte == FONTI[0]:
             orarie, errori = market_data.get_universe_data(simboli, "1h", ore_totali)
-            giornaliere, errori_g = market_data.get_universe_data(giornalieri, "1d", giorni * 24)
+            giornaliere, errori_g = market_data.get_universe_data(simboli, "1d", GIORNI_REGIME * 24)
         else:
             orarie, errori = _dallo_store(simboli, "1h", ore_totali)
-            giornaliere, errori_g = _dallo_store(giornalieri, "1d", giorni * 24)
+            giornaliere, errori_g = _dallo_store(simboli, "1d", GIORNI_REGIME * 24)
     base = {s: a for s, a in zip(simboli, universo)}
     return {
         "orarie": {base[s]: f for s, f in orarie.items()},
@@ -686,35 +720,77 @@ def riepilogo(esito: hr.Esito, riferimenti: dict[str, pd.Series], da: pd.Timesta
 # --- la vista -----------------------------------------------------------------------------------
 
 
-def pagina(text_placeholder, fig_placeholder=None) -> None:
-    """La vista intera: chiamata da `simulator.py` quando si sceglie «Hourly rotation»."""
-    scelte = barra_laterale()
-    p: hr.Parametri = scelte["parametri"]
-    asset = scelte["asset"]
-    if len(asset) < p.k + 1:
-        text_placeholder.warning(f"Pick at least {p.k + 1} assets: with {p.k} slots a ranking needs more candidates.")
-        return
-
+def _scarica(scelte: dict, text_placeholder) -> bool:
+    """Scarica la richiesta della barra laterale e la mette in sessione. Falso se non si puo'."""
     finestra: Finestra = scelte["finestra"]
     if finestra.per_date:
         if finestra.fine < finestra.inizio:
             text_placeholder.warning("«From» comes after «To»: pick a period that starts before it ends.")
-            return
+            return False
         giorni = (finestra.fine - finestra.inizio).days + 1
         if scelte["fonte"] == FONTI[0] and giorni > GIORNI_MASSIMI_EXCHANGE:
             text_placeholder.warning(
-                f"{giorni} days is too much to download from the exchange at every change (about "
+                f"{giorni} days is too much to download from the exchange (about "
                 f"{math.ceil(giorni * 24 / 1000)} requests per asset): pick at most {GIORNI_MASSIMI_EXCHANGE} days, "
                 "or the local store."
             )
-            return
-    with st.spinner("Loading candles…"):
-        dati = carica(asset, scelte["valuta"], scelte["fonte"], finestra, p)
+            return False
+    richiesta = richiesta_di(scelte)
+    try:
+        with st.spinner("Downloading candles…"):
+            dati = carica(richiesta.asset, richiesta.valuta, richiesta.fonte, richiesta.finestra)
+    except market_data.LimiteRichieste as blocco:
+        quando = f" until {blocco.fino_a:%Y-%m-%d %H:%M} UTC" if blocco.fino_a is not None else ""
+        text_placeholder.error(
+            f"Binance has blocked this IP for request weight{quando}. Wait before pressing FETCH again: "
+            "every request during the block makes it longer."
+        )
+        return False
+    st.session_state[f"{CHIAVE}dati"] = {"richiesta": richiesta, **dati}
+    return True
+
+
+def pagina(text_placeholder, fig_placeholder=None) -> None:
+    """La vista intera: chiamata da `simulator.py` quando si sceglie «Hourly rotation».
+
+    Le candele arrivano solo da «FETCH CANDLES» e restano nella sessione: ogni altro widget ridisegna
+    la strategia sulle candele gia' caricate, senza chiedere niente all'exchange.
+    """
+    scelte = barra_laterale()
+    p: hr.Parametri = scelte["parametri"]
+    if scelte["scarica"] and not _scarica(scelte, text_placeholder):
+        return
+    dati = st.session_state.get(f"{CHIAVE}dati")
+    if dati is None:
+        text_placeholder.info("Press **FETCH CANDLES** to download the assets for the chosen period.")
+        return
+
+    richiesta: Richiesta = dati["richiesta"]
+    finestra = richiesta.finestra
+    avvisi = []
+    attuale = richiesta_di(scelte)
+    if (attuale.valuta, attuale.fonte, attuale.finestra) != (richiesta.valuta, richiesta.fonte, richiesta.finestra):
+        avvisi.append(
+            "The quote, source or period changed: press FETCH CANDLES to load them. Shown: the last download."
+        )
+    mancanti = [a for a in scelte["asset"] if a not in dati["orarie"]]
+    if mancanti and set(mancanti) - set(dati["errori"]):
+        avvisi.append(f"Not downloaded yet: {', '.join(mancanti)}. Press FETCH CANDLES to add them.")
+    if hr.riscaldamento(p) > ORE_RISCALDAMENTO:
+        avvisi.append(
+            f"The indicator windows need {hr.riscaldamento(p)} hours of history and {ORE_RISCALDAMENTO} are loaded "
+            "before the period: its first hours cannot trade."
+        )
+
+    asset = scelte["asset"]
+    if len(asset) < p.k + 1:
+        text_placeholder.warning(f"Pick at least {p.k + 1} assets: with {p.k} slots a ranking needs more candidates.")
+        return
     orarie, giornaliere = dati["orarie"], dati["giornaliere"]
     if hr.RIFERIMENTO not in orarie or (p.regime_attivo and hr.RIFERIMENTO not in giornaliere):
         sorgente = (
             "the exchange"
-            if scelte["fonte"] == FONTI[0]
+            if richiesta.fonte == FONTI[0]
             else "the local store (`python -m cryptofarm.data.klines --update`)"
         )
         text_placeholder.warning(
@@ -727,6 +803,7 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
     if len(negoziati) < p.k + 1:
         text_placeholder.warning(f"Only {len(negoziati)} assets have candles: at least {p.k + 1} are needed.")
         return
+    giornaliere = {a: f for a, f in giornaliere.items() if a in negoziati or a == hr.RIFERIMENTO}
 
     esito = hr.ruota(negoziati, giornaliere, p, riferimento=orarie[hr.RIFERIMENTO])
     indice = esito.equity.index
@@ -745,6 +822,8 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
 
     with text_placeholder.container():
         st.subheader("Hourly rotation")
+        for avviso in avvisi:
+            st.info(avviso)
         if dati["errori"]:
             st.warning("Dropped: " + "; ".join(f"{s} ({e})" for s, e in dati["errori"].items()))
         riepilogo(esito, riferimenti, da)

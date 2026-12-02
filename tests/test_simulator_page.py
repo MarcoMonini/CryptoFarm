@@ -106,7 +106,7 @@ def _universo_finto(simboli: tuple[str, ...], interval: str, ore: int) -> tuple[
     return uscita, {}
 
 
-def _vista_oraria(monkeypatch, sorgente) -> AppTest:
+def _vista_oraria(monkeypatch, sorgente, scarica: bool = True) -> AppTest:
     # Si sostituisce la funzione del modulo `market_data`, non quella della pagina: `AppTest` esegue
     # lo script in un suo spazio dei nomi, ma i moduli importati sono condivisi. La cache si svuota
     # prima e dopo, per non portare candele da un test all'altro.
@@ -115,8 +115,14 @@ def _vista_oraria(monkeypatch, sorgente) -> AppTest:
     prova = AppTest.from_file(PAGINA, default_timeout=180)
     prova.run()
     prova.radio[0].set_value(ROTAZIONE).run()
+    if scarica:
+        _premi_fetch(prova)
     st.cache_data.clear()
     return prova
+
+
+def _premi_fetch(prova: AppTest) -> None:
+    next(b for b in prova.button if b.label == "FETCH CANDLES").click().run()
 
 
 def test_la_vista_oraria_mostra_riepilogo_grafici_e_operazioni(monkeypatch) -> None:
@@ -156,18 +162,64 @@ def test_la_vista_oraria_per_date_guarda_un_periodo_passato(monkeypatch) -> None
     monkeypatch.setattr(market_data, "get_universe_data_between", _universo_fra_date)
     prova = _vista_oraria(monkeypatch, _universo_finto)
     prova.radio[1].set_value("Date range").run()
+    # Cambiare il periodo non scarica da se': lo dice, e mostra l'ultimo scarico finche' non si preme.
+    assert any("press FETCH CANDLES" in info.value for info in prova.info)
+    _premi_fetch(prova)
     st.cache_data.clear()
     assert not prova.exception, prova.exception
     etichette = {d.label for d in prova.date_input}
     assert {"From", "To"} <= etichette
     assert {"Return", "Trades"} <= {metrica.label for metrica in prova.metric}
+    assert not any("press FETCH CANDLES" in info.value for info in prova.info)
     # «From» dopo «To»: un avviso, non un'eccezione.
     oggi = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize().date()
     next(d for d in prova.date_input if d.label == "From").set_value(oggi).run()
     next(d for d in prova.date_input if d.label == "To").set_value(oggi - pd.Timedelta(days=3)).run()
+    _premi_fetch(prova)
     st.cache_data.clear()
     assert not prova.exception
     assert any("comes after" in avviso.value for avviso in prova.warning)
+
+
+def test_la_vista_oraria_scarica_solo_col_bottone_e_una_volta(monkeypatch) -> None:
+    """Il difetto che ha fatto bloccare l'IP da Binance: si scaricava a ogni ridisegno, e la chiave della
+    cache conteneva il riscaldamento, che dipende dalle finestre degli indicatori. Ora si scarica solo
+    con «FETCH CANDLES», e cambiare un parametro della strategia non chiede niente all'exchange."""
+    chiamate = []
+
+    def contando(simboli, interval, ore):
+        chiamate.append((simboli, interval, ore))
+        return _universo_finto(simboli, interval, ore)
+
+    prova = _vista_oraria(monkeypatch, contando, scarica=False)
+    assert not chiamate, "nothing must be downloaded before the button"
+    assert any("FETCH CANDLES" in info.value for info in prova.info)
+    assert not prova.metric
+    _premi_fetch(prova)
+    assert not prova.exception, prova.exception
+    scaricati = len(chiamate)
+    assert scaricati == 2  # one call for the hourly candles, one for the daily ones
+    # Strategy and indicator parameters: no new download, the run uses the candles in the session.
+    next(n for n in prova.number_input if n.label == "Assets held (k)").set_value(2).run()
+    next(n for n in prova.number_input if n.label == "Volatility window (h)").set_value(96).run()
+    next(c for c in prova.checkbox if c.label == "Breadth filter").check().run()
+    st.cache_data.clear()
+    assert not prova.exception, prova.exception
+    assert len(chiamate) == scaricati
+    assert {"Return", "Trades"} <= {metrica.label for metrica in prova.metric}
+
+
+def test_un_blocco_di_binance_si_dice_e_non_si_insiste(monkeypatch) -> None:
+    def bloccato(simboli, interval, ore):
+        raise market_data.LimiteRichieste(
+            "APIError(code=-1003): Way too much request weight used; IP banned until 1796219698234."
+        )
+
+    prova = _vista_oraria(monkeypatch, bloccato)
+    assert not prova.exception, prova.exception
+    errori = [e.value for e in prova.error]
+    assert any("blocked this IP" in e and "2026-12-02 13:54" in e for e in errori), errori
+    assert not prova.metric
 
 
 def test_la_vista_oraria_senza_dati_avvisa_invece_di_rompersi(monkeypatch) -> None:

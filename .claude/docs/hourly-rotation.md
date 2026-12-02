@@ -311,3 +311,25 @@ range* (two date fields, From and To, inclusive, UTC, default the last 180 days)
 - **No trades** is now explained: the message gives the share of the window with the regime off.
 - Tests: `Finestra` by hours and by dates, the store sliced by dates, and the page in *Date range*
   mode with synthetic candles, including «From» after «To» giving a warning instead of an error.
+
+## 10. Downloads only on «FETCH CANDLES» (2026-12-02)
+
+**A defect that got the user's IP banned by Binance** (code −1003, "way too much request weight").
+The view downloaded on every rerun, and the cache key of the download held `riscaldamento(p)`, which
+depends on the indicator windows: every change of a parameter was a new key, i.e. nine symbols
+downloaded again, and the date fields rerun the page at every click. Fixed the way the single-asset
+view already works:
+
+- **a «FETCH CANDLES» button**; the candles live in `st.session_state` and every other widget reruns
+  the strategy on them without touching the exchange. A test counts the loader calls: two (hourly and
+  daily) on the button, zero after changing k, an indicator window and the breadth filter;
+- **the request no longer depends on the strategy's parameters**: a fixed warm-up of
+  `ORE_RISCALDAMENTO = 720` hours (222 needed with the defaults; a warning if the windows need more)
+  and `GIORNI_REGIME = 310` daily bars (the regime mean's field stops at 300), daily bars for every
+  asset so the breadth filter switches on without a download. `Richiesta` (assets, quote, source,
+  period) is what was downloaded; when the sidebar differs, the view says so and keeps showing the last
+  download until the button is pressed. Deselecting an asset needs no download;
+- **a ban stops the batch**: `market_data.LimiteRichieste` is raised at the first refusal (−1003,
+  HTTP 418/429) instead of asking the other eight symbols — Binance lengthens a ban at every request
+  made during it — and, being an exception, it is not kept by `st.cache_data`, so after the ban a new
+  press really downloads. The page shows until when the IP is blocked.

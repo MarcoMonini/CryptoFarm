@@ -5,6 +5,7 @@ storici; qui restano le richieste puntuali che la pagina Streamlit fa a ogni int
 
 import asyncio
 import math
+import re
 import time
 
 import pandas as pd
@@ -180,6 +181,31 @@ def solo_chiuse(df: pd.DataFrame, interval: str, adesso: pd.Timestamp | None = N
     return df[df.index + durata <= adesso]
 
 
+class LimiteRichieste(RuntimeError):
+    """Binance ha rifiutato per peso delle richieste (codice -1003, HTTP 418/429): l'IP e' bloccato.
+
+    Si solleva invece di restituire un errore per simbolo per due ragioni: si smette di chiedere al
+    primo rifiuto -- insistere sugli altri simboli allunga il blocco, che Binance fa crescere a ogni
+    violazione -- e `st.cache_data` non conserva le eccezioni, quindi a blocco finito un nuovo
+    scarico riparte davvero invece di servire l'errore dalla cache.
+    """
+
+    def __init__(self, messaggio: str):
+        super().__init__(messaggio)
+        trovato = re.search(r"banned until (\d+)", messaggio)
+        self.fino_a = pd.Timestamp(int(trovato.group(1)), unit="ms", tz="UTC") if trovato else None
+
+
+def _e_un_blocco(errore: Exception) -> bool:
+    """Il rifiuto per peso delle richieste, da come lo restituisce `python-binance`."""
+    return (
+        getattr(errore, "code", None) == -1003
+        or getattr(errore, "status_code", None) in (418, 429)
+        or "request weight" in str(errore)
+        or "IP banned" in str(errore)
+    )
+
+
 # Un universo intero a ogni ribilanciamento della pagina di rotazione: otto simboli, quindi una cache
 # sua. Condividere quella del singolo asset (`max_entries=8`) la svuoterebbe otto voci alla volta.
 @st.cache_data(ttl=300, max_entries=4)
@@ -194,6 +220,8 @@ def get_universe_data(symbols: tuple[str, ...], interval: str, time_hours: int) 
         try:
             df, _ = get_market_data.__wrapped__(simbolo, interval, time_hours)
         except Exception as errore:  # noqa: BLE001 - il motivo va mostrato, non deciso qui
+            if _e_un_blocco(errore):
+                raise LimiteRichieste(str(errore)) from errore
             errori[simbolo] = f"{type(errore).__name__}: {errore}"
             continue
         df = solo_chiuse(df, interval)
@@ -219,6 +247,8 @@ def get_universe_data_between(
         try:
             df, _ = get_market_data_between_dates.__wrapped__(simbolo, interval, start_date, end_date)
         except Exception as errore:  # noqa: BLE001 - il motivo va mostrato, non deciso qui
+            if _e_un_blocco(errore):
+                raise LimiteRichieste(str(errore)) from errore
             errori[simbolo] = f"{type(errore).__name__}: {errore}"
             continue
         df = solo_chiuse(df, interval)

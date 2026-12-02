@@ -19,9 +19,9 @@ config, panels, tuned_defaults → simulator
 | file | lines | what it is for |
 |---|---|---|
 | `hourly_rotation.py` | 780 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
-| `rotation_view.py` | 786 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
+| `rotation_view.py` | 865 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
 | `config.py` | 309 | the widgets' starting values and the menu lists. No logic |
-| `market_data.py` | 371 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe, last hours or between dates |
+| `market_data.py` | 401 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe, last hours or between dates |
 | `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
 | `indicators_extra.py` | 186 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
 | `strategies.py` | 913 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
@@ -54,7 +54,8 @@ another.
 
 **`market_data.py`** — `get_market_data`, `get_market_data_between_dates`, `download_market_data`,
 `interval_to_minutes` (handles `"1d"` since 2026-12-02; it returned 0 and the page's daily interval
-failed), `get_universe_data` and `get_universe_data_between` (several symbols, last hours or between
+failed), `LimiteRichieste` (raised at the first Binance refusal for request weight, so a batch stops
+and nothing failed is cached), `get_universe_data` and `get_universe_data_between` (several symbols, last hours or between
 two dates, their own caches of 4 entries, errors per symbol instead
 of silence) and `solo_chiuse`, which drops the candle still forming: the REST returns it last, and
 deciding on it is deciding on a close that will change.
@@ -142,7 +143,8 @@ tree analysis does not see.
 
 **`rotation_view.py`** — `Finestra` (the period shown: last hours, or From/To dates — added so a long
 bear market, where the regime keeps everything in cash, can still be looked at in a past period),
-`barra_laterale` (every widget, keys prefixed `hr_`; starting values read from
+`Richiesta` and `richiesta_di` (what was downloaded: assets, quote, source, period — never the
+strategy's parameters), `barra_laterale` (with the «FETCH CANDLES» button: the only thing that downloads) (every widget, keys prefixed `hr_`; starting values read from
 `hourly_rotation.Parametri`, the only place they are written), `carica` (exchange by default, local
 store on request; always `riscaldamento(p)` extra hours and BTC as the reference), `figura_capitale`,
 `figura_posizioni` (the timeline of positions held, which replaced the unreadable ranking heatmap),
