@@ -297,6 +297,9 @@ CONF_MODALITA = "cancello"
 CONF_ALLOW_SHORT = False
 CONFIRM_VOLUME = True
 REQUIRE_CLOUD = True
+# «ATR Bands» execution: False fills at the close of the bar that reached the band, True at the band
+# recomputed live inside the bar (`strategies.atr_buy_sell_simulation`, `esecuzione="banda"`).
+ATR_BANDS_LIVE = False
 
 # --- Le due viste della pagina -------------------------------------------------------------------
 # La seconda e' la rotazione oraria (`rotation_view`, `hourly_rotation`): i suoi valori iniziali

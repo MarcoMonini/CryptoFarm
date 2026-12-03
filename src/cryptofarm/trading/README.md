@@ -75,6 +75,13 @@ keeps it, so a panel asking for three does not recompute the candles three times
 `green_candles_simulation`, `supertrend_simulation`, `trend_zone_simulation`, `ai_model_simulation`,
 `open_close_ema_simulation`, plus the helpers `bullish_condition`, `bearish_condition`,
 `identify_trend_zones`, `get_green_red_percentage`, `corpo_medio`.
+**`atr_buy_sell_simulation` («ATR Bands») has two executions since 2026-12-03** and no stop loss or
+PSAR any more. Before, it recorded its trades at `Lower_Band[i]`/`Upper_Band[i]`, which are computed
+with the bar's close and so did not exist while the price was at them. `"chiusura"` (default) fills
+at the close of the bar whose low (high) reached the band; `"banda"` recomputes the band inside the
+bar with the running price as the close (`_LiveBands`, `ta`'s KAMA and Wilder ATR one step at a
+time, checked against the frame) and fills where the price meets it. The page asks
+`add_technical_indicator(..., con_psar=False)`: no menu entry reads the PSAR now.
 **The menu reaches eight of them.** `open_close_ema_simulation` («Open/Close EMA», 2026-12-01) is the
 signal the defective «Trend Zones» measured before August 2026 — the EMA of the close above the EMA
 of the open, i.e. the mean candle body (`corpo_medio`) is green — with up to three lengths voting

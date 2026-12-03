@@ -134,8 +134,7 @@ def trading_analysis(
 
     df = add_technical_indicator(
         df,
-        step=config.PSAR_STEP,
-        max_step=config.PSAR_MAX_STEP,
+        con_psar=False,
         rsi_window=int(valori["RSI_SHORT"]),
         rsi_window2=int(valori["RSI_MEDIUM"]),
         rsi_window3=int(valori["RSI_LONG"]),
@@ -609,6 +608,17 @@ if __name__ == "__main__":
     if strategia == "Squeeze Breakout":
         valori["CONFIRM_VOLUME"] = st.sidebar.checkbox(
             "Require volume confirmation", value=bool(iniziali["CONFIRM_VOLUME"]), key=f"vol_{interval}"
+        )
+    if strategia == "ATR Bands":
+        valori["ATR_BANDS_LIVE"] = st.sidebar.checkbox(
+            "Fill at the live band", value=bool(iniziali["ATR_BANDS_LIVE"]), key=f"atr_live_{interval}"
+        )
+        st.sidebar.caption(
+            "Off: the bar closes with its low on the lower band (high on the upper one) and the "
+            "trade fills at that **close** — a market order. On: inside the bar the band is "
+            "recomputed with the running price as the close, and the order fills where the price "
+            "meets that moving band. Green bars are assumed to go open→low→high→close, red ones "
+            "open→high→low→close."
         )
     if strategia == "Ichimoku Trend":
         valori["REQUIRE_CLOUD"] = st.sidebar.checkbox(

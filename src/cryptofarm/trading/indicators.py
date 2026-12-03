@@ -32,17 +32,19 @@ def add_technical_indicator(
     atr_multiplier=1.6,
     kama_pow1=2,
     kama_pow2=30,
+    con_psar: bool = True,
 ):
     df_copy = df.copy()
-    # Calcolo del SAR utilizzando la libreria "ta" (PSARIndicator).
-    # Era commentato, ma `atr_buy_sell_simulation` e `close_atr_buy_sell_simulation` leggono
-    # `PSAR` per la loro condizione di stop-loss: senza questa colonna sollevavano `KeyError`
-    # non appena quel ramo veniva raggiunto, e "Close ATR" era una voce di menu che si rompeva.
-    sar_indicator = PSARIndicator(
-        high=df_copy["High"], low=df_copy["Low"], close=df_copy["Close"], step=step, max_step=max_step
-    )
-    df_copy["PSAR"] = sar_indicator.psar()
-    df_copy["PSARVP"] = df_copy["PSAR"] / df_copy["Close"]
+    # The PSAR is read only by `close_atr_buy_sell_simulation`'s stop loss, which the menu no longer
+    # reaches; «ATR Bands» dropped its stop on 2026-12-03. It is the slowest column here (a Python
+    # loop in `ta`: 26 s over 338,000 bars), so the page asks for it off. The default stays on for
+    # the callers that still read it, the golden master and the sweep's column-by-column parity.
+    if con_psar:
+        sar_indicator = PSARIndicator(
+            high=df_copy["High"], low=df_copy["Low"], close=df_copy["Close"], step=step, max_step=max_step
+        )
+        df_copy["PSAR"] = sar_indicator.psar()
+        df_copy["PSARVP"] = df_copy["PSAR"] / df_copy["Close"]
 
     # Calcolo dell'RSI
     rsi_indicator = RSIIndicator(close=df_copy["Close"], window=rsi_window)
