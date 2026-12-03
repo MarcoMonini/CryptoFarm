@@ -1,0 +1,16 @@
+{
+  "data": "2026-12-04",
+  "cella": "C2b=profondita=12.0",
+  "condizione": "C2b",
+  "parametri": {
+    "profondita": 12.0
+  },
+  "base": {
+    "ema_window": 96,
+    "atr_window": 32,
+    "atr_multiplier": 3.0
+  },
+  "esecuzione": "precedente",
+  "scelto_su": "BTCUSDT 15m, ('2021-01-01', '2024-01-01') + ('2024-01-01', '2026-08-19')",
+  "conferma_attesa": "ETHUSDT 15m, same sign of delta drawdown"
+}

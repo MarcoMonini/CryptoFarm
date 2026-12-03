@@ -40,6 +40,8 @@ Three guardrails, because in this project in-sample rank has never predicted out
 from __future__ import annotations
 
 import argparse
+import json
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -78,6 +80,10 @@ CONTROLLI = 400
 CAMMINI = 20  # driftless walks for the null of §6
 BARRE_CAMMINO = 20_000
 OUTPUT_DIR = PROJECT_ROOT / "reports"
+# The choice, written before the untouched asset is read. §6 keeps ETHUSDT for one reading after the
+# decision, and a confirmation that can be taken after seeing the answer confirms nothing: the file
+# is the lock. It is tracked, so what was declared stays on the record.
+FILE_SCELTA = PROJECT_ROOT / "reports" / "atr_exits_scelta.json"
 # Warm-up handed to the frame before the period starts, so KAMA and the ATR are formed on bar one.
 # Three KAMA windows: the band is blanked for `atr_window` bars and KAMA needs its own to settle.
 RISCALDAMENTO = 3 * max(BASE["ema_window"], BASE["atr_window"])
@@ -686,6 +692,62 @@ def stage_baseline(frame: pd.DataFrame, periodi: tuple[str, ...]) -> pd.DataFram
 
 
 # ---------------------------------------------------------------------------------------------
+# Stage «gate»: G in full, on both assets, with the control that matters for it
+# ---------------------------------------------------------------------------------------------
+
+
+def stage_gate(simboli: tuple[str, ...], intervallo: str = INTERVALLO) -> pd.DataFrame:
+    """G as a variant of its own: by windows against buy & hold, and against random gating.
+
+    G cuts the time spent long from about 50% to about 27%, so the first objection to any drawdown
+    it saves is that being out of the market lowers a drawdown by itself. Two readings answer it:
+
+    - **the matched-exposure percentile**, the same positions shifted in block, which keeps the
+      exposure, the trade count and the durations and randomises only the *when*. It is the control
+      `swing_structure.control` runs, and the one the rest of this project is judged by;
+    - **the windows against the asset held**, because a rule that is out of the market half the
+      time loses most bull quarters by construction and that is not the question.
+    """
+    righe = []
+    for simbolo in simboli:
+        frame = carica(simbolo, intervallo)
+        for periodo in PERIODI:
+            parte, primo = fetta(frame, periodo)
+            if parte.empty:
+                continue
+            # The gate reads BTC's daily mean whatever the asset is: for an alt that is the regime
+            # that matters (§3.1), and on BTC itself it is the asset's own mean.
+            acceso = gate(parte, riferimento=SIMBOLO)
+            for nome, regime in (("baseline", None), ("baseline+G", acceso)):
+                lib = libro(parte, primo=primo, regime=regime)
+                if lib.trades.empty:
+                    righe.append({"simbolo": simbolo, "periodo": periodo, "variante": nome, "n_trade": 0})
+                    continue
+                ops = operazioni(lib)
+                m = metriche(parte, ops)
+                fin = contro_buy_hold(parte, m["equity"], finestre_estese(parte.index, ops))
+                chiusure = parte["Close"].to_numpy(dtype=float)
+                righe.append(
+                    {
+                        "simbolo": simbolo,
+                        "periodo": periodo,
+                        "variante": nome,
+                        "n_trade": m["n_trade"],
+                        "rendimento_%": m["rendimento_%"],
+                        "buy_hold_%": (chiusure[-1] / chiusure[0] - 1) * 100,
+                        "max_drawdown_%": m["max_drawdown_%"],
+                        "win_rate_%": m["win_rate_%"],
+                        "profit_factor": m["profit_factor"],
+                        "esposizione_%": m["esposizione_%"],
+                        "finestre_vinte_%": float((fin["eccesso_%"] > 0).mean() * 100) if len(fin) else float("nan"),
+                        "eccesso_mediano_pt": float(fin["eccesso_%"].median()) if len(fin) else float("nan"),
+                        "percentile_quando": percentile_del_quando(parte, ops),
+                    }
+                )
+    return pd.DataFrame(righe)
+
+
+# ---------------------------------------------------------------------------------------------
 # Self-check, without the store
 # ---------------------------------------------------------------------------------------------
 
@@ -770,12 +832,96 @@ def _selfcheck() -> None:
 
 
 # ---------------------------------------------------------------------------------------------
+# The choice, and the one reading of the untouched asset (§6 point 6)
+# ---------------------------------------------------------------------------------------------
+
+
+def _cella(descrizione: str) -> tuple[ec.Condizione, dict]:
+    """`C2b=profondita=12.0` -> the condition and the keyword arguments of that grid cell."""
+    nome, _, resto = descrizione.partition("=")
+    if nome not in ec.PER_NOME:
+        raise SystemExit(f"unknown condition {nome!r}; known: {', '.join(ec.PER_NOME)}")
+    cond = ec.PER_NOME[nome]
+    for parametri in cond.celle():
+        if (", ".join(f"{k}={v}" for k, v in parametri.items()) or "-") == (resto or "-"):
+            return cond, parametri
+    disponibili = [", ".join(f"{k}={v}" for k, v in p.items()) or "-" for p in cond.celle()]
+    raise SystemExit(f"{nome} has no cell {resto!r}; it has: {disponibili}")
+
+
+def scrivi_scelta(descrizione: str) -> None:
+    """Write the chosen cell down. It is what makes the confirmation on `CONFERMA` worth anything."""
+    cond, parametri = _cella(descrizione)
+    if FILE_SCELTA.exists():
+        precedente = json.loads(FILE_SCELTA.read_text())
+        print(f"a choice was already declared on {precedente['data']}: {precedente['cella']}")
+        print("overwriting it after seeing the confirmation would be a second selection; keeping it")
+        return
+    FILE_SCELTA.parent.mkdir(exist_ok=True)
+    FILE_SCELTA.write_text(
+        json.dumps(
+            {
+                "data": date.today().isoformat(),
+                "cella": descrizione,
+                "condizione": cond.nome,
+                "parametri": parametri,
+                "base": BASE,
+                "esecuzione": ESECUZIONE,
+                "scelto_su": f"{SIMBOLO} {INTERVALLO}, {PERIODI['scoperta']} + {PERIODI['convalida']}",
+                "conferma_attesa": f"{CONFERMA} {INTERVALLO}, same sign of delta drawdown",
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    print(f"declared: {descrizione} -> {FILE_SCELTA}")
+    print(f"now `--conferma` may read {CONFERMA} once")
+
+
+def conferma() -> None:
+    """Read the untouched asset, once, against the declared choice. Refused without a declaration."""
+    if not FILE_SCELTA.exists():
+        raise SystemExit(
+            f"no choice declared: write it first with --scelta, otherwise reading {CONFERMA} "
+            "confirms nothing — a confirmation taken after seeing the answer is a second selection"
+        )
+    scelta = json.loads(FILE_SCELTA.read_text())
+    cond, parametri = _cella(scelta["cella"])
+    print(f"declared on {scelta['data']}: {scelta['cella']}")
+    print(f"expected: {scelta['conferma_attesa']}\n")
+    frame = carica(CONFERMA, INTERVALLO)
+    for periodo in PERIODI:
+        parte, primo = fetta(frame, periodo)
+        lib = libro(parte, primo=primo)
+        if lib.trades.empty:
+            continue
+        base = metriche(parte, operazioni(lib))
+        nuove = metriche(parte, operazioni(lib, accensioni(lib, contesto(lib), cond, parametri)))
+        relativo = 100 * (nuove["max_drawdown_%"] - base["max_drawdown_%"]) / base["max_drawdown_%"]
+        acceso = gate(parte, riferimento=SIMBOLO)
+        lib_g = libro(parte, primo=primo, regime=acceso)
+        riga_g = ""
+        if not lib_g.trades.empty:
+            mg = metriche(parte, operazioni(lib_g))
+            riga_g = (
+                f"   | G: net {mg['rendimento_%']:+.2f}% "
+                f"DD {100 * (mg['max_drawdown_%'] - base['max_drawdown_%']) / base['max_drawdown_%']:+.1f}%"
+            )
+        print(
+            f"{CONFERMA} {periodo:<10} baseline {base['n_trade']:>4} trades "
+            f"net {base['rendimento_%']:+7.2f}% DD {base['max_drawdown_%']:5.2f}%  ->  "
+            f"net {nuove['rendimento_%']:+7.2f}% ({nuove['rendimento_%'] - base['rendimento_%']:+.2f} pt) "
+            f"DD {nuove['max_drawdown_%']:5.2f}% ({relativo:+.1f}%){riga_g}"
+        )
+
+
+# ---------------------------------------------------------------------------------------------
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--selfcheck", action="store_true", help="run on fake candles, without the store")
-    parser.add_argument("--stage", choices=("baseline", "screen"), default="screen")
+    parser.add_argument("--stage", choices=("baseline", "screen", "gate"), default="screen")
     parser.add_argument("--symbol", default=SIMBOLO)
     parser.add_argument("--interval", default=INTERVALLO)
     parser.add_argument("--periodo", default="scoperta", choices=(*PERIODI, "tutti"))
@@ -783,10 +929,25 @@ def main() -> None:
     parser.add_argument("--null", action="store_true", help="run the random-walk null on the shortlist")
     parser.add_argument("--top", type=int, default=6, help="how many cells the shortlist keeps")
     parser.add_argument("--save", action="store_true", help=f"write the tables under {OUTPUT_DIR}")
+    parser.add_argument(
+        "--scelta",
+        metavar="CONDIZIONE=PARAMETRI",
+        help=f"declare the chosen cell (e.g. 'C2b=profondita=12.0') and write it to {FILE_SCELTA.name}",
+    )
+    parser.add_argument(
+        "--conferma",
+        action="store_true",
+        help=f"read the untouched asset ({CONFERMA}) once, against the declared choice. Refused without it",
+    )
     argomenti = parser.parse_args()
 
     if argomenti.selfcheck:
         return _selfcheck()
+
+    if argomenti.scelta:
+        return scrivi_scelta(argomenti.scelta)
+    if argomenti.conferma:
+        return conferma()
 
     frame = carica(argomenti.symbol, argomenti.interval)
     periodi = tuple(PERIODI) if argomenti.periodo == "tutti" else (argomenti.periodo,)
@@ -795,6 +956,16 @@ def main() -> None:
         f"baseline frozen by the user: KAMA {BASE['ema_window']}, "
         f"ATR {BASE['atr_window']}, x{BASE['atr_multiplier']}"
     )
+
+    if argomenti.stage == "gate":
+        tabella = stage_gate((argomenti.symbol, CONFERMA) if argomenti.symbol == SIMBOLO else (argomenti.symbol,))
+        with pd.option_context("display.width", 250, "display.max_columns", 50):
+            print("\n=== G, the bear-market gate, as a variant of its own (§3.1) ===")
+            print(tabella.to_string(index=False, float_format=lambda v: f"{v:.2f}"))
+        if argomenti.save:
+            OUTPUT_DIR.mkdir(exist_ok=True)
+            tabella.to_csv(OUTPUT_DIR / f"atr_gate_{argomenti.interval}.csv", index=False)
+        return
 
     if argomenti.stage == "baseline":
         tabella = stage_baseline(frame, periodi)
