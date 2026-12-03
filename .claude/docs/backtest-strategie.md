@@ -324,7 +324,8 @@ thirty sub-steps per candle and on 5-minute bars it alone would cost more than t
    index: if you are in the market at the end of the period, that trade is not recorded. The sweep
    inherits the page's behaviour; it is one more reason to distrust configurations with very few
    trades.
-   *Decided 2026-12-03, for the windowed batch measurements only (not implemented yet)*: when the
+   *Decided 2026-12-03, **implemented 2026-12-04** in `scripts.atr_exit_lab.finestre_estese` and
+   used by its three stages; `scripts/strategy_sweep.py` still has the old behaviour*: when the
    history is cut into consecutive windows (e.g. three months each) and compared window by window,
    a trade still open at the end of a window **extends that window** until the trade closes; the next
    window starts at that close. A window that ends flat closes on its nominal date, with no extension.

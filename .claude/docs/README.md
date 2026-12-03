@@ -15,10 +15,12 @@ document.
 
 Whoever wants to understand *how far the project has got*, in chronological order of result:
 `backtest-strategie.md` → `strategie-nuove.md` → `ricerca-quant-ml.md` → `strategia-confluenza.md`
-→ `politica-rl.md` → `modello-swing.md` → **`modello-ingresso.md`**, which is the only one with
-numbers that pass the matched-exposure control. `pivot-study.md` comes after it in time: a rule read on the swing
+→ `politica-rl.md` → `modello-swing.md` → **`modello-ingresso.md`**, the first one with numbers that
+pass the matched-exposure control. `pivot-study.md` comes after it in time: a rule read on the swing
 hierarchy that gets close to that control and does not pass it. `open-close-ema.md` changes how
-everything after it is priced: maker costs with a fill model, and buy & hold by windows.
+everything after it is priced: maker costs with a fill model, and buy & hold by windows. Last,
+**`atr-bands-exits.md`**, which carries the second result to pass that control — and it is an entry
+block, not a model.
 
 Whoever is about to touch labels or training reads **`labeling-strategy.md`** first: it is the
 document a whole family of models depends on.
@@ -40,7 +42,7 @@ document a whole family of models depends on.
 | [`modello-ingresso.md`](modello-ingresso.md) | **the model leading today, wired in** (2026-08-29). It changes the question: not "how close are we to an extreme" but "what does buying here return". The lever is **selectivity**, not accuracy. These are the project's first numbers that pass the matched-exposure control: +2.071% net per trade out of sample, 14/15 symbols profitable, 100th percentile. The fast one trades, the slow one gates it. |
 | [`pivot-study.md`](pivot-study.md) | **the pivot study and the swing structure strategy** (2026-11-21). The legs between the market's turns, with a window and without one; the swing hierarchy dated live; Wyckoff's rules on it, 192 cells; the last point of support in the simulator's menu. 98th / 94th percentile against matched random placement: **a candidate, not a result**. The 192-cell sweep itself is not in the repository. |
 | [`open-close-ema.md`](open-close-ema.md) | **(2026-12-01) costs and the benchmark, changed with the user, and «Open/Close EMA».** The 0.02% maker fee as the base with a limit-order fill model; buy & hold compared window by window; the signal the defective «Trend Zones» measured, back as a strategy with a grid and a pass criterion declared before running. Not yet measured on real candles. |
-| [`atr-bands-exits.md`](atr-bands-exits.md) | **(2026-12-03) a design, nothing built.** «ATR Bands» keeps every entry and needs exits that stop the trades that are not coming back without cutting the winners: eleven candidate conditions, the user's bear-market gate, the re-arm options (deferred until an exit passes), the trade book that measures how often each condition fires in winners and in losers, guardrails and a reference adoption criterion (agreed, not binding). §8 lists the other items agreed that day. |
+| [`atr-bands-exits.md`](atr-bands-exits.md) | **(2026-12-04) measured.** Eleven candidate defensive exits over 45 cells, three periods and two assets: **none survives its controls**. What does is the user's **bear-market gate** — no long while BTC is under its daily 100-day mean — which lowers the drawdown and raises the net in 6 of 6 asset × period cells and raises the matched-exposure percentile in all six. Also the first honest batch numbers for the «ATR Bands» baseline since its fill was fixed (profit factor 0.96-1.05, the three executions indistinguishable), the random-walk null that kills two candidates, and five defects found by reading the output. |
 | [`hourly-rotation.md`](hourly-rotation.md) | **(2026-12-02) specification agreed with the user; module and page view built, lab next.** A cross-sectional rotation on 8 liquid assets, ranked every hour by five technical components, with eligibility filters, a daily regime switch, a k/m buffer, maker execution, and the page view that replaces the current rotation view. Open decisions in §6. |
 | [`MAPPA-modello-ai.md`](MAPPA-modello-ai.md) | **a pre-registration**: the success criteria of the AI-model work, declared *before* the measurements. It is here on purpose, to check the target was not moved after seeing it — and it moved twice. It is not a specification to execute. |
 
