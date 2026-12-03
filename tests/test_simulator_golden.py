@@ -114,7 +114,11 @@ STRATEGIES = {
     "buy_sell_limits_simulation": lambda f: strategies.buy_sell_limits_simulation(f, 0.0, 0.0, 30, 70, 2),
     "buy_sell_limits_close_simulation": strategies.buy_sell_limits_close_simulation,
     "close_rsi_buy_sell_limits_simulation": strategies.close_rsi_buy_sell_limits_simulation,
-    "atr_buy_sell_simulation": lambda f: strategies.atr_buy_sell_simulation(f, 2.0),
+    "atr_buy_sell_simulation": strategies.atr_buy_sell_simulation,
+    # The live band: the frame is built with `add_technical_indicator`'s defaults, which are the
+    # strategy's, so the parameter check in `_LiveBands` passes.
+    "atr_buy_sell_simulation_banda": lambda f: strategies.atr_buy_sell_simulation(f, "banda"),
+    "atr_buy_sell_simulation_precedente": lambda f: strategies.atr_buy_sell_simulation(f, "precedente"),
     "close_atr_buy_sell_simulation": lambda f: strategies.close_atr_buy_sell_simulation(f, 2.0),
     "close_ema_crossover_simulation": strategies.close_ema_crossover_simulation,
     "close_bullish_ema_simulation": strategies.close_bullish_ema_simulation,

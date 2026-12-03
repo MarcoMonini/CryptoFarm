@@ -315,10 +315,23 @@ thirty sub-steps per candle and on 5-minute bars it alone would cost more than t
    filled exactly at the price, with no slippage and no queue. The average trade of the best ATR Bands
    is worth **+0.46%**: a few basis points of slippage per leg cancel it. The `close_*` strategies,
    which use the close, do not have this problem.
+   *Update 2026-12-03*: for «ATR Bands» it is worse than ideal execution — the band is computed with
+   the bar's close, so the recorded price did not exist while the bar was trading. The strategy now
+   fills at the close of the bar that reached the band, or optionally at the band recomputed live
+   with the running price, or at the previous bar's band as a resting limit (`trading/README.md`). Every ATR Bands number in this document was taken
+   with the old fill **and** with the stop available; none has been redone.
 6. **The last open position is not counted.** `simulate_trading_with_commisions` pairs signals by
    index: if you are in the market at the end of the period, that trade is not recorded. The sweep
    inherits the page's behaviour; it is one more reason to distrust configurations with very few
    trades.
+   *Decided 2026-12-03, for the windowed batch measurements only (not implemented yet)*: when the
+   history is cut into consecutive windows (e.g. three months each) and compared window by window,
+   a trade still open at the end of a window **extends that window** until the trade closes; the next
+   window starts at that close. A window that ends flat closes on its nominal date, with no extension.
+   So no window drops a trade or marks it to an arbitrary price, and the open position — for a band
+   strategy without a stop, usually the loser still waiting for its exit — is always counted. Buy &
+   hold is measured over the same, possibly extended, dates. The page's single-period view is
+   unaffected.
 
 ## 9. Control on a second market
 

@@ -404,13 +404,6 @@ INDICATORI: dict[str, Indicatore] = {
             Traccia("Lower_Band", "Lower band", ARANCIO_CHIARO, tratteggio="dash", larghezza=1.3),
         ),
     ),
-    "psar": Indicatore(
-        etichetta="Parabolic SAR",
-        parametri=(),
-        pannello=None,
-        serie=_colonne("PSAR"),
-        tracce=(Traccia("PSAR", "PSAR", BLU_CHIARO, modo="markers", larghezza=0.0, dimensione=3.5),),
-    ),
     "pivot_struttura": Indicatore(
         # The pivots of the traded level where they happened, which is hindsight: the strategy reads each
         # one only from the bar it was confirmed on, often a leg later. Open shapes, so they do not read
@@ -918,10 +911,20 @@ def _solo_lunghe(eventi: list) -> tuple[list, list]:
 
 STRATEGIE: dict[str, Strategia] = {
     "ATR Bands": Strategia(
-        indicatori=("bande_atr", "psar"),
-        parametri=("STOP_LOSS_PERCENT",),
-        esegui=lambda df, cache, v: strategies.atr_buy_sell_simulation(df=df, stop_loss_percent=v["STOP_LOSS_PERCENT"]),
-        note="Best out of sample across the five assets: 7 of 10 cells beat buy and hold.",
+        indicatori=("bande_atr",),
+        esegui=lambda df, cache, v: strategies.atr_buy_sell_simulation(
+            df=df,
+            esecuzione=str(v["ATR_BANDS_EXECUTION"]),
+            kama_window=int(v["EMA_SHORT"]),
+            kama_pow1=int(v["KAMA_POW1"]),
+            kama_pow2=int(v["KAMA_POW2"]),
+            atr_window=int(v["ATR_WINDOW"]),
+            atr_multiplier=float(v["ATR_MULTIPLIER"]),
+        ),
+        note="Buys when the low reaches the lower band, sells when the high reaches the upper one. "
+        "The measurements on record (7 of 10 out-of-sample cells above buy and hold) filled at the band "
+        "price on the bar's close-based band, which no live order could get: they predate the "
+        "2026-12-03 fix and have not been redone.",
     ),
     "Close EMA Crossover": Strategia(
         indicatori=("medie",),
@@ -1281,6 +1284,7 @@ def valori_predefiniti(strategia: str = "", intervallo: str = "", modalita: str 
     # quattro piani. La pagina lo sovrascrive con quello scelto; fuori dalla pagina resta questo.
     valori["INTERVALLO"] = config.INTERVALS[config.INTERVAL_INDEX]
     valori["REQUIRE_CLOUD"] = config.REQUIRE_CLOUD
+    valori["ATR_BANDS_EXECUTION"] = config.ATR_BANDS_EXECUTION
     for nome in ("SWING_CHOCH", "SWING_ALIGNED", "SWING_SHORT"):
         valori[nome] = getattr(config, nome)
     if strategia and intervallo:

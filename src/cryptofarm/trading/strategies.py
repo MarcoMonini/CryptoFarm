@@ -329,49 +329,202 @@ def close_rsi_buy_sell_limits_simulation(df):
     return buy_signals, sell_signals
 
 
-def atr_buy_sell_simulation(df, stop_loss_percent):
-    # Identificazione dei segnali di acquisto e vendita
+ATR_BANDS_EXECUTIONS = ("chiusura", "banda", "precedente")
+
+
+class _LiveBands:
+    """The ATR bands on KAMA as they read *inside* bar `i`, with a hypothetical price as the close.
+
+    `Upper_Band[i]`/`Lower_Band[i]` are computed with the bar's close. While the bar is forming
+    the band moves with the price: a lower price lowers KAMA and, once it is a new low, raises the
+    ATR. This rebuilds the two recursions one step at a time from the closed values of bar `i-1`,
+    exactly as `ta` 0.11 does (`KAMAIndicator._run`, Wilder's `AverageTrueRange._run`), so that
+    the band at a price `p` is the one a live bot would read with the last trade at `p`.
+
+    Evaluated at the bar's real close, high and low it returns the frame's own bands; the
+    constructor checks that, so parameters that do not match the frame raise instead of
+    producing a different strategy in silence.
+    """
+
+    def __init__(self, df, kama_window: int, kama_pow1: int, kama_pow2: int, atr_window: int, atr_multiplier: float):
+        self.opens, self.highs, self.lows, self.closes = (
+            df[c].to_numpy(dtype=float) for c in ("Open", "High", "Low", "Close")
+        )
+        self.kama = df["KAMA"].to_numpy(dtype=float)
+        self.atr = df["ATR"].to_numpy(dtype=float)
+        self.n, self.w, self.k = int(kama_window), int(atr_window), float(atr_multiplier)
+        self.fast, self.slow = 2.0 / (kama_pow1 + 1), 2.0 / (kama_pow2 + 1.0)
+        # Sum of the n-1 absolute close changes *before* bar i: |C_j - C_{j-1}| for j = i-n+1 .. i-1.
+        # The n-th term of `ta`'s denominator is the one that involves the hypothetical price.
+        cumulative = np.cumsum(np.abs(np.diff(self.closes, prepend=self.closes[:1])))
+        self.previous_changes = np.full(len(self.closes), np.nan)
+        rows = np.arange(self.n, len(self.closes))
+        self.previous_changes[rows] = cumulative[rows - 1] - cumulative[rows - self.n]
+        # From here every term is genuine: `ta`'s `np.roll` wraps around before `n`, and the ATR is
+        # zero before its seed and the bands are blanked before `atr_window`.
+        self.first = max(self.n, self.w)
+        self._check(df)
+
+    def bands(self, i: int, price: float, high: float, low: float) -> tuple[float, float]:
+        """(upper, lower) at bar `i` if the last trade were `price`, with `high`/`low` so far."""
+        c = self.closes
+        change = abs(price - c[i - self.n])
+        volatility = self.previous_changes[i] + abs(price - c[i - 1])
+        efficiency = change / volatility if volatility != 0 else 0.0
+        smoothing = (efficiency * (self.fast - self.slow) + self.slow) ** 2
+        kama = self.kama[i - 1] + smoothing * (price - self.kama[i - 1])
+        true_range = max(high, price, c[i - 1]) - min(low, price, c[i - 1])
+        atr = (self.atr[i - 1] * (self.w - 1) + true_range) / self.w
+        return kama + self.k * atr, kama - self.k * atr
+
+    def _check(self, df) -> None:
+        rows = np.arange(self.first, len(self.closes))
+        rows = rows[np.isfinite(df["Lower_Band"].to_numpy(dtype=float)[rows])][-50:]
+        for i in rows:
+            upper, lower = self.bands(i, self.closes[i], self.highs[i], self.lows[i])
+            if not np.allclose(
+                [upper, lower], [df["Upper_Band"].iloc[i], df["Lower_Band"].iloc[i]], rtol=1e-7, atol=1e-9
+            ):
+                raise ValueError(
+                    "the live bands do not match the frame: the strategy was given parameters "
+                    "different from the ones the indicators were computed with"
+                )
+
+    # The order of the extremes inside a bar is unknown. The convention is the one `simulate_candles`
+    # already uses: a green bar goes open -> low -> high -> close, a red one open -> high -> low -> close.
+
+    def buy_price(self, i: int) -> float | None:
+        """Where a falling price first meets the lower band that moves with it, or None."""
+        o, h, low = self.opens[i], self.highs[i], self.lows[i]
+        if o <= self.bands(i, o, o, o)[1]:
+            return o  # the bar opens already at or below the band: filled at the open
+        start, high_so_far = (o, o) if self.closes[i] >= o else (h, h)
+        return self._first_crossing(lambda p: p - self.bands(i, p, high_so_far, min(o, p))[1], start, low)
+
+    def sell_price(self, i: int) -> float | None:
+        """Where a rising price first meets the upper band that moves with it, or None."""
+        o, h, low = self.opens[i], self.highs[i], self.lows[i]
+        if o >= self.bands(i, o, o, o)[0]:
+            return o
+        start, low_so_far = (low, low) if self.closes[i] >= o else (o, o)
+        return self._first_crossing(lambda p: self.bands(i, p, max(o, p), low_so_far)[0] - p, start, h)
+
+    @staticmethod
+    def _first_crossing(gap, start: float, end: float, steps: int = 16, iterations: int = 40) -> float | None:
+        """First price from `start` towards `end` where `gap` drops to zero or below.
+
+        `gap > 0` means the price has not reached the band yet. If it is still positive at the
+        bar's extreme there is no fill — a band that only touches the path between two grid
+        points and moves away again is not looked for. Otherwise a grid finds the first
+        crossing and a bisection pins it, returning the side where the band is reached.
+        """
+        if gap(end) > 0:
+            return None
+        if gap(start) <= 0:
+            return float(start)
+        previous = start
+        for price in np.linspace(start, end, steps + 1)[1:]:
+            if gap(price) <= 0:
+                outside, inside = previous, price
+                for _ in range(iterations):
+                    middle = (outside + inside) / 2
+                    if gap(middle) <= 0:
+                        inside = middle
+                    else:
+                        outside = middle
+                return float(inside)
+            previous = price
+        return None
+
+
+def atr_buy_sell_simulation(
+    df,
+    esecuzione: str = "chiusura",
+    kama_window: int = 10,
+    kama_pow1: int = 2,
+    kama_pow2: int = 30,
+    atr_window: int = 6,
+    atr_multiplier: float = 1.6,
+):
+    """«ATR Bands»: buy at the lower band `KAMA - k*ATR`, sell at the upper band `KAMA + k*ATR`.
+
+    The bands are computed with the bar's close, so a fill *at the band* inside the bar used a
+    level that did not exist yet when the price was there. Until 2026-12-03 the trades were
+    recorded exactly like that, at `Lower_Band[i]`/`Upper_Band[i]`. Three executions replace it:
+
+    - `"chiusura"` (default): the decision is taken on the closed bar — its low reached the lower
+      band, or its high the upper one — and the trade is filled at that bar's **close**. Fully
+      causal: everything it reads exists when it acts;
+    - `"banda"`: a live order that follows the band. Inside the bar the band is recomputed with
+      the running price as the close (`_LiveBands`), and the fill is the first price at which the
+      price meets *that* band. It needs the indicator parameters, which must be the ones the
+      frame was built with: a mismatch raises;
+    - `"precedente"`: a limit order resting at the bands of the **previous** closed bar, which are
+      known in full when bar `i` opens. Filled if the bar's low (high) reaches it, at that level, or
+      at the open when the bar gaps through it. What the chart shows is exactly what a bot would
+      have placed; the cost is a band one bar old.
+
+    No stop loss and no PSAR: measured, the stop only made the result worse (median −86.5% with a
+    5% stop against −50.5% without, `.claude/docs/backtest-strategie.md` §4). Entry and exit never
+    fall on the same bar.
+    """
+    if esecuzione not in ATR_BANDS_EXECUTIONS:
+        raise ValueError(f"esecuzione must be one of {ATR_BANDS_EXECUTIONS}, not {esecuzione!r}")
     buy_signals = []
     sell_signals = []
     holding = False
     last_signal_candle_index = -1
-    stop_loss_price = None
-    got_stop_loss = False
-    stop_loss_decimal = stop_loss_percent / 100
-
     index = df.index
-    closes = df["Close"].to_numpy()
-    psar = df["PSAR"].to_numpy()
-    highs = df["High"].to_numpy()
-    lows = df["Low"].to_numpy()
-    lower_band = df["Lower_Band"].to_numpy()
-    upper_band = df["Upper_Band"].to_numpy()
-    for i in range(1, len(df)):
-        if (
-            not holding
-            and last_signal_candle_index != i
-            and lows[i] <= lower_band[i]
-            and not (got_stop_loss and psar[i] > closes[i])
-        ):
-            buy_signals.append((index[i], float(lower_band[i])))
-            holding = True
-            last_signal_candle_index = i
-            got_stop_loss = False
-            stop_loss_price = lower_band[i] * (1 - stop_loss_decimal)
-        if holding and last_signal_candle_index != i and highs[i] >= upper_band[i]:
-            sell_signals.append((index[i], float(upper_band[i])))
-            holding = False
-            last_signal_candle_index = i
-            stop_loss_price = None
-            got_stop_loss = False
-        if holding and stop_loss_price is not None and lows[i] < stop_loss_price and psar[i] > closes[i]:
-            # devo vendere per STOP LOSS
-            sell_signals.append((index[i], stop_loss_price))
-            holding = False
-            last_signal_candle_index = i
-            got_stop_loss = True
-            stop_loss_price = None
 
+    if esecuzione == "chiusura":
+        closes = df["Close"].to_numpy()
+        highs = df["High"].to_numpy()
+        lows = df["Low"].to_numpy()
+        lower_band = df["Lower_Band"].to_numpy(dtype=float)
+        upper_band = df["Upper_Band"].to_numpy(dtype=float)
+        for i in range(1, len(df)):
+            if not holding and last_signal_candle_index != i and lows[i] <= lower_band[i]:
+                buy_signals.append((index[i], float(closes[i])))
+                holding = True
+                last_signal_candle_index = i
+            if holding and last_signal_candle_index != i and highs[i] >= upper_band[i]:
+                sell_signals.append((index[i], float(closes[i])))
+                holding = False
+                last_signal_candle_index = i
+        return buy_signals, sell_signals
+
+    if esecuzione == "precedente":
+        opens = df["Open"].to_numpy(dtype=float)
+        highs = df["High"].to_numpy(dtype=float)
+        lows = df["Low"].to_numpy(dtype=float)
+        lower_band = df["Lower_Band"].to_numpy(dtype=float)
+        upper_band = df["Upper_Band"].to_numpy(dtype=float)
+        for i in range(1, len(df)):
+            lower, upper = lower_band[i - 1], upper_band[i - 1]
+            if not holding and last_signal_candle_index != i and lows[i] <= lower:
+                buy_signals.append((index[i], float(min(opens[i], lower))))
+                holding = True
+                last_signal_candle_index = i
+            if holding and last_signal_candle_index != i and highs[i] >= upper:
+                sell_signals.append((index[i], float(max(opens[i], upper))))
+                holding = False
+                last_signal_candle_index = i
+        return buy_signals, sell_signals
+
+    live = _LiveBands(df, kama_window, kama_pow1, kama_pow2, atr_window, atr_multiplier)
+    for i in range(live.first, len(df)):
+        if not holding and last_signal_candle_index != i:
+            price = live.buy_price(i)
+            if price is not None:
+                buy_signals.append((index[i], price))
+                holding = True
+                last_signal_candle_index = i
+        if holding and last_signal_candle_index != i:
+            price = live.sell_price(i)
+            if price is not None:
+                sell_signals.append((index[i], price))
+                holding = False
+                last_signal_candle_index = i
     return buy_signals, sell_signals
 
 

@@ -71,7 +71,6 @@ VERSO_CONFIG: dict[str, dict[str, str]] = {
         "ema_window": "EMA_SHORT",
         "atr_window": "ATR_WINDOW",
         "atr_multiplier": "ATR_MULTIPLIER",
-        "stop_loss": "STOP_LOSS_PERCENT",
     },
     "Supertrend": {"ema_window": "EMA_SHORT", "atr_window": "ATR_WINDOW", "atr_multiplier": "ATR_MULTIPLIER"},
     "TP/SL with ATR": {"ema_window": "EMA_SHORT", "atr_window": "ATR_WINDOW", "atr_multiplier": "ATR_MULTIPLIER"},

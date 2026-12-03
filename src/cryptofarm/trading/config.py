@@ -297,6 +297,14 @@ CONF_MODALITA = "cancello"
 CONF_ALLOW_SHORT = False
 CONFIRM_VOLUME = True
 REQUIRE_CLOUD = True
+# «ATR Bands» execution (`strategies.atr_buy_sell_simulation`): at the close of the bar that reached the
+# band, at the band recomputed live inside the bar, or at the previous bar's band as a resting limit.
+ATR_BANDS_EXECUTIONS = {
+    "chiusura": "Close of the signal bar",
+    "banda": "Live band, recomputed inside the bar",
+    "precedente": "Previous bar's band, resting limit",
+}
+ATR_BANDS_EXECUTION = "chiusura"
 
 # --- Le due viste della pagina -------------------------------------------------------------------
 # La seconda e' la rotazione oraria (`rotation_view`, `hourly_rotation`): i suoi valori iniziali

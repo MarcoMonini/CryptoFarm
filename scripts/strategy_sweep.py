@@ -299,7 +299,9 @@ def _run_strategy(name: str, df: pd.DataFrame, params: dict) -> tuple[list, list
     if name == "Close ATR":
         return strat.close_atr_buy_sell_simulation(df=df, stop_loss_percent=params.get("stop_loss", 99.0))
     if name == "ATR Bands":
-        return strat.atr_buy_sell_simulation(df=df, stop_loss_percent=params.get("stop_loss", 99.0))
+        # Close execution, the page's default. The live-band one needs the indicator parameters,
+        # which the sweep's frames carry, but it has not been measured.
+        return strat.atr_buy_sell_simulation(df=df)
     if name == "Close Bullish EMA":
         return strat.close_bullish_ema_simulation(
             df=df, rsi_buy_limit=params["rsi_buy_limit"], rsi_sell_limit=params["rsi_sell_limit"]
@@ -373,7 +375,7 @@ GRIDS: dict[str, dict] = {
     "atr_bands": {
         "strategy": "ATR Bands",
         "indicators": {**BAND_AXES, "ema_window": [10, 50]},
-        "params": {"stop_loss": [99.0, 5.0]},
+        "params": {},
     },
     "supertrend": {
         "strategy": "Supertrend",

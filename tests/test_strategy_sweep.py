@@ -145,11 +145,9 @@ def test_evaluate_counts_the_final_wallet(candles: pd.DataFrame) -> None:
 # non sa piu' eseguire, e il test falliva con "0 operazioni" invece di dire che la voce non c'e'
 # piu'. Cosi' la copertura segue il menu da sola, in entrambe le direzioni.
 STRATEGIE_DELLO_SWEEP = {grid["strategy"] for grid in GRIDS.values()}
-PARAMETRI_EXTRA = {
-    # L'unica voce rimasta con un parametro proprio che valga la pena muovere: lo stop inerte al
-    # 99% e lo stop stretto sono due percorsi diversi dentro la stessa funzione.
-    "ATR Bands": [{"stop_loss": 99.0}, {"stop_loss": 5.0}],
-}
+# No menu entry has a parameter of its own worth moving here any more: «ATR Bands» lost its stop
+# loss on 2026-12-03, and its two executions are covered in `test_atr_bands.py`.
+PARAMETRI_EXTRA: dict[str, list[dict]] = {}
 CASI_DI_PARITA = [
     (voce, params)
     for voce in config.STRATEGIES

@@ -19,7 +19,7 @@ from __future__ import annotations
 # {intervallo: {voce di menu: {costante di config: valore}}}
 PER_INTERVALLO: dict[str, dict[str, dict[str, float | int | bool]]] = {
     "15m": {
-        "ATR Bands": {"ATR_MULTIPLIER": 3, "ATR_WINDOW": 5, "EMA_SHORT": 10, "STOP_LOSS_PERCENT": 99},
+        "ATR Bands": {"ATR_MULTIPLIER": 3, "ATR_WINDOW": 5, "EMA_SHORT": 10},
         "Close RSI Reverse": {"RSI_MEDIUM": 50, "RSI_SHORT": 21},
         "Donchian Breakout": {"ADX_MIN": 30, "DONCHIAN_ATR_MULT": 6, "DONCHIAN_CHANNEL": 150},
         "Ichimoku Trend": {"ICHIMOKU_FAST": 20, "ICHIMOKU_SLOW": 60, "ICHIMOKU_SPAN": 120, "REQUIRE_CLOUD": 1},
@@ -39,7 +39,7 @@ PER_INTERVALLO: dict[str, dict[str, dict[str, float | int | bool]]] = {
         "Trend Zones": {"EMA_SHORT": 10},
     },
     "1h": {
-        "ATR Bands": {"ATR_MULTIPLIER": 1.6, "ATR_WINDOW": 5, "EMA_SHORT": 10, "STOP_LOSS_PERCENT": 99},
+        "ATR Bands": {"ATR_MULTIPLIER": 1.6, "ATR_WINDOW": 5, "EMA_SHORT": 10},
         "Close RSI Reverse": {"RSI_SHORT": 21},
         "Donchian Breakout": {"ADX_MIN": 0, "DONCHIAN_ATR_MULT": 6, "DONCHIAN_CHANNEL": 150, "REGIME_EMA": 200},
         "Ichimoku Trend": {"ICHIMOKU_FAST": 20, "ICHIMOKU_SLOW": 60, "ICHIMOKU_SPAN": 120, "REQUIRE_CLOUD": 1},
@@ -49,7 +49,7 @@ PER_INTERVALLO: dict[str, dict[str, dict[str, float | int | bool]]] = {
         "Trend Zones": {"EMA_SHORT": 100},
     },
     "4h": {
-        "ATR Bands": {"ATR_MULTIPLIER": 1.2, "ATR_WINDOW": 5, "EMA_SHORT": 10, "STOP_LOSS_PERCENT": 99},
+        "ATR Bands": {"ATR_MULTIPLIER": 1.2, "ATR_WINDOW": 5, "EMA_SHORT": 10},
         "Close EMA Crossover": {"EMA_LONG": 50, "EMA_MEDIUM": 26, "EMA_SHORT": 12},
         "Close RSI Reverse": {"RSI_SHORT": 21},
         "Donchian Breakout": {"DONCHIAN_ATR_MULT": 6},

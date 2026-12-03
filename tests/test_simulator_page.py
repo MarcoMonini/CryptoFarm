@@ -323,3 +323,34 @@ def test_la_struttura_degli_swing_opera_e_mostra_i_suoi_interruttori(pagina: App
     interruttori = [c for c in pagina.checkbox if c.key and c.key.startswith("SWING_")]
     assert len(interruttori) == 3 and all(c.key.endswith(f"_{intervallo}") for c in interruttori)
     assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
+
+
+@pytest.mark.parametrize("esecuzione", list(config.ATR_BANDS_EXECUTIONS))
+def test_le_bande_atr_operano_in_ogni_esecuzione(pagina: AppTest, esecuzione: str) -> None:
+    """«ATR Bands» on synthetic candles in each execution: the selector carries the interval in its
+    key, and the live band's parameter check passes with the sidebar's values."""
+    rng = np.random.default_rng(9)
+    passi = rng.normal(0, 0.01 / np.sqrt(12), 3000 * 12)
+    percorso = 30_000 * np.exp(np.cumsum(passi)).reshape(3000, 12)
+    apertura = np.r_[30_000.0, percorso[:-1, -1]]
+    candele = pd.DataFrame(
+        {
+            "Open": apertura,
+            "High": np.maximum(percorso.max(axis=1), apertura),
+            "Low": np.minimum(percorso.min(axis=1), apertura),
+            "Close": percorso[:, -1],
+            "Volume": 1.0,
+        },
+        index=pd.date_range("2025-01-01", periods=3000, freq="15min"),
+    )
+    pagina.session_state["df"] = candele
+    next(box for box in pagina.selectbox if box.label == "Strategy").set_value("ATR Bands").run()
+    intervallo = next(box for box in pagina.selectbox if box.label == "Candle interval").value
+    selettore = next(box for box in pagina.selectbox if box.label == "Execution")
+    assert selettore.key == f"atr_execution_{intervallo}"
+    assert selettore.options == list(config.ATR_BANDS_EXECUTIONS.values())
+    selettore.set_value(esecuzione).run()
+
+    assert not pagina.exception
+    assert not any("Stop loss" in n.label for n in pagina.number_input)
+    assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
