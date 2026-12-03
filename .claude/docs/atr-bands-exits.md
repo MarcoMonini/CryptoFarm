@@ -580,9 +580,11 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
   depend on the interval"): on BTC alone, the median rank across the discovery quarters stands in for
   the median across symbols. `scripts/multiplicity.py` gives the deflated Sharpe at the honest trial
   count.
-- **Pre-registered adoption criterion**, single-asset version (proposal, to agree with the user
-  *before* the validation run). A defensive exit with its re-arm rule is adopted only if, on BTC 15m
-  validation:
+- **Reference criterion**, single-asset version. **Agreed with the user on 2026-12-03 as a
+  reference, not as a binding rule**: the decision to adopt an exit is the user's, taken on what the
+  real data show. What keeps the reference useful is that it is written before the run and that the
+  report prints every point with its value and whether it is met, so any decision is visible against
+  it. The reference, on BTC 15m validation:
   1. bar-level max drawdown falls by at least 20% relative to the baseline;
   2. in at least 60% of the validation quarters where the exit fires, the quarter's max drawdown is
      lower than the baseline's;
@@ -590,11 +592,11 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
   4. at most 5% of the baseline winners become losers;
   5. at most two free parameters plus the re-arm rule, and the chosen cell sits on a plateau: both
      neighbours on each axis keep the sign of Δ drawdown in discovery;
-  6. on ETHUSDT 15m, read once, Δ drawdown has the same sign. Otherwise the result is BTC-specific and
-     the exit is not adopted.
+  6. on ETHUSDT 15m, read once, Δ drawdown has the same sign. Otherwise the result is flagged as
+     BTC-specific.
 
-  **The gate G is judged differently**, because the user treats it as a risk rule (§3.1): it is
-  adopted if it lowers the bar-level drawdown in validation and removes the long exposure to bear
+  **The gate G is read differently**, because the user treats it as a risk rule (§3.1): what matters
+  is whether it lowers the bar-level drawdown in validation and removes the long exposure to bear
   phases as intended. Its cost — the net return given up and the bear-market winners blocked — is
   reported in full, but it is not a pass/fail condition.
 - **Matched-exposure random control.** The strategy with and without the exit, against random holds
@@ -626,7 +628,8 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
      until something passes;
    - `--confirm-symbol ETHUSDT`, refused unless the choice has been written to a file first, so the
      untouched asset stays untouched;
-   - output: the screening table of §5.4 (G included), the C11 map and, later, the episode table to
+   - output: the screening table of §5.4 (G included), the C11 map, the reference criterion of §6
+     point by point (value, met or not) and, later, the episode table to
      `reports/atr_exits_*.csv`;
    - `--selfcheck` on synthetic candles, like the other labs.
 4. **A hook in `strategies.atr_buy_sell_simulation`**:
@@ -703,8 +706,10 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
 - **Order of work**: first conditions that actually avoid the bad trades; the re-arm only after one
   passes.
 
-**Still open**, to settle before the validation run, not after:
+- **Adoption criterion** (§6): the single-asset version as proposed, kept **as a reference, not a
+  binding rule**. The decision is taken on the real data; the report prints each point against it.
 
-- **The adoption criterion of §6**, single-asset version: as proposed, or with different thresholds?
+**Still open**:
+
 - **The re-arm set**, only once a condition passes screening: chosen and declared before it is
   measured.
