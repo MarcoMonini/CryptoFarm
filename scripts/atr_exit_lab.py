@@ -575,7 +575,7 @@ def criterio(
             "soddisfatto": bool(riga["vinc_diventati_perd_%"] <= 5.0),
         },
         {
-            "punto": "5. the chosen cell sits on a plateau",
+            "punto": "5. the chosen cell sits on a plateau (in discovery)",
             "valore": "yes" if vicini_concordi else ("no" if vicini_concordi is False else "-"),
             "soddisfatto": bool(vicini_concordi),
         },
@@ -589,6 +589,11 @@ def criterio(
 
 def plateau(tabella: pd.DataFrame, condizione: str, parametri: str) -> bool | None:
     """Do the neighbouring cells of the same condition keep the sign of Δ drawdown? (§6 point 5)
+
+    **The table must be the discovery one**, whatever period is being reported: §6 says "both
+    neighbours on each axis keep the sign of Δ drawdown **in discovery**". Reading it on the period
+    being printed is a different, easier question — C2b at 12 ATR₀ sits on a plateau in validation
+    and not in discovery, so the two answers genuinely differ.
 
     Picking the maximum of a grid is the mistake this project has measured twice (CLAUDE.md, "The
     starting values depend on the interval"): the maximum is the luckiest cell. A plateau is the
@@ -1055,6 +1060,13 @@ def main() -> None:
         ops_base = operazioni(lib)
         fin_base = contro_buy_hold(parte, base["equity"], finestre_estese(parte.index, ops_base))
         ctx = contesto(lib)
+        # Point 5 is defined on discovery. When another period is being reported, the discovery
+        # table has to be built for it rather than reusing this period's, which asks less.
+        if periodo == "scoperta":
+            tabella_plateau = tabella
+        else:
+            parte_s, primo_s = fetta(frame, "scoperta")
+            tabella_plateau = tabella_screening(libro(parte_s, primo=primo_s))
         for _, riga in corti.iterrows():
             cond = ec.PER_NOME[riga["condizione"]]
             parametri = next(
@@ -1063,7 +1075,9 @@ def main() -> None:
             ops = operazioni(lib, accensioni(lib, ctx, cond, parametri))
             fin = contro_buy_hold(parte, metriche(parte, ops)["equity"], finestre_estese(parte.index, ops))
             print(f"\n--- {riga['condizione']} ({riga['parametri']}) ---")
-            stampa_criterio(criterio(riga, fin, fin_base, plateau(tabella, riga["condizione"], riga["parametri"])))
+            stampa_criterio(
+                criterio(riga, fin, fin_base, plateau(tabella_plateau, riga["condizione"], riga["parametri"]))
+            )
 
         print("\n=== C11, the continuation map (§5.4): mean of `final - current` by state, in points ===")
         print("holding from here has delivered this much more; the exit region is where it is negative")
