@@ -1,11 +1,11 @@
-# `tests/` — 44 files, 1,308 cases (1,304 passed, 4 skipped in a clean clone)
+# `tests/` — 48 files, 1,426 cases (1,423 passed, 3 skipped on a machine with the store)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
 >
 > The four skips are the ones that need what a clone does not carry: a trained model (three in
 > `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
-> Counted on 2026-12-02, after the hourly rotation module and its page view.
+> Counted on 2026-12-04, after the «ATR Bands» trade book, the exit conditions and their bench.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -62,6 +62,28 @@ comparison with buy & hold and `calmar` ·
 defective «Trend Zones» rule, checked against `ta`'s two EMAs; more votes trade less; no look-ahead ·
 `test_open_close_lab.py` (2) — the bench's self-check (on candles where every limit fills, maker must
 never beat gross) and the declared grid.
+
+### «ATR Bands»: the trade book, the defensive exits and their bench
+
+`test_trade_book.py` (23) — **the parity test**: the book's trades are the ones
+`strategies.atr_buy_sell_simulation` makes, times and prices, for all three executions. It is what
+replaces the hook the design wanted inside that strategy, now that the gate G lives in the book's
+trace. Also: entry and exit never share a bar in either direction; `prossima_uscita` is the first
+target bar from here; a penetration margin keeps a strict subset of the fills at the same prices (the
+touch-versus-trade-through question of §8 item 4 is empty — over 2021-2026 on BTC 15m the two select
+the identical 33,661 bars, because the band is a computed float and never ties with a low); the gate
+always on changes nothing and always off trades nothing; MAE/MFE measured from the bar **after** the
+entry, which is what a condition can see; a profitable trade is never called a large loser ·
+`test_exit_conditions.py` (64) — **causality by truncation, cutting inside a trade**, parameterised
+over all 45 cells: the candles are cut mid-trade, the frame rebuilt, and every condition must give
+the same booleans up to the cut. A cut *between* trades passes even with a look-ahead, which is how
+the same mistake was first written for `mtf`. Then each condition against its own sentence (C1 fires
+on the Nth consecutive close, C4 at its limit or never, C9 arms on closed bars only), the three order
+kinds and the fee each pays, and the rule that a market or stop exit may not pre-empt the target
+inside the baseline's own exit bar — both levels are reachable in there and their order is unknown ·
+`test_atr_exit_lab.py` (10) — the bench's self-check, and everything §6 fixed before the run: the
+frozen baseline, the periods, the worst-10% threshold, the 45 cells, the warm-up, the taker fee
+folded into the exit price, and the windows that tile a period without ever ending inside a trade
 
 ### The hourly rotation
 

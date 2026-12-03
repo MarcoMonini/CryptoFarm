@@ -30,6 +30,7 @@ minimum net against a module that breaks with nobody noticing for months.
 | `zones_scan.py` | 139 | the zones study of `reports/zones_study.html` over this project's own indicators | `reports/zones_study_project.html` |
 | `winrate_folds.py` | 222 | the win rate of every zone cell in each of 8 yearly folds, a candle late, with 2025-06 on held out | `reports/winrate_folds.csv` |
 | `open_close_lab.py` | 424 | «Open/Close EMA» on a grid declared before looking: 21 configurations × 4 intervals × 15 symbols, four executions (gross, taker, maker with fills, maker with taker fallback), windows against buy & hold, the *when* against shifted holds | `open-close-ema.md` |
+| `atr_exit_lab.py` | 1116 | «ATR Bands»: the three executions by quarterly windows, 45 defensive-exit cells screened on the trade book, the bear-market gate as a variant of its own, the C11 continuation map, the random-walk null and the matched-exposure control. `--scelta` declares the cell before `--conferma` may read ETHUSDT once | `atr-bands-exits.md` |
 | `oi_zones.py` | 281 | the zones study on the perpetual's open interest, with price columns as a control: nothing holds | `reports/oi_zones*.csv` |
 
 ## The tools

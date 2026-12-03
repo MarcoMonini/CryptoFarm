@@ -42,6 +42,8 @@ config, panels, tuned_defaults → simulator
 | `project_features.py` | 127 | this project's own indicators (stochastic, StochRSI, MFI, OBV, Bollinger, Donchian, squeeze, ATR bands, Ichimoku, EMA crossovers) as 13 columns in `candle_features`' contract |
 | `zone_signals.py` | 202 | the report's Top 10 zones as signals: tail edges from the pair's 2017-2020 store history, which candles fire. The simulator's «Zone Signals» marks them |
 | `swing_structure.py` | 395 | the close's swing hierarchy with no window, every pivot dated from its live confirmation, and Wyckoff's last point of support on it as position changes: the simulator's «Swing Structure (Wyckoff LPS)» |
+| `trade_book.py` | 336 | every «ATR Bands» trade with the bars it lived through: the signal layer, the baseline trace (with the bear-market gate), and one row per trade with ATR₀, the bands at entry and MAE/MFE in ATR₀ units (`atr-bands-exits.md`) |
+| `exit_conditions.py` | 424 | the eleven candidate defensive exits and the bear-market gate, as a registry a bench can sweep. Three order kinds, each with its own fee: market at the next open, stop below, limit above |
 
 ## The functions
 
@@ -184,6 +186,23 @@ band against every N, the zone's cell outlined, with its numbers and its trades 
 underneath. On this store they match the report's table to the third digit. Its numbers were measured in TradingVision; the study they led to is
 [`reports/zones_study.html`](../../../reports/zones_study.html). Both `_selfcheck`s run in
 `tests/test_decomposer.py`. It is independent of `simulator.py` and of `ml/features.py`.
+
+**`trade_book.py`** — `riferimenti` (F's columns as numpy arrays), `segnali` (the per-bar entry/exit
+conditions and fills for the three executions, plus `prossima_uscita`, the first target bar from here
+in one reverse scan), `traccia` (the baseline sequence of trades, with `regime` as the gate G),
+`costruisci` (F + S + T), `Gamba` (one stretch of being long: entry bar, price, ATR₀, last bar),
+`classi` and `soglia_grandi` (winners / small losers / large losers, the worst 10% by the user's
+decision). No parquet cache and no per-bar table: the frame builds in 0.7 s over nine years and a
+condition is written on a leg, so neither would guard anything. The parity test against
+`strategies.atr_buy_sell_simulation` is what keeps the trace honest.
+
+**`exit_conditions.py`** — `Condizione` (name, grid, `valuta`, order kind, `livello`), `c1`…`c9b`,
+`CONDIZIONI` and `PER_NOME` (45 cells), `Contesto` (the multiplier and the derived series — the
+efficiency ratio and KAMA's slope, cached per window), `prima_accensione` (the first firing bar and
+the fill its order kind implies, inside the window where it is still *earlier* than the upper band),
+and `gate_orso` — the bear-market gate, read on the last **closed** daily bar through
+`mtf.align_to_lower`. `hourly_rotation.regime` could not be reused: it adds the daily bar's duration
+to an index it assumes is hourly, which on 15m bars reads a daily bar an hour before it closes.
 
 **`swing_structure.py`** — `turns`, `hierarchy`, `climb` (every level of every pivot dated from the bar it
 became final on; rerun on every prefix it revises nothing), `structure`, `lps`, `signals`, `posizioni` (the rule
