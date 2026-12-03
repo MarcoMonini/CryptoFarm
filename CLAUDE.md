@@ -76,6 +76,11 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   that keeps it honest; buy & hold is compared window by window, not over one period decided by its
   start date; and the signal the defective «Trend Zones» measured is back as a strategy, with a
   grid and a pass criterion declared before running. **Not measured on real candles yet.**
+- `.claude/docs/atr-bands-exits.md` — **«ATR Bands»: defensive exits and the trade book (2026-12-03),
+  a design, nothing built.** How the strategy loses, eleven candidate exits read on closed bars (the
+  user's two plus nine), the mandatory re-arm rule after a defensive exit, the data structure that
+  keeps every trade with its bars and indicators to measure which conditions separate winners from
+  losers, the statistics that keep it honest, and the other items agreed that day.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.

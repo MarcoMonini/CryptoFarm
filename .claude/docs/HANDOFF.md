@@ -1,8 +1,9 @@
 # Handoff — CryptoFarm
 
-Date: **2026-12-03**. `main` holds everything up to **PR #16** (the hourly rotation view's «FETCH
-CANDLES» button). Working branch **`claude/eager-goldberg-8tzl0h`**: «ATR Bands» fixed and given three
-executions (below). Merge history, newest first: PR #16 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #15 and PR #14 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #13
+Date: **2026-12-03**. `main` holds everything up to **PR #17** («ATR Bands» fixed and given three
+executions, merged 2026-12-03). Working branch **`claude/eager-goldberg-8tzl0h`**, restarted from
+`main`: the design of the defensive exits and of the trade book (`atr-bands-exits.md`, not
+implemented). Merge history, newest first: PR #17 `claude/eager-goldberg-8tzl0h` (2026-12-03), PR #16 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #15 and PR #14 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #13
 `claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer` (2026-10-10), PR #11
 `claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef` (2026-09-15), PR #9
 `claude/audit-confluenza` (2026-08-30), PR #8 `claude/ricerca-quant-ml-cinque-asset` (2026-08-27),
@@ -25,7 +26,7 @@ candidate, the rest are closed** — each with the measurement that says why.
 | confluence, gated and always-in | closed | every parameter is a proxy for trade count; in-sample → out-of-sample Spearman +0.056 | `strategia-confluenza.md` |
 | indicator strategies, short side | closed | below 1h nothing beats passive; out of sample no family does; the short worsens 5/5 | `backtest-strategie.md`, `strategie-nuove.md` |
 | hourly rotation | **not measured yet** — module and page view built | 8 liquid assets ranked every hour on five technical components, BTC's 100-day mean as bear switch; the random-selection control is the first measurement to run | `hourly-rotation.md` |
-| «ATR Bands» | **not measured since its fix** — in the menu | it recorded fills at the close-based band, a price no order could get; now close / live band / previous bar's band (`trading/README.md`), no stop, no PSAR. Every earlier number used the old fill | `backtest-strategie.md` §8 |
+| «ATR Bands» | **not measured since its fix** — in the menu | it recorded fills at the close-based band, a price no order could get; now close / live band / previous bar's band (`trading/README.md`), no stop, no PSAR. Every earlier number used the old fill. The user finds the previous-bar execution the best on the page; defensive exits designed, not built | `backtest-strategie.md` §8, `atr-bands-exits.md` |
 | «Open/Close EMA» | **not measured yet** — in the menu | the old defective «Trend Zones» signal: ~0.07% gross a trade at 15m, +10,672% at zero fee on BTC 2017-2026; the bench and its pass criterion are written, the store is needed | `open-close-ema.md` |
 | zones study («Zone Signals») | closed as a signal — marks candles, trades nothing | no indicator zone wins 60% of the time in every year | `reports/zones_study.html` |
 | 3-state ML pipeline, leg model | closed, code deleted | entering and exiting on confirmations captures zero before costs | `strategy.md` §10-13, `modello-swing.md` §1 |
@@ -71,10 +72,13 @@ end date is not recorded). Freeze the
 8. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
    residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
    structure strand, whose discovery period covers it.
-9. **«ATR Bands», by quarterly windows**, in its three executions (taker fee for the close one, maker
-   for the two limit ones), against buy & hold window by window. The windows follow the rule decided
-   on 2026-12-03 (`backtest-strategie.md` §8, defect 6): a trade open at a window's end extends that
-   window until it closes. To be implemented in the batch tool, not in the page.
+9. **«ATR Bands»: defensive exits and the trade book** (`atr-bands-exits.md`, designed 2026-12-03,
+   nothing built). A structure holding every trade with its bars and indicators, a library of causal
+   exit conditions screened on it (how often each fires in winners and in losers, and what it costs
+   or saves), then a full re-simulation of the shortlist with a mandatory re-arm rule. It goes with
+   the re-measurement of the three executions by quarterly windows against buy & hold, whose windows
+   extend until an open trade closes (`backtest-strategie.md` §8, defect 6). §8 of that document lists
+   the other agreed and unbuilt items: fee per execution, touch vs trade-through, stale tuned defaults.
 10. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
    and before it could paper-trade the entry model, which would also produce forward data.
 
