@@ -610,15 +610,21 @@ if __name__ == "__main__":
             "Require volume confirmation", value=bool(iniziali["CONFIRM_VOLUME"]), key=f"vol_{interval}"
         )
     if strategia == "ATR Bands":
-        valori["ATR_BANDS_LIVE"] = st.sidebar.checkbox(
-            "Fill at the live band", value=bool(iniziali["ATR_BANDS_LIVE"]), key=f"atr_live_{interval}"
+        esecuzioni = list(config.ATR_BANDS_EXECUTIONS)
+        valori["ATR_BANDS_EXECUTION"] = st.sidebar.selectbox(
+            "Execution",
+            options=esecuzioni,
+            index=esecuzioni.index(iniziali["ATR_BANDS_EXECUTION"]),
+            format_func=config.ATR_BANDS_EXECUTIONS.get,
+            key=f"atr_execution_{interval}",
         )
         st.sidebar.caption(
-            "Off: the bar closes with its low on the lower band (high on the upper one) and the "
-            "trade fills at that **close** — a market order. On: inside the bar the band is "
-            "recomputed with the running price as the close, and the order fills where the price "
-            "meets that moving band. Green bars are assumed to go open→low→high→close, red ones "
-            "open→high→low→close."
+            "**Close**: the bar closes with its low on the lower band (high on the upper one) and the "
+            "trade fills at that close — a market order, so a taker fee. **Live band**: inside the bar "
+            "the band is recomputed with the running price as the close, and the order fills where the "
+            "price meets that moving band; green bars are assumed to go open→low→high→close, red ones "
+            "open→high→low→close. **Previous bar's band**: a limit order resting at the bands of the last "
+            "closed bar, filled when the price reaches them, at the open on a gap — what a bot would place."
         )
     if strategia == "Ichimoku Trend":
         valori["REQUIRE_CLOUD"] = st.sidebar.checkbox(

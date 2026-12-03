@@ -325,10 +325,10 @@ def test_la_struttura_degli_swing_opera_e_mostra_i_suoi_interruttori(pagina: App
     assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
 
 
-@pytest.mark.parametrize("dal_vivo", [False, True])
-def test_le_bande_atr_operano_in_entrambe_le_esecuzioni(pagina: AppTest, dal_vivo: bool) -> None:
-    """«ATR Bands» on synthetic candles, at the close and at the live band: the switch carries the
-    interval in its key, and the live band's parameter check passes with the sidebar's values."""
+@pytest.mark.parametrize("esecuzione", list(config.ATR_BANDS_EXECUTIONS))
+def test_le_bande_atr_operano_in_ogni_esecuzione(pagina: AppTest, esecuzione: str) -> None:
+    """«ATR Bands» on synthetic candles in each execution: the selector carries the interval in its
+    key, and the live band's parameter check passes with the sidebar's values."""
     rng = np.random.default_rng(9)
     passi = rng.normal(0, 0.01 / np.sqrt(12), 3000 * 12)
     percorso = 30_000 * np.exp(np.cumsum(passi)).reshape(3000, 12)
@@ -346,9 +346,10 @@ def test_le_bande_atr_operano_in_entrambe_le_esecuzioni(pagina: AppTest, dal_viv
     pagina.session_state["df"] = candele
     next(box for box in pagina.selectbox if box.label == "Strategy").set_value("ATR Bands").run()
     intervallo = next(box for box in pagina.selectbox if box.label == "Candle interval").value
-    interruttore = next(c for c in pagina.checkbox if c.label == "Fill at the live band")
-    assert interruttore.key == f"atr_live_{intervallo}"
-    interruttore.set_value(dal_vivo).run()
+    selettore = next(box for box in pagina.selectbox if box.label == "Execution")
+    assert selettore.key == f"atr_execution_{intervallo}"
+    assert selettore.options == list(config.ATR_BANDS_EXECUTIONS.values())
+    selettore.set_value(esecuzione).run()
 
     assert not pagina.exception
     assert not any("Stop loss" in n.label for n in pagina.number_input)

@@ -914,7 +914,7 @@ STRATEGIE: dict[str, Strategia] = {
         indicatori=("bande_atr",),
         esegui=lambda df, cache, v: strategies.atr_buy_sell_simulation(
             df=df,
-            esecuzione="banda" if v["ATR_BANDS_LIVE"] else "chiusura",
+            esecuzione=str(v["ATR_BANDS_EXECUTION"]),
             kama_window=int(v["EMA_SHORT"]),
             kama_pow1=int(v["KAMA_POW1"]),
             kama_pow2=int(v["KAMA_POW2"]),
@@ -1284,7 +1284,7 @@ def valori_predefiniti(strategia: str = "", intervallo: str = "", modalita: str 
     # quattro piani. La pagina lo sovrascrive con quello scelto; fuori dalla pagina resta questo.
     valori["INTERVALLO"] = config.INTERVALS[config.INTERVAL_INDEX]
     valori["REQUIRE_CLOUD"] = config.REQUIRE_CLOUD
-    valori["ATR_BANDS_LIVE"] = config.ATR_BANDS_LIVE
+    valori["ATR_BANDS_EXECUTION"] = config.ATR_BANDS_EXECUTION
     for nome in ("SWING_CHOCH", "SWING_ALIGNED", "SWING_SHORT"):
         valori[nome] = getattr(config, nome)
     if strategia and intervallo:

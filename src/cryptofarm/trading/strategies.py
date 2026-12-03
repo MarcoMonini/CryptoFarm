@@ -329,7 +329,7 @@ def close_rsi_buy_sell_limits_simulation(df):
     return buy_signals, sell_signals
 
 
-ATR_BANDS_EXECUTIONS = ("chiusura", "banda")
+ATR_BANDS_EXECUTIONS = ("chiusura", "banda", "precedente")
 
 
 class _LiveBands:
@@ -450,7 +450,7 @@ def atr_buy_sell_simulation(
 
     The bands are computed with the bar's close, so a fill *at the band* inside the bar used a
     level that did not exist yet when the price was there. Until 2026-12-03 the trades were
-    recorded exactly like that, at `Lower_Band[i]`/`Upper_Band[i]`. Two executions replace it:
+    recorded exactly like that, at `Lower_Band[i]`/`Upper_Band[i]`. Three executions replace it:
 
     - `"chiusura"` (default): the decision is taken on the closed bar — its low reached the lower
       band, or its high the upper one — and the trade is filled at that bar's **close**. Fully
@@ -458,7 +458,11 @@ def atr_buy_sell_simulation(
     - `"banda"`: a live order that follows the band. Inside the bar the band is recomputed with
       the running price as the close (`_LiveBands`), and the fill is the first price at which the
       price meets *that* band. It needs the indicator parameters, which must be the ones the
-      frame was built with: a mismatch raises.
+      frame was built with: a mismatch raises;
+    - `"precedente"`: a limit order resting at the bands of the **previous** closed bar, which are
+      known in full when bar `i` opens. Filled if the bar's low (high) reaches it, at that level, or
+      at the open when the bar gaps through it. What the chart shows is exactly what a bot would
+      have placed; the cost is a band one bar old.
 
     No stop loss and no PSAR: measured, the stop only made the result worse (median −86.5% with a
     5% stop against −50.5% without, `.claude/docs/backtest-strategie.md` §4). Entry and exit never
@@ -485,6 +489,24 @@ def atr_buy_sell_simulation(
                 last_signal_candle_index = i
             if holding and last_signal_candle_index != i and highs[i] >= upper_band[i]:
                 sell_signals.append((index[i], float(closes[i])))
+                holding = False
+                last_signal_candle_index = i
+        return buy_signals, sell_signals
+
+    if esecuzione == "precedente":
+        opens = df["Open"].to_numpy(dtype=float)
+        highs = df["High"].to_numpy(dtype=float)
+        lows = df["Low"].to_numpy(dtype=float)
+        lower_band = df["Lower_Band"].to_numpy(dtype=float)
+        upper_band = df["Upper_Band"].to_numpy(dtype=float)
+        for i in range(1, len(df)):
+            lower, upper = lower_band[i - 1], upper_band[i - 1]
+            if not holding and last_signal_candle_index != i and lows[i] <= lower:
+                buy_signals.append((index[i], float(min(opens[i], lower))))
+                holding = True
+                last_signal_candle_index = i
+            if holding and last_signal_candle_index != i and highs[i] >= upper:
+                sell_signals.append((index[i], float(max(opens[i], upper))))
                 holding = False
                 last_signal_candle_index = i
         return buy_signals, sell_signals

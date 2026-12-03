@@ -106,6 +106,38 @@ def test_the_live_fill_is_where_the_price_meets_the_band_recomputed_at_that_pric
         assert price == pytest.approx(live.bands(i, price, max(o, price), low_so_far)[0], rel=1e-9)
 
 
+@pytest.mark.parametrize("cfg", CONFIGURAZIONI)
+def test_previous_bar_execution_rests_at_the_band_known_when_the_bar_opens(cfg: dict) -> None:
+    """Nothing of bar `i` is read before it trades: the level is bar `i-1`'s band, the fill that level
+    or the open when the bar gaps through it."""
+    frame = _frame(cfg)
+    buys, sells = strategies.atr_buy_sell_simulation(frame, "precedente")
+    assert len(buys) > 5 and len(sells) > 5
+    position = {when: i for i, when in enumerate(frame.index)}
+    lower, upper = frame["Lower_Band"].to_numpy(), frame["Upper_Band"].to_numpy()
+    for when, price in buys:
+        i = position[when]
+        assert frame["Low"].iloc[i] <= lower[i - 1]
+        assert price == min(frame["Open"].iloc[i], lower[i - 1])
+    for when, price in sells:
+        i = position[when]
+        assert frame["High"].iloc[i] >= upper[i - 1]
+        assert price == max(frame["Open"].iloc[i], upper[i - 1])
+
+
+def test_previous_bar_execution_ignores_the_signal_bar_close() -> None:
+    """Changing only the closes from bar 1000 on cannot move a decision taken on bar 1000."""
+    cfg = CONFIGURAZIONI[0]
+    frame = _frame(cfg)
+    altered = frame.copy()
+    altered.iloc[1000:, altered.columns.get_loc("Lower_Band")] = -1.0  # bands of bar >= 1000 change
+    altered.iloc[1000:, altered.columns.get_loc("Upper_Band")] = 1e12
+    keep = frame.index[1000]
+    original = [s for s in strategies.atr_buy_sell_simulation(frame, "precedente")[0] if s[0] <= keep]
+    changed = [s for s in strategies.atr_buy_sell_simulation(altered, "precedente")[0] if s[0] <= keep]
+    assert original == changed
+
+
 @pytest.mark.parametrize("esecuzione", strategies.ATR_BANDS_EXECUTIONS)
 def test_entry_and_exit_alternate_and_never_share_a_bar(esecuzione: str) -> None:
     cfg = CONFIGURAZIONI[0]
@@ -149,3 +181,10 @@ def test_the_page_frame_without_psar_is_otherwise_the_same() -> None:
     assert {"PSAR", "PSARVP"} <= set(with_psar.columns)
     assert not {"PSAR", "PSARVP"} & set(without.columns)
     pd.testing.assert_frame_equal(with_psar.drop(columns=["PSAR", "PSARVP"]), without)
+
+
+def test_the_page_offers_exactly_the_strategy_executions() -> None:
+    from cryptofarm.trading import config
+
+    assert tuple(config.ATR_BANDS_EXECUTIONS) == strategies.ATR_BANDS_EXECUTIONS
+    assert config.ATR_BANDS_EXECUTION in strategies.ATR_BANDS_EXECUTIONS
