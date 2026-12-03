@@ -38,9 +38,12 @@ def test_the_periods_and_the_class_threshold_are_the_declared_ones() -> None:
     assert lab.CONFERMA == "ETHUSDT"  # the untouched asset of §6, read once after the choice
 
 
-def test_the_grid_is_forty_cells_over_eleven_conditions() -> None:
+def test_the_grid_is_forty_five_cells_over_eleven_conditions() -> None:
+    """45 and not the 40 first written: C2b's range was extended to the levels the winners' MAE
+    distribution points at, which is what §3 says must choose it (p5 = -8.7, p1 = -15.4 ATR0)."""
     assert len(ec.CONDIZIONI) == 11
-    assert sum(len(c.celle()) for c in ec.CONDIZIONI) == 40
+    assert sum(len(c.celle()) for c in ec.CONDIZIONI) == 45
+    assert ec.PER_NOME["C2b"].griglia["profondita"][-1] == 24.0
     assert "C10" not in ec.PER_NOME  # partial exits, excluded by the user
 
 

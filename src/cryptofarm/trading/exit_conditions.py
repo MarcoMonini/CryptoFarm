@@ -208,19 +208,25 @@ def c5(ctx: Contesto, gamba: Gamba) -> np.ndarray:
     bar and the lag at levels 2-4 is 19 / 63 / 199 bars, longer than most trades here, while using
     the pivot's own bar instead would be look-ahead (`pivot-study.md`).
 
-    `L*` is the lowest low of the bars **before** this one, `H*` the highest high since that low.
-    The condition fires when the bounce died under the mean (`H* < KAMA`) and a close goes under `L*`.
+    `L*` is the lowest low among the bars already **closed**, `H*` the highest high since that low.
+    The condition fires when the bounce died under the mean (`H* < KAMA`) and a close goes under
+    `L*`. Both must exist: before the first low there is nothing to break, and before at least one
+    bar has passed since it there has been no bounce to fail. The first version used `inf` and
+    `-inf` as the empty state, which made both clauses vacuously true and fired the rule on the
+    first bar of 99.4% of the trades.
     """
     t = gamba.barre
     rif = ctx.rif
-    minimi, massimi = rif.minimo[t], rif.massimo[t]
-    # Lowest low strictly before each bar, and the bar it happened on.
-    minimo_prima = np.r_[np.inf, np.minimum.accumulate(minimi)[:-1]]
-    dove = np.r_[0, np.minimum.accumulate(np.where(minimi <= np.minimum.accumulate(minimi), np.arange(len(t)), 0))[:-1]]
-    massimo_dopo = np.array(
-        [massimi[dove[i] : i].max() if i > dove[i] else -np.inf for i in range(len(t))], dtype=float
-    )
-    return (massimo_dopo < rif.kama[t]) & (rif.chiusura[t] < minimo_prima)
+    acceso = np.zeros(len(t), dtype=bool)
+    minimo, massimo_dal_minimo = np.inf, -np.inf
+    for i, barra in enumerate(t):
+        if np.isfinite(minimo) and np.isfinite(massimo_dal_minimo):
+            acceso[i] = massimo_dal_minimo < rif.kama[barra] and rif.chiusura[barra] < minimo
+        if rif.minimo[barra] < minimo:  # a new low resets the bounce that has to fail
+            minimo, massimo_dal_minimo = rif.minimo[barra], -np.inf
+        else:
+            massimo_dal_minimo = max(massimo_dal_minimo, rif.massimo[barra])
+    return acceso
 
 
 def c6(ctx: Contesto, gamba: Gamba, finestra: int, efficienza: float, passo: int, sigma: float) -> np.ndarray:
@@ -279,7 +285,18 @@ CONDIZIONI: tuple[Condizione, ...] = (
         descrizione="N of the last m closes under the lower band",
     ),
     Condizione("C2a", {"moltiplicatore": [2.0, 3.0, 5.0]}, c2a, descrizione="close under KAMA - M*k*ATR (moving)"),
-    Condizione("C2b", {"profondita": [2.0, 3.0, 4.0, 6.0, 8.0]}, c2b, descrizione="close under entry - D*ATR0"),
+    # C2b's grid was written as 2-8 before the winners' MAE distribution was measured, and that
+    # distribution is what §3 says must choose the level: "if 95% of winners never go below
+    # entry - 6*ATR0, a stop at 6 costs at most 5% of the winners". Measured on BTC 15m discovery
+    # the winners' MAE has p5 = -8.7 and p1 = -15.4 ATR0, so the declared range stopped exactly
+    # before the only levels that can spare them. Extended by percentile of the winners' MAE, which
+    # is the design's own procedure, and not by which cell returned most.
+    Condizione(
+        "C2b",
+        {"profondita": [2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 24.0]},
+        c2b,
+        descrizione="close under entry - D*ATR0",
+    ),
     Condizione("C3", {"margine_bp": [0.0, 25.0]}, c3, descrizione="the upper band is below the entry plus costs"),
     Condizione(
         "C4",

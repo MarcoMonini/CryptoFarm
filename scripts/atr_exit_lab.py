@@ -253,12 +253,15 @@ def riga_screening(
         entrata = float(t["prezzo_entrata"].iloc[j])
         return ((acc.prezzo / entrata) * (1 - FEE_PERCENT / 100) * (1 - acc.commissione / 100) - 1) * 100
 
+    # Both columns are positive when the exit did what it is for: it improved a loser, or it cost
+    # a winner. The first version wrote `baseline - counterfactual` in both and had to be read
+    # backwards in one of them.
     perdenti = [j for j in fuochi if netto[j] <= 0]
     vincenti = [j for j in fuochi if netto[j] > 0]
-    salvato = [(netto[j] - _risultato(j, fuochi[j])) for j in perdenti]
+    salvato = [(_risultato(j, fuochi[j]) - netto[j]) for j in perdenti]
     ceduto = [(netto[j] - _risultato(j, fuochi[j])) for j in vincenti]
     riga["perdita_evitata_pt"] = float(np.sum(salvato)) if salvato else 0.0
-    riga["profitto_ceduto_pt"] = float(-np.sum(ceduto)) if ceduto else 0.0
+    riga["profitto_ceduto_pt"] = float(np.sum(ceduto)) if ceduto else 0.0
     riga["vinc_diventati_perd"] = int(sum(1 for j in vincenti if _risultato(j, fuochi[j]) <= 0))
     riga["vinc_diventati_perd_%"] = 100.0 * riga["vinc_diventati_perd"] / max(int((cls == "vincente").sum()), 1)
 
@@ -356,14 +359,19 @@ def gate(frame: pd.DataFrame, riferimento: str = SIMBOLO, media: int = 100, iste
     return ec.gate_orso(frame.index, giornaliere, media=media, isteresi=isteresi)
 
 
-def lettura_gratuita_del_gate(lib: tb.TradeBook, cls: np.ndarray) -> pd.DataFrame:
-    """The screening estimate of §3.1, read off `regime0`: which baseline trades G would have blocked.
+def lettura_gratuita_del_gate(lib: tb.TradeBook, cls: np.ndarray, acceso: np.ndarray) -> pd.DataFrame:
+    """The screening estimate of §3.1: which baseline trades G would have blocked at their entry.
+
+    The gate has to be handed in. Reading `lib.trades["regime0"]` instead — as the first version did
+    — reads the flag of the **baseline** book, built with no regime at all, so it is True for every
+    trade by construction and the table reports nothing blocked next to a re-simulation that drops
+    half the trades.
 
     It is an estimate and not the result: when the gate reopens while the baseline is still inside a
     blocked trade, baseline + G can open a trade the baseline never had. The exact comparison is the
     re-simulation, which is why G is also run as a variant of its own.
     """
-    spento = ~lib.trades["regime0"].to_numpy(dtype=bool)
+    spento = ~np.asarray(acceso, dtype=bool)[lib.trades["barra_entrata"].to_numpy()]
     netto = lib.trades["netto_%"].to_numpy()
     righe = []
     for nome in ("vincente", "perdente_piccolo", "perdente_grande"):
@@ -830,8 +838,8 @@ def main() -> None:
         if argomenti.gate:
             print("\n=== G, the bear-market gate (§3.1) ===")
             print("free reading off `regime0`: which baseline trades it would have blocked")
-            print(lettura_gratuita_del_gate(lib, cls).to_string(index=False, float_format=lambda v: f"{v:.2f}"))
             acceso = gate(parte, riferimento=argomenti.symbol)
+            print(lettura_gratuita_del_gate(lib, cls, acceso).to_string(index=False, float_format=lambda v: f"{v:.2f}"))
             lib_g = libro(parte, primo=primo, regime=acceso)
             if lib_g.trades.empty:
                 print("baseline + G: no trade at all")
@@ -851,9 +859,27 @@ def main() -> None:
                     f"relative, time long {mg['esposizione_%'] - base['esposizione_%']:+.1f} pt"
                 )
 
-        corti = tabella.sort_values("d_drawdown_rel_%").head(argomenti.top)
-        print(f"\nshortlist by delta bar-level drawdown ({argomenti.top} cells of {len(tabella)}):")
-        print(corti[COLONNE_SCREEN].to_string(index=False, float_format=lambda v: f"{v:.2f}"))
+        # Ranking by delta drawdown alone puts the rules that cut everything on top: C2b at 2 ATR0
+        # halves the drawdown and turns 41% of the winners into losers. "Does not touch the winners"
+        # is the constraint (criterion point 4), the drawdown is the objective, so the shortlist is
+        # taken among the cells that respect the constraint. The unconstrained head is printed too,
+        # because which rules it holds is itself the finding.
+        passano = tabella[(tabella["vinc_diventati_perd_%"] <= 5.0) & (tabella["accende_%"] > 0)]
+        corti = passano.sort_values("d_drawdown_rel_%").head(argomenti.top)
+        print(f"\nhead by delta bar-level drawdown, constraint ignored ({len(tabella)} cells):")
+        print(
+            tabella.sort_values("d_drawdown_rel_%")
+            .head(argomenti.top)[COLONNE_SCREEN]
+            .to_string(index=False, float_format=lambda v: f"{v:.2f}")
+        )
+        print(
+            f"\nshortlist: cells that spare the winners (<= 5% become losers), by delta drawdown "
+            f"({len(passano)} of {len(tabella)} qualify):"
+        )
+        if passano.empty:
+            print("  none: no cell in the grid lowers the drawdown without turning winners into losers")
+        else:
+            print(corti[COLONNE_SCREEN].to_string(index=False, float_format=lambda v: f"{v:.2f}"))
 
         ops_base = operazioni(lib)
         fin_base = contro_buy_hold(parte, base["equity"], finestre_estese(parte.index, ops_base))
@@ -867,6 +893,14 @@ def main() -> None:
             fin = contro_buy_hold(parte, metriche(parte, ops)["equity"], finestre_estese(parte.index, ops))
             print(f"\n--- {riga['condizione']} ({riga['parametri']}) ---")
             stampa_criterio(criterio(riga, fin, fin_base, plateau(tabella, riga["condizione"], riga["parametri"])))
+
+        print("\n=== C11, the continuation map (§5.4): mean of `final - current` by state, in points ===")
+        print("holding from here has delivered this much more; the exit region is where it is negative")
+        mappa = mappa_continuazione(lib)
+        if len(mappa):
+            griglia = mappa.pivot(index="bin_k", columns="bin_d", values="mean")
+            print(griglia.to_string(float_format=lambda v: f"{v:+.2f}"))
+            print("rows: bars since entry. columns: unrealised result in ATR0 units.")
 
         if argomenti.null:
             celle = [
