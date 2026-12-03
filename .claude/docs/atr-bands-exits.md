@@ -4,8 +4,8 @@ Date: **2026-12-03**. Status: **nothing in this document is implemented.** It re
 discussed with the user on 2026-12-03, after PR #17 gave «ATR Bands» three executions, and it is
 written so that whoever picks it up can build it without re-deriving the reasoning. Section 8 also
 collects the other items of that conversation that were agreed and left for later. The user's
-answers to the first round of questions, given the same day, are in §9 and already applied here;
-the re-arm after a defensive exit is studied in §4.2.
+answers to the first round of questions, given the same day, are in §9 and already applied here.
+The user's bear-market gate is in §3.1; the re-arm options are in §4.2, recorded and deferred.
 
 ## 0. Where this starts from
 
@@ -20,8 +20,10 @@ the re-arm after a defensive exit is studied in §4.2.
   *exit* changes. The goal is a lower drawdown and stopping trades that are not coming back, **without
   touching the winners**.
 - **Decided with the user** (§9): a large loser is the worst 10% of trades; no partial exits; the
-  first study runs on **BTCUSDT at 15m**; the old PSAR re-arm is out, and the re-arm rule is still to
-  be found (§4.2).
+  first study runs on **BTCUSDT at 15m**; neither PSAR nor price-based re-arm.
+- **Order of work (user)**: first find conditions that actually avoid the bad trades (§3, and the
+  bear-market gate of §3.1). The re-arm (§4.2) is recorded as options and comes only after a
+  condition passes; without one it is pointless.
 - Before reading a win rate as skill: on a driftless random walk the same rule has a 63-70% win rate
   (ATR 6, KAMA 100, ×3 → 63%; ×1.6 → 70%), because buying under the mean and selling over it without
   a stop gives many small wins and few large losses. A WR of 80% is above that baseline. One of 63%
@@ -85,6 +87,7 @@ the entry bar, frozen for the life of the trade.
 | C9 | **break-even after MFE**: once MFE ≥ y·ATR₀, exit if the price comes back to the entry. Variant C9b: **decaying target** — after T bars under water the target drops from the upper band to KAMA | y, T | new |
 | C10 | ~~**partial exit**: close a fraction f on the first defensive trigger, keep the rest on the target~~ — **excluded by the user** | — | new |
 | C11 | **empirical optimal stopping**: exit where, given the state of the trade, holding has a negative expected value | state grid | new |
+| G | **bear-market gate**: no new entries while BTC's daily close is under its 100-day mean (§3.1). An entry block, not an exit | — | user |
 
 ### C1 — time outside the band (the user's first proposal)
 
@@ -221,6 +224,40 @@ period not used to estimate it.
 7. **C6** and **C7** as additional evidence.
 8. **C2a** last: it probably never fires in the crashes it targets (see C2).
 
+**Measured before all of them: the gate G of §3.1**, because the book has its flag at entry for free
+(`regime0` in T) and it may remove the largest losses before any exit is needed.
+
+### 3.1 G — block the strategy in a bear market (the user's option, 2026-12-03)
+
+Not an exit: an entry block, proposed by the user as an option to avoid the largest declines.
+
+- **Rule**: no new entries while BTC's daily close is under its 100-day mean, read on the last
+  **closed** daily bar (`mtf.align_to_lower`). It is the bear switch of the hourly rotation, and
+  `hourly_rotation.regime` already computes it. On BTC itself it is the asset's own mean.
+- **It overrides "the position is always opened on the signal"**, by the user's choice. So it is
+  measured as **a variant of its own** (baseline vs baseline + G), and combined with the exits only
+  after each has been measured alone. Otherwise a gain cannot be attributed.
+- **Open trades when the gate closes**, two options:
+  - (i) left to their normal exit: the gate acts on entries only. The simplest; start here;
+  - (ii) the gate arms a defensive exit: that is C8 read every bar.
+- **Reopening**: on a daily close back above the mean. If the switch flaps around the mean, add
+  hysteresis (two consecutive daily closes, or a band around the mean), and count the flips.
+- **The first measurement costs nothing.** With `regime0` in T, the evaluator's row "entered with BTC
+  under its 100-day mean" gives the share of winners and of large losers it would have blocked, and
+  the net of the blocked trades. It is the first table to read. It is a screening estimate, not the
+  result: when the gate reopens while the baseline is still inside a blocked trade, baseline + G can
+  open a trade the baseline never had. The exact comparison is the re-simulation.
+- **What it can and cannot do**:
+  - the 100-day mean crosses late, after a good part of a crash: it avoids the long grinding declines
+    (shape 2 of §1), not the first leg of a crash (shape 1);
+  - in discovery (2021-2023) the gate is dominated by 2022: one bear market, effectively one
+    observation of the regime. Validation (2024-2026) has fewer and shorter bear phases. A good number
+    in discovery is one episode, not a law;
+  - it also blocks the bear-market winners. Mean reversion on a 15m band can work inside a bear
+    market; whether it does is exactly what the first table says.
+- **Faster variants**, same structure: the price under a medium-period EMA on a higher interval
+  (×4, ×16), the same reading as re-arm R3 (§4.2.2).
+
 ## 4. Rules every defensive exit must share
 
 ### 4.1 How the exit is executed
@@ -234,144 +271,89 @@ The same principle as the previous-bar entry: the chart must show what a bot wou
   Filled at the level, or at the open when the bar gaps through it. Taker fee, and a slippage
   allowance (start with 0.05%).
 
-### 4.2 Re-arming after a defensive exit — mandatory, and half of the design
+### 4.2 Re-arming after a defensive exit — options only, deferred
 
-In previous-bar mode the strategy re-enters as soon as a low touches `Lower_Band[t-1]`. After a
-defensive exit the price is usually still under the band, so **it would buy back on the next bar**,
-and the stop would only add commissions. The confluence strategy hit exactly this
-(`stop / entry / stop / entry` one bar apart, `strategia-confluenza.md`; CLAUDE.md, "entry is
-edge-triggered after an exit").
+**Status (user, 2026-12-03): options, written down so that what was said is not lost. The first step
+is finding exit conditions that actually avoid the bad trades (§3, §3.1, screening in §5.4). Without
+one, there is nothing to re-arm after, and the re-arm is not worked on.**
 
-- **This is the only exception to "the position is always opened on the signal"**, and it applies
-  only between a defensive exit and the re-arm. Ordinary entries are untouched.
-- **The PSAR re-arm of the old page is excluded** (user, 2026-12-03). On the merits too: PSAR flips
-  on every bear-market bounce, so as a re-arm it buys back exactly the dead-cat bounces a defensive
-  exit is meant to avoid, and its step and maximum (0.01 / 0.4 on the old page) were never measured.
-- The re-arm rule is a parameter like the others and counts in the multiplicity (§6).
+Why a rule is needed at all, when the time comes. In previous-bar mode the strategy re-enters as soon
+as a low touches `Lower_Band[t-1]`. After a defensive exit the price is usually still under the band,
+so **it would buy back on the next bar**, and the exit would only add commissions. The confluence
+strategy hit exactly this (`stop / entry / stop / entry` one bar apart, `strategia-confluenza.md`;
+CLAUDE.md, "entry is edge-triggered after an exit"). The re-arm is the only exception to "the
+position is always opened on the signal", and it applies only between a defensive exit and the
+re-arm.
 
-#### 4.2.1 The structural fact: every episode ends at the cut trade's original exit
+**Re-arming does not buy.** It lets the next ordinary signal through: after re-arm, the entry still
+waits for a low to touch `Lower_Band[t-1]`. A rule that re-arms above KAMA does not buy at KAMA; it
+buys at the next dip to the band.
 
-The bands do not depend on the position. Take a baseline trade `j` (no defensive exits) entered at
-bar `E_j` and exiting at `X_j`, the first bar after `E_j` with `High ≥ Upper_Band[t-1]`. Then:
+#### 4.2.1 Ruled out by the user
 
-- any trade re-entered inside `(defensive exit, X_j)` meets the same exit rule on the same bars, so
-  it exits **at `X_j`, at the same price**, unless a second defensive exit cuts it first;
-- if every re-arm rule also re-arms at the first touch of the target (**R1** below), then at `X_j`
-  the defensive strategy either exits together with the baseline or is flat and armed. From
-  `X_j + 1` the two strategies are identical again.
+- **PSAR**, the old page's rule. It also flips on every bear-market bounce, so it would let through
+  exactly the dead-cat bounces a defensive exit is meant to avoid, and its step and maximum (0.01 /
+  0.4) were never measured.
+- **Re-arming on price** (buy back once the price is some distance below the exit). In a decline that
+  goes on, a cheaper price is exactly what keeps coming: the strategy buys and sells again on ever
+  lower lows, each round trip a loss plus fees, which is worse than having held the first position.
 
-Consequences:
+#### 4.2.2 The options kept
 
-- **the defensive layer is a sum of independent episodes**, one per cut trade, each confined to the
-  cut trade's original life `(E_j, X_j]`;
-- **no baseline trade is ever missed or shifted**: during an episode the baseline was inside trade
-  `j` and took no other entry;
-- the trade book's path rows P cover exactly `(E_j, X_j]`, so they hold every bar an episode needs.
-  Exit + re-arm can be evaluated **exactly** on the book, one episode at a time (§5.5), not
-  approximately;
-- final equity against the baseline is the product of the episode ratios. The drawdown still needs
-  the equity path, rebuilt from the episodes.
+The user's two first.
 
-One edge case breaks it and needs a rule. A flat, armed strategy could buy on `X_j` if that bar also
-touches the lower band, while the baseline cannot (same-bar rule). **Rule: while an episode is open,
-no entry on a bar that touches the upper band.** Rare, and a test holds it (§7).
-
-#### 4.2.2 When buying back pays: the arithmetic
-
-Cut trade entered at `e`; defensive exit at `x` (taker fee `f_t`); re-entry at `r` (maker limit,
-`f_m`); final exit at `U`, the same price the baseline gets (§4.2.1).
-
-| path | result | better than holding iff |
-|---|---|---|
-| baseline | `(U/e)·(1−f_m)²` | — |
-| exit, no re-entry before `X_j` | `(x/e)·(1−f_m)·(1−f_t)` | `U < x·(1−f_t)/(1−f_m)`: the exit was **true**; otherwise **false** |
-| exit, one re-entry that reaches `X_j` | `(x/e)·(1−f_m)·(1−f_t) · (U/r)·(1−f_m)²` | ratio to baseline `(x/r)·(1−f_t)·(1−f_m)` > 1, i.e. **`r < x·(1−f_t)·(1−f_m)` ≈ `x·(1 − 0.07%)`** |
-
-Whether a re-entry pays depends **only on buying back below the exit price by more than the round
-trip**, not on whether the exit was true or false. What follows:
-
-- **immediate re-entry** (price still under the band, next open ≈ `x`) is a round trip at about −0.07%
-  plus slippage, every time. That is the churn of `strategia-confluenza.md`;
-- on a **false** exit (a V), any re-entry below `U` recovers part of the cost. A re-entry above `x`
-  still loses against holding, but less than staying out (`x/U`);
-- on a **true** exit, a re-entry above `x` gives back part of the saving. One below `x` adds to it if
-  the episode then reaches the target; if the decline goes on, a second defensive exit realises the
-  second leg's loss (`x₂ < r`): **churn**;
-- hence the trade-off between the two families below. **Confirmation rules** buy back after the turn,
-  usually above `x`: they help false exits and hurt true ones. **Price rules** buy back below `x` by
-  construction: they help when the episode ends at the target, and hurt through churn when the
-  decline continues.
-
-Earliest re-entry: a close-read exit fills at the open of `t+1`, and the same-bar rule forbids a
-re-entry on `t+1`, so `t+2`; a resting stop fills inside `t`, so `t+1`.
-
-#### 4.2.3 The candidates
-
-Principle: **re-arm on the negation of the exit's reason, with hysteresis**. The exit threshold and
-the re-arm threshold sit on opposite sides of a band, as the confluence entry re-arms only below
-`soglia − isteresi`. Without the band the state flaps on every bar near the threshold.
-
-Every rule except R0 is **OR'd with R1**. That keeps §4.2.1 exact and rules out a permanent lockout.
-Conditions are read on the close of bar `t`; entries are allowed from `t+1`.
-
-| id | re-arm when | mirror of | params |
+| id | re-arm when | the idea | params |
 |---|---|---|---|
-| R0 | at once (no rule) — **reference only**, it measures the churn | — | — |
-| R1 | **target touched**: `High[t] ≥ Upper_Band[t-1]`, the bar the cut trade would have exited | — | — |
-| R2 | **cheaper**: from the bar after the exit, the re-entry limit rests at `min(Lower_Band[t-1], x·(1−c) − D·ATR_x)` | C2b, C4, C11 | D |
-| R3 | **back inside**: q consecutive closes above `Lower_Band` | C1 | q |
-| R4 | **higher low**: a level-0 swing low confirmed (its `confirmed` bar) above the lowest low since the exit, or a close above the last lower high since the exit | C5 | swing level |
-| R5 | **volatility normalised**: `ATR[t] / ATR_x ≤ ρ`, with `ATR_x` the ATR at the exit | C7 | ρ |
-| R6 | **efficiency lost**: `ER_n[t] ≤ e'`, with `e' < e` of C6 | C6 | e' |
-| R7 | **regime favourable** again | C8 | — |
-| R8 | **momentum turn**: a close above the previous bar's high, or KAMA's slope ≥ 0 | — | — |
-| R9 | **cooldown**: N bars since the exit | — | N |
+| R1 | **target touched**: `High[t] ≥ Upper_Band[t-1]`, the bar the cut trade would have exited | no protection after the cut trade: back to the baseline | — |
+| R2 | **back above KAMA for N bars**: N consecutive closes above KAMA (user) | the decline has stopped: the price has recovered the mean and holds it | N |
+| R3 | **higher-timeframe trend over**: a close above a medium-period EMA on a higher interval (user), e.g. EMA 50 at ×4 or ×16 | the trend that caused the exit has ended at the larger scale | EMA length, factor |
+| R4 | **bear regime off**: BTC back above its 100-day mean | the re-arm side of the gate in §3.1 | — |
+
+A priori weaker, kept for the record: back inside the band for q closes (mirror of C1); a confirmed
+higher low (mirror of C5, dated by the `confirmed` bar); ATR back near its pre-exit level (mirror of
+C7); a low efficiency ratio (mirror of C6); an N-bar cooldown, only as the reference for "does the
+condition matter, or only the delay".
 
 Notes:
 
-- **R1 is the default and the conservative choice.** With R1 alone the defensive strategy is exactly
-  "the baseline with some exits moved earlier": no re-entry, no churn, no missed baseline trade.
-  Every other rule is a bet that buying back before the target pays.
-- **R2 is the only rule that controls `r`.** It changes the entry price, not only its timing: during
-  the episode the limit rests below the band. It is still a resting limit whose level is known when
-  the bar opens, so maker, like «Previous bar's band». `c` is the round trip (`f_t + f_m` +
-  slippage); `D = 0` means "anything cheaper than the exit after costs".
-- **R4 must date pivots by their `confirmed` bar** (C5). Levels above 1 confirm too late for an
-  episode.
-- **R7 only makes sense paired with C8.**
-- **R9 is last a priori**: time says nothing about the price. It is in the table as the reference for
-  "does the condition matter, or only the delay".
+- **R2.** In a grinding decline KAMA moves slowly (time constant ~250 bars at low ER, §1), so the
+  price stays under it, and a close above it means something. N rules out one-bar pokes. The re-arm
+  threshold (above KAMA) sits well above where most defensive exits fire (under the lower band): the
+  hysteresis that stops the state from flapping is built in.
+- **R3.** Read the higher interval's EMA on its **closed** bar, through `mtf.align_to_lower`. It
+  lags: EMA 50 at 4h spans about eight days. Expect it to re-arm late; the cost is the signals it
+  blocks.
+- **Two readings of every rule**, to measure both:
+  - **∨ R1**: the rule re-arms at the latest when the cut trade's target is touched. The defensive
+    layer then stays inside the cut trade's life and the book evaluates it exactly (§4.2.3), but it
+    protects nothing after that trade. If the decline goes on, the next band touch buys again;
+  - **alone**: the rule can keep the strategy out after the cut trade would have closed, skipping
+    baseline trades. That is closer to the user's intent ("avoid the continuation of the decline"):
+    a temporary entry filter switched on by a defensive exit. More protection in a long decline, some
+    winners missed, and it needs the full re-simulation.
 
-**Proposed pre-declared set**, to keep the multiplicity small: R1, R2, R4, and **R2 ∨ R4** ("cheaper or
-confirmed"), each ∨ R1, plus the mirror of each shortlisted exit if it is not already in (R3 for C1,
-R5 for C7). At most five rules per exit; R0 reported as a reference, not as a candidate.
+#### 4.2.3 An implementation note for when it is built
 
-#### 4.2.4 How the re-arm rules are measured
+The bands do not depend on the position. A trade re-entered inside the cut trade's life, between the
+defensive exit and the bar `X_j` where the cut trade would have exited, meets the same exit rule on
+the same bars, so it exits at `X_j` at the same price. With every rule ∨ R1, each defensive exit is
+therefore an **independent episode** confined to the cut trade's life:
 
-- **On the episodes, paired.** Every rule runs on the same cut trades. Per episode, take the log ratio
-  against R1 and against the baseline. A paired test (sign test, Wilcoxon signed-rank, block bootstrap
-  by month) is far more powerful than comparing totals, and with tens of episodes it is the only one
-  that can see anything.
-- **Reported per rule, split by true and false exit**:
-  - re-entry rate, and `r/x − 1` in `ATR_x` units;
-  - churn: the share of re-entries cut by a second defensive exit, and what those cost;
-  - the episode log ratio against the baseline and against R1: median, mean, worst decile;
-  - time out of the market inside episodes;
-  - **blocked signals**: entry signals inside the episode while disarmed, each with the result of its
-    shadow trade (§5.5). These are the rule's missed opportunities, measured against re-entering
-    there.
-- **Two stages**, so that the re-arm does not multiply the exit grid:
-  1. every exit screened with R1 only, which is exact (§4.2.1);
-  2. the shortlisted exits (at most three) against the pre-declared re-arm set.
-- Then the finalists are re-simulated inside the strategy loop, which must reproduce the episode
-  accounting trade for trade (a test, §7).
+- no baseline trade is missed or shifted;
+- the book's path rows hold every bar the episode needs, so exit + re-arm is evaluated exactly, one
+  episode at a time (§5.5);
+- one edge case needs a rule: while an episode is open, no entry on a bar that touches the upper band
+  (the baseline cannot buy on its exit bar either).
 
-#### 4.2.5 How much data there is, on BTC at 15m
+A buy-back inside an episode beats holding only if it fills below the exit price by more than the
+round trip: `r < x·(1−f_t)·(1−f_m)`, about 0.07% at taker 0.05% + maker 0.02%. R2 and R3 usually
+re-arm above the exit price, so when they buy back inside the episode it is a cost on a true exit
+and a partial recovery on a false one; their value is in what they keep out after it.
 
-Of the order of 150 trades a year, so about 450 in discovery (2021-2023) and 45 in the worst decile.
-An exit that cuts 10-20% of trades gives 45-90 episodes in discovery. That is enough for a paired
-sign test to see a large effect, not a small one, and a Wilson interval on a share at n = 45 is about
-±15 points. Hence few rules, paired tests, no fine grid on the re-arm.
+When measured: paired per episode (sign test, Wilcoxon, block bootstrap by month), reported split by
+true and false exit, with churn (re-entries cut again), time out of the market, and the signals
+blocked with what each would have returned (the shadow trades of §5.5). On BTC 15m expect of the
+order of 45-90 episodes in discovery: enough for a large effect, not a small one.
 
 ### 4.3 Other shared rules
 
@@ -460,9 +442,9 @@ class Condizione:
   price, ATR₀ and bar count, and P only holds the trade-relative columns of the first leg.
 - **P's precomputed columns are the fast path for the first leg.** A test checks that both paths give
   the same booleans.
-- **The re-arm rules share the shape**: `Riarmo(nome, griglia, valuta)`, where `valuta` reads F and
-  the exit's state (`x`, `ATR_x`, the exit bar) and returns the bars on which it re-arms. R1 is OR'd in
-  by the episode simulator, not by each rule.
+- **The re-arm rules, when built, share the shape**: `Riarmo(nome, griglia, valuta)`, where `valuta`
+  reads F and the exit's state (`x`, `ATR_x`, the exit bar) and returns the bars on which it re-arms.
+  Whether R1 is OR'd in is a flag of the episode simulator, not of each rule (§4.2.2).
 
 **The causality test is the one that matters.** Evaluate the condition on a book built from candles
 truncated at bar t, and compare it with the full book: every row up to t must give the same booleans.
@@ -499,14 +481,17 @@ those trades a condition hits.
 - **Counts alone mislead.** At 78% WR there are 3.5 winners per loser. "10% of winners vs 80% of
   losers" means **8 winners cut for every 16 losers saved per 100 trades**. Whether that pays depends
   on the money columns.
-- **The counterfactual "every trade exits at its first fire" is exact only under re-arm R1**
-  (§4.2.1): with R1 nothing else in the sequence of trades changes. Under any other re-arm (always ∨
-  R1) the episode simulator (§5.5) is exact instead. The full re-simulation is the check that the
-  strategy loop and the book agree, and the source of the bar-level equity.
+- **The counterfactual "every trade exits at its first fire" is exact under re-arm R1** (§4.2.3):
+  with R1 nothing else in the sequence of trades changes. That is why screening needs no re-arm
+  decision. Under another rule ∨ R1 the episode simulator (§5.5) is exact; a rule read alone needs the
+  full re-simulation, which is also the check that the strategy loop and the book agree, and the source
+  of the bar-level equity.
 
-**Three tiers**:
-1. **Screening.** The counterfactual on the book under R1, over every condition × grid value. Seconds.
-2. **Episodes.** The shortlisted exits against the pre-declared re-arm set (§4.2.3), paired per
+**Tiers**, in the order the user set:
+1. **Screening.** The counterfactual on the book under R1, over every condition × grid value, plus
+   the gate G read from `regime0`. Seconds. **This is the first step, and the only one until a
+   condition passes it.**
+2. **Re-arm**, only then: the shortlisted exits against the re-arm options of §4.2.2, paired per
    episode.
 3. **Confirmation.** The finalists re-simulated inside the strategy loop (§7, step 4), with fees and
    bar-level equity.
@@ -532,10 +517,13 @@ depend on it.
 its entry:
 
 1. evaluate the exit condition on the first leg; at the first fire, record the exit fill (§4.1);
-2. disarmed: evaluate the re-arm rule bar by bar, always ∨ R1;
-3. once armed, re-enter at the first entry fill (R2: at its own limit). The new leg gets its own
-   state (entry price, ATR₀, k = 0) and the same exit condition;
-4. stop at `X_j`, applying the no-entry-on-a-target-bar rule (§4.2.1).
+2. disarmed: evaluate the re-arm rule bar by bar, ∨ R1;
+3. once armed, re-enter at the next ordinary entry signal. The new leg gets its own state (entry
+   price, ATR₀, k = 0) and the same exit condition;
+4. stop at `X_j`, applying the no-entry-on-a-target-bar rule (§4.2.3).
+
+The episode simulator only serves the "∨ R1" reading. A rule read alone can keep the strategy out
+after `X_j`, so it goes through the full re-simulation.
 
 It returns every leg (entry, exit, reason), the episode ratio against the baseline, and the blocked
 signals with their shadow results. A Python loop over one trade's bars, run only on the trades where
@@ -564,10 +552,11 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
 - **Windows**: quarterly, with the extension rule decided on 2026-12-03 (`backtest-strategie.md` §8,
   defect 6). A trade open at a window's end extends the window until it closes, and the next window
   starts there.
-- **Few losers.** About 450 trades in discovery, about 45 in the worst decile (§4.2.5):
+- **Few losers.** Of the order of 150 trades a year, so about 450 in discovery and 45 in the worst
+  decile. A Wilson interval on a share at n = 45 is about ±15 points:
   - report Wilson intervals on the shares;
   - bootstrap Δ by month blocks;
-  - compare re-arm rules **paired per episode**, never by totals (§4.2.4).
+  - when re-arm rules are compared, compare them **paired per episode**, never by totals (§4.2.3).
 - **Multiplicity.** Count the cells: conditions × grid values in stage 1, plus shortlisted exits ×
   re-arm rules in stage 2. Pick **on a plateau**, never by maximum (CLAUDE.md, "The starting values
   depend on the interval"): on BTC alone, the median rank across the discovery quarters stands in for
@@ -585,6 +574,9 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
      neighbours on each axis keep the sign of Δ drawdown in discovery;
   6. on ETHUSDT 15m, read once, Δ drawdown has the same sign. Otherwise the result is BTC-specific and
      the exit is not adopted.
+
+  The same criterion applies to the gate G as a variant of its own, with "fires" read as "blocks an
+  entry" and no re-arm rule.
 - **Matched-exposure random control.** The strategy with and without the exit, against random holds
   of the same length (`swing_structure.control` does this). It says whether the *when* of the entries
   is skill.
@@ -596,32 +588,37 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
    - the signals layer and `next_exit` of §5.5, and the trade-relative columns of §5.2;
    - `salva` / `carica` (parquet + JSON).
 2. **`src/cryptofarm/trading/exit_conditions.py`**:
-   - the `Condizione` registry with C1-C9 and C11 (C10 excluded by the user);
-   - the `Riarmo` registry with R0-R9;
-   - `episodio(book, j, uscita, riarmo)`, the episode simulator of §5.5.
+   - the `Condizione` registry with C1-C9 and C11 (C10 excluded by the user), and G as a flag at
+     entry (`hourly_rotation.regime` computes it);
+   - **later, only if a condition passes screening**: the `Riarmo` registry with the options of
+     §4.2.2, and `episodio(book, j, uscita, riarmo)`, the episode simulator of §5.5.
 3. **`scripts/atr_exit_lab.py`**, the CLI over the store:
    - defaults `--symbols BTCUSDT --interval 15m --execution precedente`; `--since/--until`,
      `--windows Q` (quarterly, with extension);
-   - `--stage screen | episodes | confirm`, the three tiers of §5.4;
+   - `--stage screen | rearm | confirm`, the tiers of §5.4; `screen` is the first and the only one
+     until something passes;
    - `--confirm-symbol ETHUSDT`, refused unless the choice has been written to a file first, so the
      untouched asset stays untouched;
-   - output: the screening table of §5.4, the C11 map and the episode table of §4.2.4 to
+   - output: the screening table of §5.4 (G included), the C11 map and, later, the episode table to
      `reports/atr_exits_*.csv`;
    - `--selfcheck` on synthetic candles, like the other labs.
 4. **A hook in `strategies.atr_buy_sell_simulation`**:
    - `uscite: tuple[Condizione-with-params, ...] = ()` and `riarmo: str = "obiettivo"` (R1),
      evaluated inside the loop on the same functions the book uses, so screening and re-simulation
      cannot drift apart;
-   - with the default `()` the golden master must not move.
+   - `regime: pd.Series | None = None`, the gate G: entries are skipped where it is off;
+   - with the defaults the golden master must not move.
 5. **Tests**:
-   - causality by truncation, inside trades, for every condition and every re-arm rule;
+   - causality by truncation, inside trades, for every condition and for G (the daily bar still
+     forming must not be read);
    - the leg path and P's fast path give the same booleans (§5.3);
    - under R1, the book's counterfactual equals the full re-simulation, trade for trade;
-   - under every other re-arm rule, the episode simulator equals the full re-simulation, trade for
-     trade;
-   - while an episode is open, no entry on a bar that touches the upper band (§4.2.1);
-   - empty `uscite` → golden unchanged;
-   - the re-arm rule prevents the one-bar `stop / entry` sequence; R0 reproduces it, on purpose.
+   - G never opens a trade on a bar where it is off; with G always on, the trades equal the
+     baseline's;
+   - empty `uscite` and no `regime` → golden unchanged;
+   - when the re-arm is built: the episode simulator equals the full re-simulation for every rule ∨
+     R1; while an episode is open, no entry on a bar that touches the upper band (§4.2.3); the re-arm
+     prevents the one-bar `stop / entry` sequence.
 6. **Page, later**:
    - the exit reason on hover (the third element of the signal tuple);
    - a «Trade autopsy» table from T (MAE/MFE in ATR₀, bars held, class);
@@ -655,9 +652,10 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
    `ATR_MULTIPLIER / ATR_WINDOW` plus KAMA's share. On a random walk, one ATR of drop moves it 0.52
    ATR at KAMA 100 / ATR 6 / ×3, and 0.12 at KAMA 100 / ATR 30 / ×3. Check on the store, and compare
    the three executions' trade sets.
-7. **Entry-side filters stay out for now** (the user: the position is always opened). The entry
-   context may still choose *which exit rule* a trade gets (C8). That is the agreed way to use "false
-   entry" information without skipping entries.
+7. **Entry-side filters stay out, with one exception the user proposed: the bear-market gate G**
+   (§3.1). Otherwise the position is always opened, and the entry context may still choose *which
+   exit rule* a trade gets (C8): the agreed way to use "false entry" information without skipping
+   entries. G is measured as a variant of its own, so the two readings stay separable.
 
 ## 9. Decisions and open questions
 
@@ -667,12 +665,17 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
   the threshold printed.
 - **No partial exits**: C10 is excluded (§3).
 - **First study on BTCUSDT at 15m** (§6), «Previous bar's band».
-- **Re-arm**: not defined yet and to be studied carefully; the old PSAR rule is excluded. Studied in
-  §4.2.
+- **Re-arm**: options only, recorded in §4.2. PSAR and price-based re-arm (buying back cheaper)
+  are excluded: in a decline that goes on, the latter buys and sells on ever lower lows. The user's
+  options: back above KAMA for N bars; a close above a medium-period EMA on a higher interval.
+- **Bear-market gate G** (§3.1): an option proposed by the user — no new entries while BTC is under
+  its daily 100-day mean.
+- **Order of work**: first conditions that actually avoid the bad trades; the re-arm only after one
+  passes.
 
 **Still open**, to settle before the validation run, not after:
 
 - **The adoption criterion of §6**, single-asset version: as proposed, or with different thresholds?
 - **The baseline configuration to freeze**: KAMA 100, ATR 6, ×3 (§1), or another?
-- **The pre-declared re-arm set** (§4.2.3): R1, R2, R4, R2 ∨ R4, plus the mirror of each shortlisted
-  exit, or a different set?
+- **The re-arm set**, only once a condition passes screening: chosen and declared before it is
+  measured.

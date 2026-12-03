@@ -78,7 +78,8 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   grid and a pass criterion declared before running. **Not measured on real candles yet.**
 - `.claude/docs/atr-bands-exits.md` — **«ATR Bands»: defensive exits and the trade book (2026-12-03),
   a design, nothing built.** How the strategy loses, eleven candidate exits read on closed bars (the
-  user's two plus nine), the mandatory re-arm rule after a defensive exit, the data structure that
+  user's two plus nine), the user's bear-market gate (no entries under BTC's daily 100-day mean),
+  the re-arm options after a defensive exit (deferred until an exit passes), the data structure that
   keeps every trade with its bars and indicators to measure which conditions separate winners from
   losers, the statistics that keep it honest, and the other items agreed that day.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
