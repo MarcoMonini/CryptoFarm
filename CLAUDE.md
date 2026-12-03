@@ -76,12 +76,16 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   that keeps it honest; buy & hold is compared window by window, not over one period decided by its
   start date; and the signal the defective «Trend Zones» measured is back as a strategy, with a
   grid and a pass criterion declared before running. **Not measured on real candles yet.**
-- `.claude/docs/atr-bands-exits.md` — **«ATR Bands»: defensive exits and the trade book (2026-12-03),
-  a design, nothing built.** How the strategy loses, eleven candidate exits read on closed bars (the
-  user's two plus nine), the user's bear-market gate (no entries under BTC's daily 100-day mean),
-  the re-arm options after a defensive exit (deferred until an exit passes), the data structure that
-  keeps every trade with its bars and indicators to measure which conditions separate winners from
-  losers, the statistics that keep it honest, and the other items agreed that day.
+- `.claude/docs/atr-bands-exits.md` — **«ATR Bands»: defensive exits, measured (2026-12-04).**
+  Eleven candidate exits over 45 cells, three periods and two assets. **No exit survives its
+  controls.** What does is the user's **bear-market gate G** — no new entries while BTC is under its
+  daily 100-day mean — which lowers the drawdown and raises the net in **6 of 6** asset × period
+  cells and raises the matched-exposure percentile in all six: the first entry-side rule in this
+  project to clear that control on two assets and three periods, the forward window included. Also
+  the first honest batch numbers for the baseline since the fill was fixed (**profit factor
+  0.96-1.05**, and the three executions are indistinguishable), the MAE distribution by class that
+  is what chooses a stop level, the random-walk null that kills C1 and C3, and five defects found by
+  reading the output rather than the code.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -156,6 +160,8 @@ src/cryptofarm/
     ├── project_features.py  this project's indicators as 13 columns for the zones study (scripts/zones_scan.py)
     ├── zone_signals.py   the Top 10 zones as signals; the simulator's «Zone Signals» marks them, no trades
     ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
+    ├── trade_book.py      every «ATR Bands» trade with its bars: signals, the baseline trace with the gate, T
+    ├── exit_conditions.py  the eleven candidate defensive exits and the bear-market gate, as a registry
     ├── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
     └── rotation_view.py    the page's «Hourly rotation» view: charts per asset with every trade, summary, sidebar
 scripts/analysis.py       command-line measurements producing the numbers in strategy.md
@@ -232,6 +238,13 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.open_close_lab --selfcheck          # runs without the store
 .venv312/bin/python -m scripts.open_close_lab --all-intervals      # 21 configurations × 4 intervals × 15 symbols
 
+# «ATR Bands»: the defensive exits and the bear-market gate (see .claude/docs/atr-bands-exits.md)
+.venv312/bin/python -m scripts.atr_exit_lab --selfcheck                 # runs without the store
+.venv312/bin/python -m scripts.atr_exit_lab --stage baseline --periodo tutti   # the three executions
+.venv312/bin/python -m scripts.atr_exit_lab --stage screen --periodo scoperta --gate
+.venv312/bin/python -m scripts.atr_exit_lab --stage gate                # G on BTC and ETH, three periods
+.venv312/bin/python -m scripts.atr_exit_lab --scelta "C2b=profondita=12.0"  # declare, then --conferma
+
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
 .venv312/bin/python -m cryptofarm.trading.swing_structure --control   # against random placement
@@ -240,8 +253,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (45 files, 1,328 cases: 1,324 passed and 4 skipped in a clean
-clone; the skips need a trained model or the candle store). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (48 files, 1,426 cases: 1,423 passed and 3 skipped on a
+machine with the store; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark
@@ -258,6 +271,17 @@ Two project-wide rules since 2026-12-01 (`.claude/docs/open-close-ema.md`):
   that fill only when a later bar trades through them. A fill on the bar of the opposite signal
   **stands**: the order fills inside the bar, before that close exists. Dropping it removed exactly
   the trades that reverse at once and made the maker execution beat the gross one — a test holds it;
+- **a drawdown reduction is not evidence until it beats the random walk.** On a driftless walk no
+  rule can raise the expected gross result, but almost any stop lowers the drawdown and the tail, so
+  part of every saving is the shape of a stop. Measured on «ATR Bands» 15m: C1 at n=32 cuts the
+  drawdown 14.6% on the walk and only 7.1% on the store, i.e. it is **worse than nothing**, and C3's
+  −15.4% in discovery is the walk's −14.1%. `scripts.atr_exit_lab.nullo_random_walk` runs it, and
+  `cammino_senza_deriva` is the generator — log drift −σ²/2, because zero *log* drift makes the price
+  drift up by σ²/2 a bar and flatters any long rule;
+- **a rule that is in the market less needs the matched-exposure control.** Being out lowers a
+  drawdown by itself. `percentile_del_quando` shifts the same positions in block, keeping exposure,
+  trade count and durations, and randomises only the *when*. It is what turned the bear-market gate
+  from "trades less" into a result (`atr-bands-exits.md` §6);
 - **buy & hold is not compared over one period.** One window is decided by its start date.
   `pnl.finestre_contro_buy_hold` and `sintesi_contro_buy_hold` restart every month or semester and
   read the windows won and the up/down capture. The matched-exposure random control remains the test

@@ -1,20 +1,25 @@
 # Handoff — CryptoFarm
 
-Date: **2026-12-03**. `main` holds everything up to **PR #17** («ATR Bands» fixed and given three
-executions, merged 2026-12-03). Working branch **`claude/eager-goldberg-8tzl0h`**, restarted from
-`main`: the design of the defensive exits and of the trade book (`atr-bands-exits.md`, not
-implemented). Merge history, newest first: PR #17 `claude/eager-goldberg-8tzl0h` (2026-12-03), PR #16 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #15 and PR #14 `claude/relaxed-planck-lna6pp` (2026-12-02), PR #13
-`claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer` (2026-10-10), PR #11
-`claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef` (2026-09-15), PR #9
-`claude/audit-confluenza` (2026-08-30), PR #8 `claude/ricerca-quant-ml-cinque-asset` (2026-08-27),
-PR #7 `claude/trading-strategies-performance-fb39oc` (2026-08-25). The older branch
-`ai-labeling-rewrite` (3-state ML pipeline) is **closed with a negative result** and was never
-merged: see `.claude/docs/strategy.md` §10-13 and "The ML strand" below.
+Date: **2026-12-04**. Working branch **`claude/eager-goldberg-8tzl0h`**. This session built and
+measured the «ATR Bands» defensive exits (`atr-bands-exits.md`, no longer a design) and **updated
+the candle store, which now ends 2026-12-03** — so for the first time there is a clean forward
+window after the 2026-08-19 end that every earlier measurement in this project was taken on.
 
-## State at a glance (2026-12-01)
+`main` holds everything up to **PR #17** («ATR Bands» fixed and given three executions, merged
+2026-12-03). Merge history, newest first: PR #17 `claude/eager-goldberg-8tzl0h` (2026-12-03), PR #16
+`claude/relaxed-planck-lna6pp` (2026-12-02), PR #15 and PR #14 `claude/relaxed-planck-lna6pp`
+(2026-12-02), PR #13 `claude/decomposer-pivot-study` (2026-11-21), PR #12 `claude/decomposer`
+(2026-10-10), PR #11 `claude/nice-volta-bc2ol3` and PR #10 `claude/focused-gates-7lbsef`
+(2026-09-15), PR #9 `claude/audit-confluenza` (2026-08-30), PR #8
+`claude/ricerca-quant-ml-cinque-asset` (2026-08-27), PR #7
+`claude/trading-strategies-performance-fb39oc` (2026-08-25). The older branch `ai-labeling-rewrite`
+(3-state ML pipeline) is **closed with a negative result** and was never merged: see
+`.claude/docs/strategy.md` §10-13 and "The ML strand" below.
 
-Fifteen-odd families measured. **One result passes the matched-exposure control, one is a
-candidate, the rest are closed** — each with the measurement that says why.
+## State at a glance (2026-12-04)
+
+Fifteen-odd families measured. **Two results pass the matched-exposure control, one is a candidate,
+the rest are closed** — each with the measurement that says why.
 
 | strand | verdict | the number that decides it | document |
 |---|---|---|---|
@@ -31,31 +36,36 @@ candidate, the rest are closed** — each with the measurement that says why.
 | zones study («Zone Signals») | closed as a signal — marks candles, trades nothing | no indicator zone wins 60% of the time in every year | `reports/zones_study.html` |
 | 3-state ML pipeline, leg model | closed, code deleted | entering and exiting on confirmations captures zero before costs | `strategy.md` §10-13, `modello-swing.md` §1 |
 
-**Every verdict above was priced at 0.1% or 0.05% per side and against buy & hold over one period.**
-Since 2026-12-01 the base is the 0.02% maker fee with a fill model, and buy & hold is compared by
-windows (`open-close-ema.md`). Re-reading an old verdict under the new rules is a measurement, not an
-edit of the table.
+**Every verdict above was priced at 0.1% or 0.05% per side and against buy & hold over one period**,
+except the four «ATR Bands» rows, which are at the 0.02% maker fee and by quarterly windows.
+Re-reading an old verdict under the new rules is a measurement, not an edit of the table.
 
 **What every strand agrees on**: trading frequency explains most of the result (0.2% round trip was
 the binding constraint); choosing parameters on the past transfers worse than not choosing (ρ = −0.69
 on the rotation); the lever that works is selectivity, not accuracy; the cross section is the only
-family that transfers.
+family that transfers. **Added 2026-12-04**: a drawdown reduction is not evidence until it beats the
+random walk, because almost any stop lowers a drawdown on a martingale; and a rule that is in the
+market less needs the matched-exposure control before "less risk" can be told from "less exposure".
+Both are in `CLAUDE.md` § *Costs and the benchmark*.
 
 ## Open work, consolidated, in order of what each would decide
 
 Collected from the documents' own "what is open" sections; the detail stays there.
 
-1. **A forward window nobody has looked at.** The entry model and the RL policy were trained on a
-   store ending **2026-08-19**, and no measurement of either on later candles is recorded anywhere.
-   Everything after that date is clean data for them (for the swing structure rule only what accrues
-   after **2026-11-21**: its runs of 2026-10-12 and 2026-11-21 read the store as it stood then, and its
-end date is not recorded). Freeze the
-   artifacts and the success criteria first, then price them on the new candles only. Expect few
-   trades (the entry model makes ~55 a year across 15 symbols): a check on sign and order of
-   magnitude, not a proof. Needs `klines --update` on the user's machine.
-2. **Run `scripts/open_close_lab.py --all-intervals`** on the user's machine and read it against the
-   criterion declared in `open-close-ema.md` §4: selection on 2018-2022 by median rank, confirmation
-   on 2023 → 2026-08-19 under the maker execution, the forward window read once after the choice.
+1. **The forward window now exists — `klines --update` was run on 2026-12-04 and the store ends
+   2026-12-03.** The entry model and the RL policy were trained on a store ending **2026-08-19** and
+   no measurement of either on later candles is recorded anywhere, so **2026-08-19 → 2026-12-03 is
+   clean data for them** (for the swing structure rule only what accrues after **2026-11-21**: its
+   runs of 2026-10-12 and 2026-11-21 read the store as it stood then, and its end date is not
+   recorded). Freeze the artifacts and the success criteria first, then price them on the new candles
+   only. Expect few trades (the entry model makes ~55 a year across 15 symbols): a check on sign and
+   order of magnitude, not a proof. **This is now the highest-value measurement available**, and it
+   no longer needs the network. «ATR Bands» has already been read on this window
+   (`atr-bands-exits.md` §2, §6).
+2. **Run `scripts/open_close_lab.py --all-intervals`** and read it against the criterion declared in
+   `open-close-ema.md` §4: selection on 2018-2022 by median rank, confirmation on 2023 → 2026-08-19
+   under the maker execution, the forward window read once after the choice. The store now reaches
+   2026-12-03, so that forward window is available. Nothing blocks this.
 3. **The hourly rotation** (`hourly-rotation.md`): specified and agreed 2026-12-02, **module and page
    view done** (`trading/hourly_rotation.py`, `trading/rotation_view.py`). Next: its lab with the
    component IC diagnostic and the random-selection control (spec §4), on the user's machine.
@@ -72,25 +82,28 @@ end date is not recorded). Freeze the
 8. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
    residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
    structure strand, whose discovery period covers it.
-9. **«ATR Bands»: defensive exits and the trade book** (`atr-bands-exits.md`, designed 2026-12-03,
-   nothing built). A structure holding every trade with its bars and indicators, a library of causal
-   exit conditions screened on it (how often each fires in winners and in losers, and what it costs
-   or saves), then a full re-simulation of the shortlist with a mandatory re-arm rule. Decided with
-   the user: large loser = worst 10%, no partial exits, first study on BTCUSDT 15m. **Order of work
-   set by the user: first find conditions that actually avoid the bad trades; the re-arm comes only
-   after one passes.** Among the candidates, the user's bear-market gate (§3.1): no new entries while
-   BTC is under its daily 100-day mean, measured as a variant of its own and first, since the book
-   has its flag at entry for free. Re-arm options recorded in §4.2 (back above KAMA for N bars, a
-   higher-interval EMA reclaimed); PSAR and price-based re-arm excluded. Baseline frozen by the user:
-   KAMA 96, ATR 32, ×3 (24 h / 8 h at 15m); on a driftless walk it wins 62.7% of trades, the bar any
-   real WR has to clear. G is a risk rule by the user's choice (long in a bear market is too risky),
-   judged on drawdown, its blocked winners an accepted cost. The adoption criterion of §6 is a
-   reference agreed with the user, not a binding rule: the decision is taken on the real data, with
-   the report printing each point against it. Next step: build the trade book and the screening
-   (§7, steps 1-3), BTCUSDT 15m. It goes with
-   the re-measurement of the three executions by quarterly windows against buy & hold, whose windows
-   extend until an open trade closes (`backtest-strategie.md` §8, defect 6). §8 of that document lists
-   the other agreed and unbuilt items: fee per execution, touch vs trade-through, stale tuned defaults.
+9. **«ATR Bands»: done and measured (2026-12-04), `atr-bands-exits.md`.** The trade book, the
+   eleven conditions over 45 cells, the bench, the three executions by quarterly windows, the
+   random-walk null, the matched-exposure control, the multiplicity correction and the one reading of
+   ETHUSDT. **No defensive exit survives its controls**; the user's bear-market gate G does, 6 of 6.
+   What is left from that strand, in order:
+   - **more regimes for G, not more cells**: the fifteen `klines.DEFAULT_SYMBOLS`, and 2017-2020,
+     which for this strand is clean because nothing here was chosen on it. Discovery is dominated by
+     2022 and the two assets measured move together, so there are perhaps two or three distinct bear
+     episodes behind the 6-of-6;
+   - **G on the other strategies**: it is an entry block, not an ATR Bands rule. Whether it does the
+     same for the confluence strategy, the rotation or «Open/Close EMA» is more interesting than any
+     exit in §4, and the same code answers it;
+   - **wiring G into `strategies.atr_buy_sell_simulation`** as `regime: pd.Series | None = None`.
+     Justified now, but it should wait for the two items above: wiring a rule in is what makes it
+     hard to remove. It currently lives in `trade_book.traccia`, which is the bench;
+   - **the trade autopsy table** (the original §7 step 6) is worth building even though no exit
+     passed, because the book computes it already;
+   - **the re-arm stays unbuilt**, correctly: it protects an exit, and no exit passed.
+   Two of the agreed §8 items are done — the window extension and the fee per execution — one is
+   void as written (touch versus trade-through selects the identical bars; it is a penetration margin
+   now) and **`tuned_defaults.py` for «ATR Bands» is still stale**, measured with the old fill, with
+   `"precedente"` still missing from the sweep's grid.
 10. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
    and before it could paper-trade the entry model, which would also produce forward data.
 
