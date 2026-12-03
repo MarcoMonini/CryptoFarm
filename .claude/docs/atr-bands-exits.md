@@ -26,12 +26,17 @@ The user's bear-market gate is in §3.1; the re-arm options are in §4.2, record
   condition passes; without one it is pointless.
 - Before reading a win rate as skill: on a driftless random walk the same rule has a 63-70% win rate
   (ATR 6, KAMA 100, ×3 → 63%; ×1.6 → 70%), because buying under the mean and selling over it without
-  a stop gives many small wins and few large losses. A WR of 80% is above that baseline. One of 63%
+  a stop gives many small wins and few large losses. **For the frozen baseline (KAMA 96, ATR 32, ×3,
+  previous-bar execution) it is 62.7%** (20 driftless walks × 20,000 bars, zero fee, mean gross
+  result −0.07% per trade: no edge, as it must be). A WR of 80% is above that baseline. One of 63%
   would not be.
 
 ## 1. How the strategy loses
 
-Previous-bar execution, the user's usual configuration (KAMA 100, ATR 6, multiplier 3, mostly 15m):
+Previous-bar execution, with the **baseline configuration frozen by the user on 2026-12-03: KAMA
+window 96 (24 hours at 15m), ATR window 32 (8 hours), multiplier 3**, KAMA's fast/slow constants at
+their defaults 2/30. Chosen by calendar duration, not fitted on the data. (The page was used before
+with KAMA 100, ATR 6, ×3; some numbers below were derived for that one and are marked.)
 
 - entry when `Low[i] <= Lower_Band[i-1]`, filled at `min(Open[i], Lower_Band[i-1])`;
 - exit when `High[i] >= Upper_Band[i-1]`, filled at `max(Open[i], Upper_Band[i-1])`;
@@ -41,8 +46,9 @@ Previous-bar execution, the user's usual configuration (KAMA 100, ATR 6, multipl
 There is no stop, so **every trade eventually exits at the upper band**. A loser is a trade whose
 upper band came down below the entry price before the price reached it. Three shapes produce one:
 
-1. **Sharp crash.** ATR 6 reacts within a few bars, the bands widen, and a price far below the entry
-   can be back "inside" the bands only because the ATR exploded. Conditions measured against the
+1. **Sharp crash.** The ATR reacts (within a few bars at ATR 6, over a few hours at ATR 32), the bands
+   widen, and a price far below the entry can be back "inside" the bands only because the ATR
+   exploded. Conditions measured against the
    *current* bands go blind exactly here.
 2. **Grinding decline with low efficiency.** KAMA's smoothing constant is
    `(ER·(2/(p1+1) − 2/(p2+1)) + 2/(p2+1))²`. In a choppy fall the efficiency ratio is low and KAMA moves
@@ -93,20 +99,26 @@ the entry bar, frozen for the life of the trade.
 
 It catches shape 2 well: the price sits under a lower band that KAMA keeps high. Things to know:
 
-- with **ATR 6** the band width is noisy. A crash widens the band and brings the price back
-  "inside" (shape 1), which resets a *consecutive* counter. C1b (N of the last m) is the more robust
-  version;
-- **N tied to a window changes meaning with the window**: N = `KAMA_WINDOW` = 100 is 25 hours at 15m
-  and 4 days at 1h. Measure N in bars, but also check it against the holding-time distribution of the
+- a crash widens the band and can bring the price back "inside" (shape 1), which resets a
+  *consecutive* counter. At ATR 32 the band widens more slowly than at ATR 6, so this happens less,
+  but C1b (N of the last m) stays the more robust version;
+- with the frozen baseline the user's natural values are N = `ATR_WINDOW` = 32 (8 hours) and N =
+  `KAMA_WINDOW` = 96 (24 hours);
+- **N tied to a window changes meaning with the window**: 96 bars are 24 hours at 15m and 4 days at
+  1h. Measure N in bars, but also check it against the holding-time distribution of the
   winners (§5.4): it only works if winners rarely spend N bars under the band.
 
 ### C2 — the deep band (the user's second proposal), and why the moving version may never fire
 
 With the moving version C2a there is the same effect as the live band of PR #17. On a new low the
-true range grows by Δ, ATR 6 grows by Δ/6, and the deep band `KAMA − M·k·ATR` moves down by `M·k·Δ/6`.
-At **M·k ≥ ATR_WINDOW** (M = 2, k = 3, ATR 6) the deep band falls as fast as the price, so a monotone
-crash never reaches it — in exactly the case it is meant for. Only the bars where the ATR *stops*
-growing let the price catch up.
+true range grows by Δ, the ATR grows by Δ/`ATR_WINDOW`, and the deep band `KAMA − M·k·ATR` moves down
+by `M·k·Δ/ATR_WINDOW`. At **M·k ≥ ATR_WINDOW** the deep band falls as fast as the price, so a monotone
+crash never reaches it — in exactly the case it is meant for.
+
+- **At ATR 6 (the old page setting) that was fatal**: M = 2, k = 3 already gives M·k = 6.
+- **At the frozen ATR 32 it is not**: the deep band follows a new low by 0.19 Δ at M = 2, 0.28 Δ at
+  M = 3 and 0.47 Δ at M = 5 (plus KAMA's share), and only runs away at M ≥ 32/3 ≈ 10.7. With this
+  baseline C2a can fire, and it goes back into the comparison on equal terms.
 
 The **frozen version C2b** (`entry − D·ATR₀`) does not run away. It is a volatility-scaled stop fixed
 at entry, so it is the percentage stop the user already rejected, rescaled. Whether it helps depends
@@ -132,6 +144,9 @@ Mean reversion is fast or it does not happen, and the classical defence is a tim
 
 - **Choose T from the winners, not by hand**: the 90th-95th percentile of the winners' holding time,
   so that by construction at most 5-10% of winners are still open at T.
+- **Random-walk prior for the frozen baseline**: winners' 90th percentile of holding time is 115 bars
+  (about 29 hours at 15m), losers' median 162 bars. That separation exists **on a driftless walk**,
+  so it is not evidence of anything by itself (see the random-walk null in §6).
 - An alternative way to set T: 2-3 half-lives of the reversion, from an AR(1) fit of
   `(Close − KAMA)/ATR`.
 - The "touched KAMA / MFE ≥ x·ATR₀" clause spares slow winners that are already on their way.
@@ -222,7 +237,8 @@ period not used to estimate it.
 5. **C4**, time stop.
 6. **C1b**.
 7. **C6** and **C7** as additional evidence.
-8. **C2a** last: it probably never fires in the crashes it targets (see C2).
+8. **C2a**: last at ATR 6, where it never fires in the crashes it targets; at the frozen ATR 32 it
+   is viable again (see C2) and is measured like the others.
 
 **Measured before all of them: the gate G of §3.1**, because the book has its flag at entry for free
 (`regime0` in T) and it may remove the largest losses before any exit is needed.
@@ -253,8 +269,11 @@ Not an exit: an entry block, proposed by the user as an option to avoid the larg
   - in discovery (2021-2023) the gate is dominated by 2022: one bear market, effectively one
     observation of the regime. Validation (2024-2026) has fewer and shorter bear phases. A good number
     in discovery is one episode, not a law;
-  - it also blocks the bear-market winners. Mean reversion on a 15m band can work inside a bear
-    market; whether it does is exactly what the first table says.
+  - it also blocks the bear-market winners. **The user accepts that cost (2026-12-03): trading long
+    in a bear market is judged too risky in principle.** G is therefore a risk rule, not an opinion
+    to be tuned: it is judged on drawdown and on the time spent long in bear phases, and the
+    blocked winners and the net return are reported as its price, not as a pass/fail condition
+    (§6).
 - **Faster variants**, same structure: the price under a medium-period EMA on a higher interval
   (×4, ×16), the same reading as re-arm R3 (§4.2.2).
 
@@ -539,11 +558,10 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
   - validation 2024-01-01 → store end (2026-08-19);
   - the forward window after the store end is read **once**, after the choice.
 - **Asset and interval: BTCUSDT at 15m first** (user, 2026-12-03), execution «Previous bar's band».
-  - The strategy's own parameters are **frozen before the run**, not co-optimised with the exits.
-    Proposed: the user's page configuration (KAMA 100, ATR 6, ×3, §1). The 15m tuned defaults (KAMA
-    10, ATR 5, ×3) are stale (§8, item 5). The user's configuration was chosen by eye, possibly on
-    periods inside validation: that weakens the validation of the baseline, not of the exits, which
-    are measured as a difference against that same baseline.
+  - The strategy's own parameters are **frozen before the run**, not co-optimised with the exits:
+    **KAMA 96, ATR 32, ×3** (user, 2026-12-03, §1). Chosen by calendar duration (24 hours, 8 hours),
+    not fitted, which keeps the validation of the baseline clean. The 15m tuned defaults (KAMA 10,
+    ATR 5, ×3) are stale (§8, item 5) and are not used.
   - A single asset loses the cross-asset check the project relies on. It is replaced by consistency
     across quarterly windows, a plateau on the grid, and **ETHUSDT at 15m as an untouched
     confirmation**: never looked at during discovery, read once after the choice.
@@ -575,11 +593,20 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
   6. on ETHUSDT 15m, read once, Δ drawdown has the same sign. Otherwise the result is BTC-specific and
      the exit is not adopted.
 
-  The same criterion applies to the gate G as a variant of its own, with "fires" read as "blocks an
-  entry" and no re-arm rule.
+  **The gate G is judged differently**, because the user treats it as a risk rule (§3.1): it is
+  adopted if it lowers the bar-level drawdown in validation and removes the long exposure to bear
+  phases as intended. Its cost — the net return given up and the bear-market winners blocked — is
+  reported in full, but it is not a pass/fail condition.
 - **Matched-exposure random control.** The strategy with and without the exit, against random holds
   of the same length (`swing_structure.control` does this). It says whether the *when* of the entries
   is skill.
+- **Random-walk null for every exit.** On a driftless walk no exit can raise the expected gross result
+  (optional stopping), but almost any stop lowers the drawdown and the tail, at the price of the win
+  rate and the fees. So part of a drawdown reduction is mechanical. Run each shortlisted condition
+  on driftless walks with the frozen baseline (log returns with drift −σ²/2 so the price is a
+  martingale, twelve sub-steps per bar for the intrabar path, the open position marked to market;
+  note that `_candles` in `tests/test_atr_bands.py` has zero *log* drift and is not driftless) and report its Δ drawdown and Δ net there: on the store it must do
+  better than on the walk, or the "saving" is only the shape of a stop.
 
 ## 7. Implementation plan
 
@@ -668,14 +695,16 @@ rank anywhere (confluence ρ = +0.056, rotation ρ = −0.69).
 - **Re-arm**: options only, recorded in §4.2. PSAR and price-based re-arm (buying back cheaper)
   are excluded: in a decline that goes on, the latter buys and sells on ever lower lows. The user's
   options: back above KAMA for N bars; a close above a medium-period EMA on a higher interval.
-- **Bear-market gate G** (§3.1): an option proposed by the user — no new entries while BTC is under
-  its daily 100-day mean.
+- **Bear-market gate G** (§3.1): proposed by the user — no new entries while BTC is under its daily
+  100-day mean. Trading long in a bear market is judged too risky in principle, so the bear-market
+  winners it blocks are an accepted cost and G is judged as a risk rule (§6).
+- **Baseline configuration, frozen**: KAMA 96 (24 hours at 15m), ATR 32 (8 hours), multiplier 3,
+  KAMA constants 2/30 (§1, §6).
 - **Order of work**: first conditions that actually avoid the bad trades; the re-arm only after one
   passes.
 
 **Still open**, to settle before the validation run, not after:
 
 - **The adoption criterion of §6**, single-asset version: as proposed, or with different thresholds?
-- **The baseline configuration to freeze**: KAMA 100, ATR 6, ×3 (§1), or another?
 - **The re-arm set**, only once a condition passes screening: chosen and declared before it is
   measured.

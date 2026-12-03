@@ -81,8 +81,11 @@ end date is not recorded). Freeze the
    after one passes.** Among the candidates, the user's bear-market gate (§3.1): no new entries while
    BTC is under its daily 100-day mean, measured as a variant of its own and first, since the book
    has its flag at entry for free. Re-arm options recorded in §4.2 (back above KAMA for N bars, a
-   higher-interval EMA reclaimed); PSAR and price-based re-arm excluded. Still open: the adoption
-   criterion and the frozen baseline configuration (§9). It goes with
+   higher-interval EMA reclaimed); PSAR and price-based re-arm excluded. Baseline frozen by the user:
+   KAMA 96, ATR 32, ×3 (24 h / 8 h at 15m); on a driftless walk it wins 62.7% of trades, the bar any
+   real WR has to clear. G is a risk rule by the user's choice (long in a bear market is too risky),
+   judged on drawdown, its blocked winners an accepted cost. Still open: the adoption criterion
+   (§6, §9). It goes with
    the re-measurement of the three executions by quarterly windows against buy & hold, whose windows
    extend until an open trade closes (`backtest-strategie.md` §8, defect 6). §8 of that document lists
    the other agreed and unbuilt items: fee per execution, touch vs trade-through, stale tuned defaults.
