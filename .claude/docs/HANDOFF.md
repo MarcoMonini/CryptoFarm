@@ -75,7 +75,12 @@ end date is not recorded). Freeze the
 9. **«ATR Bands»: defensive exits and the trade book** (`atr-bands-exits.md`, designed 2026-12-03,
    nothing built). A structure holding every trade with its bars and indicators, a library of causal
    exit conditions screened on it (how often each fires in winners and in losers, and what it costs
-   or saves), then a full re-simulation of the shortlist with a mandatory re-arm rule. It goes with
+   or saves), then a full re-simulation of the shortlist with a mandatory re-arm rule. Decided with
+   the user: large loser = worst 10%, no partial exits, first study on BTCUSDT 15m, no PSAR re-arm.
+   The re-arm is studied in §4.2: if every rule also re-arms when the cut trade's target is touched,
+   each defensive exit is an independent episode inside that trade's life, and the book evaluates
+   exit and re-arm exactly. Still open: the adoption criterion, the frozen baseline configuration,
+   the pre-declared re-arm set (§9). It goes with
    the re-measurement of the three executions by quarterly windows against buy & hold, whose windows
    extend until an open trade closes (`backtest-strategie.md` §8, defect 6). §8 of that document lists
    the other agreed and unbuilt items: fee per execution, touch vs trade-through, stale tuned defaults.
