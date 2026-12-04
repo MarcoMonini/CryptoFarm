@@ -93,8 +93,19 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
 - `.claude/docs/batch-backtest.md` — **the standard comparison against buy & hold (2026-12-04): method
   and instructions.** The whole store from 2017 cut into 3- and 6-month calendar batches, each
   **extended until its open trade closes**, «ATR Bands» with and without the gate G against holding
-  over the same dates, what G blocks, and how to run it from the command line and the page. Built and
-  tested on synthetic candles; **not run on the real store yet**.
+  over the same dates, what G blocks, and how to run it from the command line and the page. Run on
+  the real store for the first time through the parameter grid below.
+- `.claude/docs/atr-param-grid.md` — **«ATR Bands»: KAMA × ATR window × G's mean (2026-12-04).** 27
+  cells, 15 symbols, 1- and 3-month batches. No cell's rank carries between 2018-2020 and 2021-2026,
+  so the baseline (96 / 32 / G 100) stays; KAMA 288, ATR 8 and G 200 are worse in both halves; G
+  beats the strategy alone in 98.5% of runs. **The rising batches are lost by the upper-band exit**
+  (exposure 43-52% in every run), not by any parameter.
+- `.claude/docs/atr-ride-exit.md` — **«ATR Bands»: after the upper-band sale (2026-12-04).** The
+  ride (hold under a trailing stop), declared and then set aside by the user because it changes every
+  band exit; the user's re-entry on a later close above the band, measured on discovery only: it
+  fires after half of all exits, two in three re-entries lose, the best exit adds little. The outer
+  bands KAMA ± 6·ATR: the breakout entry loses; the crash exit with a disarm until KAMA is now the
+  strategy's **default stop** (§2 E).
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -261,6 +272,10 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.atr_batch_backtest --selfcheck              # runs without the store
 .venv312/bin/python -m scripts.atr_batch_backtest                          # BTCUSDT 15m, whole store, saved in reports/
 .venv312/bin/python -m scripts.atr_batch_backtest --update --symbol BTCUSDT ETHUSDT --interval 1h
+.venv312/bin/python -m scripts.atr_ride_lab --reentry            # re-entry after the band sale, discovery only
+.venv312/bin/python -m scripts.atr_ride_lab --outer              # outer bands KAMA ± M·ATR: breakout, crash + disarm
+.venv312/bin/python -m scripts.atr_ride_lab --stop               # the default stop (6 ATR) against 3-6% under the entry
+.venv312/bin/python -m scripts.atr_param_grid                   # KAMA × ATR × G grid, 15 symbols, 1/3-month batches
 
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
@@ -270,8 +285,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (49 files, 1,452 cases: 1,448 passed and 4 skipped in a clone
-without models or store, 2026-12-04; the skips need a trained model or the candle store). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (51 files, 1,486 cases: 1,483 passed and 3 skipped with the store and
+without models, 2026-12-04; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark
@@ -327,6 +342,14 @@ whoever needs a strategy imports it from the module that contains it.
   2026-12-04 (`config.ATR_BANDS_EXECUTION`, the function's default): a limit order resting at the last
   closed bar's bands, the one a bot can place. The golden master and `scripts/strategy_sweep.py` name
   `"chiusura"` explicitly, because that is what they pinned and measured.
+- «ATR Bands» has a **defensive stop, on by default on the page and in the batch backtest** since
+  2026-12-04 (`config.ATR_BANDS_STOP = "atr"`, `batch_backtest.Configurazione.stop`): a close under
+  `KAMA − 6·ATR` sells at the next open, and **no entry is taken until a high reaches KAMA again**.
+  The disarm is what works, because the same exit without it is worse than no stop. A close p% under
+  the entry is the alternative mode. In the library (`atr_buy_sell_simulation(stop=None)`) it is
+  **off**, so the golden master and the sweeps keep the plain rule. `trade_book.traccia_difesa` is
+  the batch backtest's copy, and `tests/test_atr_stop.py` keeps the two equal
+  (`.claude/docs/atr-ride-exit.md` §2 E).
 - Per-row reads go through numpy arrays extracted before the loop, not `df["Col"].iloc[i]`. That is
   where most of the speed comes from (the whole simulator: 4,295 ms → 125 ms). Keep the style.
 - `indicators._atr_ema` replicates the `ta` 0.11 formulas in numpy line by line (ATR seeded on the

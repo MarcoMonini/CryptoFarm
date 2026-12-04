@@ -1,0 +1,3 @@
+# Grid runs of scripts/atr_param_grid.py. batches.csv is ~30 MB a run: only report.md and meta.json
+# are tracked. Regenerate the CSVs with the command in meta.json (81 s on 15 symbols).
+*.csv

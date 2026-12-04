@@ -1,11 +1,11 @@
-# `tests/` — 49 files, 1,452 cases (1,448 passed, 4 skipped in a clone without models or store)
+# `tests/` — 51 files, 1,486 cases (1,483 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
 >
 > The four skips are the ones that need what a clone does not carry: a trained model (three in
 > `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
-> Counted on 2026-12-04, after the batch backtest.
+> Counted on 2026-12-04, after the defensive stop of «ATR Bands».
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -21,7 +21,7 @@ files that cover a **level** instead of a module.
 | file | tests | what it protects |
 |---|---|---|
 | `test_simulator_golden.py` | 88 | the **behaviour** of 27 functions over four synthetic scenarios, against `data/simulator_golden.json` |
-| `test_simulator_page.py` | 13 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
+| `test_simulator_page.py` | 19 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
 | `test_scripts_importabili.py` | 22 | that every module in `scripts/` at least imports |
 
 `test_simulator_page.py` is the level the fault that took the simulator out of production passed
@@ -85,7 +85,16 @@ inside the baseline's own exit bar — both levels are reachable in there and th
 frozen baseline, the periods, the worst-10% threshold, the 45 cells, the warm-up, the taker fee
 folded into the exit price, and the windows that tile a period without ever ending inside a trade
 
+`test_atr_stop.py` (23) — the defensive stop of «ATR Bands». The page's strategy and the trade book
+agree trade for trade with the stop on, on all three executions and both modes. On hand-built
+candles: the stop fills at the next open with the taker fee, the disarm blocks entries until a high
+reaches KAMA, and entries come back from the bar after. A crash while flat disarms only the ATR mode.
+The stop is off in the library and on, at 6 ATR, on the page and in the batch backtest.
+
 ### The batch backtest
+
+`test_atr_param_grid.py` (1) — the parameter grid's `--selfcheck` on synthetic candles: every cell
+of a symbol starts on one bar and sees the same buy & hold, and the report reads.
 
 `test_batch_backtest.py` (25) — the windows first. Flat batches close on the calendar quarters and
 halves, at the last bar before the boundary. A trade open at a boundary extends the batch to its

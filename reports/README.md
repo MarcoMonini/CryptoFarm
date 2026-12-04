@@ -51,6 +51,10 @@ backtest» view, one folder each (`meta.json`, `summary.csv`, `batches.csv`, `tr
 **gitignored**: a 15m run's curves are a few MB. A run that decides something goes into its document
 as its `report.md`, or is added with `git add -f`.
 
+`atr_param_grid/` holds the runs of `scripts/atr_param_grid.py`: `report.md` and `meta.json` are
+tracked, the CSVs (~30 MB of batches a run) are gitignored and regenerated in about 80 s. The reading
+is in [`.claude/docs/atr-param-grid.md`](../.claude/docs/atr-param-grid.md).
+
 ## Cross-sectional rotation and the meta filter
 
 Two families produced by different scripts, answering different questions from the previous ones. The
