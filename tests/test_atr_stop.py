@@ -105,6 +105,8 @@ def test_stop_at_the_next_open_then_disarmed_until_kama(stop: dict) -> None:
     assert t["prezzo_uscita"].tolist() == [93.0, 103.0]
     netto_stop = ((93 / 97) * (1 - 0.0002) * (1 - TAKER_FEE_PERCENT / 100) - 1) * 100
     assert t["netto_%"].iloc[0] == pytest.approx(netto_stop)
+    # The excursion stops at the stop's open: bar 3's low of 92 came after the sale at 93.
+    assert t["mae_%"].iloc[0] == pytest.approx((93 / 97 - 1) * 100)
 
     buys, sells = strategies.atr_buy_sell_simulation(frame, "precedente", **stop)
     assert [b[1] for b in buys] == [97.0, 97.0]

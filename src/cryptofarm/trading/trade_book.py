@@ -321,7 +321,8 @@ def costruisci(
         lordo = (uscita_prezzo / entrata_prezzo - 1) * 100
         f_uscita = TAKER_FEE_PERCENT / 100.0 if da_stop else commissione
         netto = ((uscita_prezzo / entrata_prezzo) * (1 - commissione) * (1 - f_uscita) - 1) * 100
-        barre = np.arange(b + 1, ultima + 1)
+        # A stop fills at the open of its exit bar: the rest of that bar happened after the trade.
+        barre = np.arange(b + 1, ultima if da_stop else ultima + 1)
         if len(barre):
             minimi, massimi = rif.minimo[barre], rif.massimo[barre]
             i_mae, i_mfe = int(np.argmin(minimi)), int(np.argmax(massimi))
