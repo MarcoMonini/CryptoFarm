@@ -278,7 +278,14 @@ def percentile_quando(chiusure: np.ndarray, posizione: np.ndarray, controlli: in
 
     Exposure, trade count and durations are preserved; only the *when* is random. NaN when there is
     nothing to shift (no position, or fewer than ten bars).
+
+    Bar 0 is the start price: a hold there earns a return from before the window. A batch that
+    starts on the exit bar of the previous batch's trade carries that 1, which scored zero here and
+    a real return once shifted, so it is dropped.
     """
+    posizione = np.asarray(posizione, dtype=float).copy()
+    if len(posizione):
+        posizione[0] = 0.0
     if len(chiusure) < 10 or posizione.sum() == 0 or controlli <= 0:
         return float("nan")
     rendimenti = np.r_[0.0, np.diff(np.log(chiusure))]

@@ -361,3 +361,14 @@ def test_durata_in_calendario_reads_bars_as_calendar() -> None:
     assert durata_in_calendario(96, "15m") == "24 h"
     assert durata_in_calendario(96, "1h") == "4 days"
     assert durata_in_calendario(10, "5m") == "50 min"
+
+
+def test_the_control_ignores_a_hold_on_the_windows_start_bar() -> None:
+    """A batch starting on the previous trade's exit bar carries a 1 there that earns nothing in the window."""
+    rng = np.random.default_rng(4)
+    chiusure = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 500)))
+    posizione = np.zeros(500)
+    posizione[200:260] = 1.0
+    con_bordo = posizione.copy()
+    con_bordo[0] = 1.0
+    assert bb.percentile_quando(chiusure, con_bordo, 200, 0) == bb.percentile_quando(chiusure, posizione, 200, 0)
