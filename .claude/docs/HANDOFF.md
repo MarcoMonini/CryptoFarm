@@ -108,9 +108,19 @@ Collected from the documents' own "what is open" sections; the detail stays ther
      which for this strand is clean because nothing here was chosen on it. Discovery is dominated by
      2022 and the two assets measured move together, so there are perhaps two or three distinct bear
      episodes behind the 6-of-6;
-   - **G on the other strategies**: it is an entry block, not an ATR Bands rule. Whether it does the
-     same for the confluence strategy, the rotation or «Open/Close EMA» is more interesting than any
-     exit in §4, and the same code answers it;
+   - **the order of magnitude of the ATR Bands parameters** (user, 2026-12-04). KAMA 96 (2/30), ATR
+     32 × 3.0 is a baseline frozen at 15m, never searched: it is not known whether the right KAMA
+     window is half a day or a week, or the right multiplier 1 or 6. The study is a coarse,
+     geometric grid in **calendar time** (KAMA and ATR windows from about 6 hours to 8 days, the
+     multiplier from 1 to 6, doubling), run through the batch backtest with and without G, on
+     several symbols. It is read the way `tune_defaults` reads: percentile rank within each symbol,
+     one coordinate at a time, the 2017-2020 / 2021-2026 split as a check, and the multiplicity
+     haircut over the cells tried. The goal is the region where the strategy is stable, not the
+     best cell — on this data the grid maximum transfers worse than the median. The page's batch
+     view has the five parameters as fields («ATR Bands parameters», with the calendar span of each
+     window) to explore by hand; the grid needs its own script, not written yet. This also settles
+     the stale `tuned_defaults.py` below;
+   - **G on the other strategies: set aside** (user, 2026-12-04);
    - **wiring G into `strategies.atr_buy_sell_simulation`** as `regime: pd.Series | None = None`.
      Justified now, but it should wait for the two items above: wiring a rule in is what makes it
      hard to remove. It currently lives in `trade_book.traccia`, which is the bench;

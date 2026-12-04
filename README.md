@@ -359,7 +359,9 @@ The full list, in priority order, is at the top of [`HANDOFF.md`](.claude/docs/H
    whole store from 2017 in 3- and 6-month batches, each extended until its open trade closes,
    «ATR Bands» with and without the bear-market gate — is built (`scripts/atr_batch_backtest.py`,
    and in the app: «ATR Bands» → «Batch backtest vs buy & hold») and has not been run on real
-   candles yet (`.claude/docs/batch-backtest.md`).
+   candles yet (`.claude/docs/batch-backtest.md`). Then the **order of magnitude of its parameters**:
+   KAMA 96, ATR 32 × 3 is a baseline frozen at 15m, never searched. The page's batch view lets the
+   five parameters be edited; a coarse grid in calendar time is planned (`HANDOFF.md`, item 10).
 2. **A forward window nobody has looked at.** The entry model and the RL policy were trained on a
    store ending 2026-08-19; every candle after it is out of sample for both, and none has been
    measured. The swing structure rule is clean only on what accrues after 2026-11-21.

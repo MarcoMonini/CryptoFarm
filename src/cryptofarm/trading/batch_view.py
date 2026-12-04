@@ -434,6 +434,25 @@ def _numero(etichetta: str, valore, minimo, massimo, passo, chiave: str, conteni
     )
 
 
+PARAMETRI_ATR = ("kama", "pow1", "pow2", "atr", "molt")
+
+
+def durata_in_calendario(barre: int, intervallo: str) -> str:
+    """How much calendar `barre` bars of `intervallo` cover, for reading a window's order of magnitude."""
+    minuti = barre * pd.Timedelta(intervallo.replace("m", "min")).total_seconds() / 60
+    if minuti < 60:
+        return f"{minuti:.0f} min"
+    if minuti < 48 * 60:
+        return f"{minuti / 60:.1f} h".replace(".0 h", " h")
+    return f"{minuti / 1440:.1f} days".replace(".0 days", " days")
+
+
+def _ripristina() -> None:
+    """Back to the frozen baseline: dropping the keys makes the widgets read their default again."""
+    for chiave in PARAMETRI_ATR:
+        st.session_state.pop(CHIAVE + chiave, None)
+
+
 def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dict:
     """The view's controls. Returns the source, and either the run's configuration or the saved run."""
     st.sidebar.header("Batch backtest")
@@ -482,12 +501,20 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
         key=CHIAVE + "esecuzione",
     )
     base = bb.Configurazione()
-    with st.sidebar.expander("Strategy and gate parameters", expanded=False):
-        kama = _numero("KAMA window (bars)", base.kama_window, 2, 2000, 1, "kama")
+    with st.sidebar.expander("ATR Bands parameters", expanded=True):
+        st.button("Reset to the baseline", key=CHIAVE + "reset", on_click=_ripristina, use_container_width=True)
+        kama = _numero("KAMA window (bars)", base.kama_window, 2, 5000, 1, "kama")
         pow1 = _numero("KAMA fast constant", base.kama_pow1, 1, 50, 1, "pow1")
         pow2 = _numero("KAMA slow constant", base.kama_pow2, 2, 200, 1, "pow2")
-        atr = _numero("ATR window (bars)", base.atr_window, 2, 2000, 1, "atr")
+        atr = _numero("ATR window (bars)", base.atr_window, 2, 5000, 1, "atr")
         molt = _numero("ATR multiplier", float(base.atr_multiplier), 0.1, 20.0, 0.1, "molt")
+        st.caption(
+            f"At {intervallo}: KAMA {int(kama)} bars = {durata_in_calendario(int(kama), intervallo)}, "
+            f"ATR {int(atr)} bars = {durata_in_calendario(int(atr), intervallo)}; warm-up "
+            f"{durata_in_calendario(3 * max(int(kama), int(atr)), intervallo)}. The baseline (KAMA 96, ATR 32 × 3) "
+            "was frozen at 15m and is **not tuned**: the same bars cover four times the calendar at 1h."
+        )
+    with st.sidebar.expander("Gate G, fees and control", expanded=False):
         media = _numero("G: daily mean (days)", base.gate_media, 5, 400, 5, "media")
         riferimento = st.selectbox(
             "G: reference",
@@ -499,8 +526,8 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
         fee = _numero("Fee per leg %", 0.02, 0.0, 1.0, 0.01, "fee") if propria else None
         controlli = _numero("Random shifts per batch (matched exposure)", base.controlli, 0, 2000, 50, "controlli")
         st.caption(
-            "Defaults: the baseline frozen on 2026-12-03 (KAMA 96, ATR 32 × 3 at 15m). Fee: maker on the band "
-            "executions, taker on «Close»; a trade still open at the end pays the taker fee on its exit."
+            "Fee: maker on the band executions, taker on «Close»; a trade still open at the end pays the taker "
+            "fee on its exit."
         )
     try:
         cfg = bb.Configurazione(

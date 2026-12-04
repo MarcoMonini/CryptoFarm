@@ -305,7 +305,8 @@ which asks the easier question.
    is what makes it hard to remove.
 3. **G on the other strategies.** It is an entry block, not an ATR Bands rule. Whether it does the
    same for the confluence strategy, the rotation or «Open/Close EMA» is a question the same code
-   answers, and it is more interesting than any exit in §4.
+   answers. **Set aside by the user on 2026-12-04**; the parameter study of «ATR Bands» comes first
+   (`HANDOFF.md`, open work item 10).
 4. **C6 at efficiency 0.5 is the cell to declare next round.** It is the largest effect in the
    grid on both axes, in all three periods, and it clears the null by 4–8×; what stops it is
    criterion point 4 (5.8–7.5% of the winners become losers against the 5% bar) and the fact that

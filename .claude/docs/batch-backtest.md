@@ -145,8 +145,15 @@ the sidebar:
   `reports/batch_backtest/`, newest first). The page never downloads anything. With an empty store
   it says how to fill it;
 - **symbol, interval, From / To.** The dates default to the whole store; the symbol and the interval
-  start from the ones in the market box. Then the batch lengths (3 and 6 by default), the execution
-  (`Previous bar's band` by default) and, folded, the strategy and gate parameters;
+  start from the ones in the market box. Then the batch lengths (3 and 6 by default) and the execution
+  (`Previous bar's band` by default);
+- **ATR Bands parameters** (open): KAMA window, KAMA fast and slow constants, ATR window, ATR
+  multiplier. Under them, the calendar span each window covers at the chosen interval and the
+  warm-up it implies — 96 bars are 24 hours at 15m and 4 days at 1h, so the same numbers are a
+  different strategy on another interval. **Reset to the baseline** puts back KAMA 96 (2/30),
+  ATR 32 × 3.0. The baseline is frozen, not tuned (§6);
+- **Gate G, fees and control** (folded): the gate's mean and reference, a custom fee per leg, the
+  number of random shifts of the matched-exposure control;
 - **RUN BATCH BACKTEST** computes. The result stays in the session, so changing a chart choice
   recomputes nothing. **Save this run** writes it under `reports/batch_backtest/`, exactly as the
   command line does.
@@ -257,3 +264,9 @@ records the decision, or add the folder with `git add -f`.
   use `pnl.finestre_contro_buy_hold`, fixed calendar windows without the extension rule. Moving them
   is open work.
 - **The defensive exits and the re-arm** are out of this tool on purpose (user, 2026-12-04).
+- **The order of magnitude of the ATR Bands parameters.** The defaults are the baseline frozen at
+  15m on 2026-12-03, never searched. The page lets them be changed by hand; a coarse geometric grid
+  in calendar time, read by percentile rank across symbols and checked on 2017-2020 against
+  2021-2026, is planned and not written (`HANDOFF.md`, open work item 10). Until then the
+  CLI takes `--kama-window`, `--kama-pow1`, `--kama-pow2`, `--atr-window` and `--atr-multiplier`
+  for single runs.

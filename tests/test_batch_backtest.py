@@ -330,3 +330,34 @@ def test_the_batch_view_says_when_the_store_is_empty(monkeypatch, tmp_path) -> N
     next(t for t in prova.toggle if t.key == "atr_batch_backtest").set_value(True).run()
     assert not prova.exception, prova.exception
     assert any("klines --update" in w.value for w in prova.warning)
+
+
+def test_the_atr_parameters_are_editable_and_reach_the_run(monkeypatch, tmp_path) -> None:
+    prova = _apri_vista(monkeypatch, tmp_path)
+    campi = {n.label: n for n in prova.number_input}
+    campi["KAMA window (bars)"].set_value(48)
+    campi["ATR window (bars)"].set_value(16)
+    campi["ATR multiplier"].set_value(2.0).run()
+    assert any("KAMA 48 bars = 12 h" in c.value for c in prova.caption)
+    next(b for b in prova.button if b.label == "RUN BATCH BACKTEST").click().run()
+    assert not prova.exception, prova.exception
+    cfg = prova.session_state["bt_risultato"].configurazione
+    assert (cfg.kama_window, cfg.atr_window, cfg.atr_multiplier) == (48, 16, 2.0)
+    next(b for b in prova.button if b.label == "Reset to the baseline").click().run()
+    base = bb.Configurazione()
+    campi = {n.label: n.value for n in prova.number_input}
+    assert (campi["KAMA window (bars)"], campi["ATR window (bars)"], campi["ATR multiplier"]) == (
+        base.kama_window,
+        base.atr_window,
+        base.atr_multiplier,
+    )
+    assert any("has changed since this run" in c.value for c in prova.caption)
+    st.cache_data.clear()
+
+
+def test_durata_in_calendario_reads_bars_as_calendar() -> None:
+    from cryptofarm.trading.batch_view import durata_in_calendario
+
+    assert durata_in_calendario(96, "15m") == "24 h"
+    assert durata_in_calendario(96, "1h") == "4 days"
+    assert durata_in_calendario(10, "5m") == "50 min"

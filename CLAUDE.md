@@ -270,7 +270,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (49 files, 1,450 cases: 1,446 passed and 4 skipped in a clone
+Tests: `.venv312/bin/python -m pytest` (49 files, 1,452 cases: 1,448 passed and 4 skipped in a clone
 without models or store, 2026-12-04; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 

@@ -1,4 +1,4 @@
-# `tests/` — 49 files, 1,450 cases (1,446 passed, 4 skipped in a clone without models or store)
+# `tests/` — 49 files, 1,452 cases (1,448 passed, 4 skipped in a clone without models or store)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -87,7 +87,7 @@ folded into the exit price, and the windows that tile a period without ever endi
 
 ### The batch backtest
 
-`test_batch_backtest.py` (23) — the windows first. Flat batches close on the calendar quarters and
+`test_batch_backtest.py` (25) — the windows first. Flat batches close on the calendar quarters and
 halves, at the last bar before the boundary. A trade open at a boundary extends the batch to its
 exit. Two variants share their batches, and an extension chains when one variant enters on the bar
 the other exits. A trade still open at the end closes the last batch at the last bar. A long trade
@@ -99,7 +99,8 @@ the trades G kept out of. A flat batch in a falling market is won. Also: the fee
 G absent without its daily reference, a later start warmed up on earlier candles, save and read
 back. The command line on a store built in a temporary folder, and its `--selfcheck`. The page:
 «ATR Bands» → toggle → run → save → reopen as a saved run, through `AppTest` with the store dir
-monkeypatched, and the warning when the store is empty.
+monkeypatched, and the warning when the store is empty. The ATR parameter fields reach the run's
+configuration, their calendar span is shown, and «Reset to the baseline» puts the defaults back.
 
 ### The hourly rotation
 
