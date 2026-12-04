@@ -294,7 +294,8 @@ def costruisci(
     """F + S + T for one configuration. `parametri` are the indicator and execution parameters.
 
     `stop` is the defensive stop of `strategies._StopDifensivo`; its exits are `motivo_uscita = "stop"`,
-    filled at the open of the bar after the deciding close, and pay the taker fee in `netto_%`.
+    filled at the open of the bar after the deciding close. They and a trade still open at the end pay
+    the taker fee on the exit in `netto_%`.
     """
     if seg is None:
         seg = segnali(frame, **parametri)
@@ -319,7 +320,9 @@ def costruisci(
         else:
             uscita_prezzo = float(seg.prezzo_uscita[x])
         lordo = (uscita_prezzo / entrata_prezzo - 1) * 100
-        f_uscita = TAKER_FEE_PERCENT / 100.0 if da_stop else commissione
+        # A stop is a market order; a trade open at the end is closed at market too, as the batch
+        # backtest and `scripts.atr_exit_lab.operazioni` price it.
+        f_uscita = max(TAKER_FEE_PERCENT / 100.0, commissione) if (da_stop or aperta) else commissione
         netto = ((uscita_prezzo / entrata_prezzo) * (1 - commissione) * (1 - f_uscita) - 1) * 100
         # A stop fills at the open of its exit bar: the rest of that bar happened after the trade.
         barre = np.arange(b + 1, ultima if da_stop else ultima + 1)

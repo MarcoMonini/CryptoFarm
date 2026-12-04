@@ -145,3 +145,11 @@ def test_off_by_default_in_the_library() -> None:
     assert batch_backtest.Configurazione.da_dict({"simbolo": "BTCUSDT"}).stop is None  # runs saved before it
     with pytest.raises(ValueError):
         strategies.atr_buy_sell_simulation(_a_mano(CROLLO), "precedente", stop="trailing")
+
+
+def test_a_trade_open_at_the_end_pays_the_taker_fee_on_its_exit() -> None:
+    """It is marked to the last close, which only a market order gets: as the batch backtest prices it."""
+    t = trade_book.costruisci(_a_mano(CROLLO[:7]), esecuzione="precedente").trades
+    ultima = t.iloc[-1]
+    assert ultima["motivo_uscita"] == "aperta_alla_fine" and ultima["prezzo_uscita"] == 97.0
+    assert ultima["netto_%"] == pytest.approx(((97 / 97) * (1 - 0.0002) * (1 - TAKER_FEE_PERCENT / 100) - 1) * 100)
