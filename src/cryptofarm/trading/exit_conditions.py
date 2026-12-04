@@ -399,7 +399,7 @@ def gate_orso(
 ) -> np.ndarray:
     """True where a new position may be opened: BTC's daily close above its `media`-day mean.
 
-    The bear switch of `hourly_rotation.regime`, read on the **last closed** daily bar through
+    The bear switch of `hourly_rotation.regime`, read at each bar's open on the **last closed** daily bar through
     `mtf.align_to_lower`, which is the only place that arithmetic is allowed to be written. Its own
     `regime` could not be reused: it adds the daily bar's duration to an index assumed hourly, which
     on 15m bars would read a bar an hour before it closes.
@@ -413,9 +413,11 @@ def gate_orso(
     sopra = (chiuse > sma) & sma.notna()
     if isteresi > 1:
         sopra = sopra.rolling(isteresi).sum() >= isteresi
-    # The decision at a short bar is taken on its close, so the long bar must have closed by then.
-    decisione = pd.DatetimeIndex(indice) + (pd.DatetimeIndex(indice)[1] - pd.DatetimeIndex(indice)[0])
-    acceso = align_to_lower(sopra.astype(float), chiuse.index, "1d", decisione)
+    # Read at the short bar's **open**. The band executions fill inside the bar, before its close
+    # exists, and on the day's last bar that close is the daily close the gate would read: deciding
+    # at the close let an intrabar entry see it (one bar of look-ahead a day, found on 2026-12-04).
+    # For the close execution the open is one bar conservative, which is the cheaper error.
+    acceso = align_to_lower(sopra.astype(float), chiuse.index, "1d", pd.DatetimeIndex(indice))
     return np.nan_to_num(acceso, nan=0.0) > 0.5
 
 

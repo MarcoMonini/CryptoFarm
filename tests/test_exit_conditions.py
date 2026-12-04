@@ -302,6 +302,18 @@ def test_the_gate_never_reads_a_daily_bar_that_is_still_forming() -> None:
     assert np.array_equal(parziale, pieno[:taglio])
 
 
+def test_an_intrabar_entry_on_the_days_last_bar_does_not_see_that_days_close() -> None:
+    """The band executions fill inside the bar: at 23:45 the daily close is still the future."""
+    giorni = _giornaliere()
+    giorni.iloc[198, 0] = 1e-3  # day 198 closes far under its mean: closed
+    giorni.iloc[199, 0] = 1e9  # day 199 closes far above it: open
+    quarti = pd.date_range("2024-01-01", periods=201 * 96, freq="15min")
+    acceso = ec.gate_orso(quarti, giorni, media=100)
+    ultima_del_199 = 200 * 96 - 1  # opens at 23:45 of day 199, before day 199 has closed
+    assert not acceso[ultima_del_199]
+    assert acceso[ultima_del_199 + 1]
+
+
 def test_the_hysteresis_asks_for_consecutive_closes_above_the_mean() -> None:
     giorni = _giornaliere()
     quarti = pd.date_range("2024-01-01", periods=300 * 96, freq="15min")
