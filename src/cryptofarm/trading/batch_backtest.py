@@ -47,7 +47,7 @@ from cryptofarm.trading import trade_book as tb
 from cryptofarm.trading.exit_conditions import gate_orso
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.pnl import TAKER_FEE_PERCENT, batch_estesi, drawdown
-from cryptofarm.trading.strategies import ATR_BANDS_EXECUTIONS
+from cryptofarm.trading.strategies import ATR_BANDS_EXECUTIONS, ATR_BANDS_STOPS
 
 VARIANTI = {"atr": "ATR Bands", "atr_g": "ATR Bands + G"}
 DURATE_PREDEFINITE = (3, 6)
@@ -87,6 +87,11 @@ class Configurazione:
     atr_multiplier: float = 3.0
     gate_media: int = 100
     gate_riferimento: str = "BTCUSDT"
+    # The defensive stop with its disarm (`strategies._StopDifensivo`), on by default since 2026-12-04
+    # (user). `None` is off; its exits fill at the next open and pay the taker fee.
+    stop: str | None = "atr"
+    stop_atr: float = 6.0
+    stop_percent: float = 5.0
     commissione: float | None = None  # per leg, %; None = the execution's own (maker, taker on close)
     controlli: int = 200  # block shifts of the matched-exposure control, per batch
     seme: int = 0
@@ -95,6 +100,8 @@ class Configurazione:
     def __post_init__(self) -> None:
         if self.esecuzione not in ATR_BANDS_EXECUTIONS:
             raise ValueError(f"esecuzione must be one of {ATR_BANDS_EXECUTIONS}, not {self.esecuzione!r}")
+        if self.stop is not None and self.stop not in ATR_BANDS_STOPS:
+            raise ValueError(f"stop must be None or one of {ATR_BANDS_STOPS}, not {self.stop!r}")
         if not self.durate or any(int(m) < 1 or 12 % int(m) for m in self.durate):
             raise ValueError(f"batch lengths must divide 12 months, not {self.durate!r}")
         object.__setattr__(self, "durate", tuple(int(m) for m in self.durate))
@@ -117,7 +124,7 @@ class Configurazione:
 
     @property
     def commissioni(self) -> tuple[float, float, float]:
-        """Fee in %, per leg: entry, exit at the target, exit of a trade still open at the end."""
+        """Fee in %, per leg: entry, exit at the target, taker exit (a stop, or a trade open at the end)."""
         if self.commissione is not None:
             return float(self.commissione), float(self.commissione), float(self.commissione)
         base = tb.COMMISSIONE_ESECUZIONE[self.esecuzione]
@@ -131,6 +138,7 @@ class Configurazione:
     @classmethod
     def da_dict(cls, d: dict) -> Configurazione:
         noti = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
+        noti.setdefault("stop", None)  # a run saved before the stop existed ran without it
         if "durate" in noti:
             noti["durate"] = tuple(noti["durate"])
         return cls(**noti)
@@ -227,6 +235,13 @@ def _taglia(frame: pd.DataFrame, cfg: Configurazione, gate_da: pd.Timestamp | No
     return frame.iloc[max(primo - 1, 0) :]
 
 
+def descrivi_stop(cfg: Configurazione) -> str:
+    if cfg.stop is None:
+        return "off"
+    livello = f"KAMA − {cfg.stop_atr:g}·ATR" if cfg.stop == "atr" else f"entry − {cfg.stop_percent:g}%"
+    return f"a close under {livello}, sold at the next open, entries disarmed until a high reaches KAMA"
+
+
 def _equity(chiusure: np.ndarray, trades: pd.DataFrame, commissioni: tuple[float, float, float]) -> np.ndarray:
     """Account value at every bar's close, from WALLET, all in on every trade.
 
@@ -242,7 +257,7 @@ def _equity(chiusure: np.ndarray, trades: pd.DataFrame, commissioni: tuple[float
         equity[cursore:b] = contante
         quantita = contante * (1 - f_in) / float(riga.prezzo_entrata)
         equity[b:x] = quantita * chiusure[b:x]
-        uscita = f_aperta if riga.motivo_uscita == "aperta_alla_fine" else f_out
+        uscita = f_aperta if riga.motivo_uscita in ("aperta_alla_fine", "stop") else f_out
         contante = quantita * float(riga.prezzo_uscita) * (1 - uscita)
         equity[x] = contante
         cursore = x + 1
@@ -277,7 +292,7 @@ def percentile_quando(chiusure: np.ndarray, posizione: np.ndarray, controlli: in
 
 def _netti(trades: pd.DataFrame, commissioni: tuple[float, float, float]) -> np.ndarray:
     f_in, f_out, f_aperta = (c / 100.0 for c in commissioni)
-    uscita = np.where(trades["motivo_uscita"].to_numpy() == "aperta_alla_fine", f_aperta, f_out)
+    uscita = np.where(np.isin(trades["motivo_uscita"].to_numpy(), ("aperta_alla_fine", "stop")), f_aperta, f_out)
     rapporto = trades["prezzo_uscita"].to_numpy(dtype=float) / trades["prezzo_entrata"].to_numpy(dtype=float)
     return (rapporto * (1 - f_in) * (1 - uscita) - 1) * 100
 
@@ -319,7 +334,16 @@ def esegui(cfg: Configurazione, candele: pd.DataFrame, giornaliere: pd.DataFrame
     libri, curve, posizioni = {}, {}, {}
     for variante in VARIANTI:
         regime = gate if variante == "atr_g" else None
-        t = tb.costruisci(frame, seg=seg, regime=regime, esecuzione=cfg.esecuzione, **cfg.argomenti).trades
+        t = tb.costruisci(
+            frame,
+            seg=seg,
+            regime=regime,
+            esecuzione=cfg.esecuzione,
+            stop=cfg.stop,
+            stop_atr=cfg.stop_atr,
+            stop_percent=cfg.stop_percent,
+            **cfg.argomenti,
+        ).trades
         t["netto_%"] = _netti(t, commissioni)
         t["gate_all_entrata"] = gate[t["barra_entrata"].to_numpy(dtype=np.int64)] if len(t) else []
         libri[variante] = t
@@ -648,8 +672,9 @@ def rapporto(ris: Risultato) -> str:
         "",
         f"- strategy: «ATR Bands», execution `{cfg.esecuzione}`, KAMA {cfg.kama_window} "
         f"({cfg.kama_pow1}/{cfg.kama_pow2}), ATR {cfg.atr_window} × {cfg.atr_multiplier}",
-        "- fees per leg: {entrata}% entry, {uscita}% exit at the target, {aperta_alla_fine}% on a trade still "
-        "open at the end".format(**meta["commissioni_percento"]),
+        f"- defensive stop: {descrivi_stop(cfg)}",
+        "- fees per leg: {entrata}% entry, {uscita}% exit at the target, {aperta_alla_fine}% on a stop or a trade "
+        "still open at the end".format(**meta["commissioni_percento"]),
         f"- first bar a trade may open on: {meta['primo_trade_possibile']}",
         f"- gate G: {cfg.gate_riferimento} daily close above its {cfg.gate_media}-day mean"
         + ("" if meta["gate_disponibile"] else " — **daily reference not in the store: G never opens**"),

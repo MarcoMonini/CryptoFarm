@@ -354,3 +354,35 @@ def test_le_bande_atr_operano_in_ogni_esecuzione(pagina: AppTest, esecuzione: st
     assert not pagina.exception
     assert not any("Stop loss" in n.label for n in pagina.number_input)
     assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
+
+
+@pytest.mark.parametrize("stop", list(config.ATR_BANDS_STOPS))
+def test_lo_stop_difensivo_delle_bande_atr(pagina: AppTest, stop: str) -> None:
+    """The defensive stop starts on «KAMA − k·ATR» with k = 6, carries the interval in its key, and the
+    page runs in each mode with the right value field (`.claude/docs/atr-ride-exit.md` §2 E)."""
+    rng = np.random.default_rng(9)
+    percorso = 30_000 * np.exp(np.cumsum(rng.normal(0, 0.01 / np.sqrt(12), 3000 * 12))).reshape(3000, 12)
+    apertura = np.r_[30_000.0, percorso[:-1, -1]]
+    pagina.session_state["df"] = pd.DataFrame(
+        {
+            "Open": apertura,
+            "High": np.maximum(percorso.max(axis=1), apertura),
+            "Low": np.minimum(percorso.min(axis=1), apertura),
+            "Close": percorso[:, -1],
+            "Volume": 1.0,
+        },
+        index=pd.date_range("2025-01-01", periods=3000, freq="15min"),
+    )
+    next(box for box in pagina.selectbox if box.label == "Strategy").set_value("ATR Bands").run()
+    intervallo = next(box for box in pagina.selectbox if box.label == "Candle interval").value
+    selettore = next(box for box in pagina.selectbox if box.label == "Defensive stop")
+    assert selettore.key == f"atr_stop_{intervallo}"
+    assert selettore.value == "atr"
+    assert next(n for n in pagina.number_input if n.label == "Stop: ATR under KAMA").value == 6.0
+    selettore.set_value(stop).run()
+
+    assert not pagina.exception
+    campi = {n.label for n in pagina.number_input}
+    assert ("Stop: ATR under KAMA" in campi) == (stop == "atr")
+    assert ("Stop: % under the entry" in campi) == (stop == "percentuale")
+    assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)

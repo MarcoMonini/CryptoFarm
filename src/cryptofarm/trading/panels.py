@@ -404,6 +404,21 @@ INDICATORI: dict[str, Indicatore] = {
             Traccia("Lower_Band", "Lower band", ARANCIO_CHIARO, tratteggio="dash", larghezza=1.3),
         ),
     ),
+    "stop_difensivo": Indicatore(
+        # The level of «ATR Bands»' defensive stop, KAMA − k·ATR: a close under it sells at the next open
+        # and disarms entries until a high reaches KAMA. Drawn only in the ATR mode: the % mode's level
+        # belongs to each trade's entry price, and with the stop off there is nothing to draw.
+        etichetta="Defensive stop",
+        parametri=(),
+        pannello=None,
+        serie=lambda df, cache, valori: (
+            {"Stop_Band": df["KAMA"] - float(valori["ATR_STOP_MULTIPLIER"]) * df["ATR"]}
+            if valori.get("ATR_BANDS_STOP") == "atr"
+            else {}
+        ),
+        tracce=(Traccia("Stop_Band", "Defensive stop (KAMA − k·ATR)", ARANCIO_SCURO, tratteggio="dot", larghezza=1.3),),
+        condizionale=True,
+    ),
     "pivot_struttura": Indicatore(
         # The pivots of the traded level where they happened, which is hindsight: the strategy reads each
         # one only from the bar it was confirmed on, often a leg later. Open shapes, so they do not read
@@ -911,7 +926,7 @@ def _solo_lunghe(eventi: list) -> tuple[list, list]:
 
 STRATEGIE: dict[str, Strategia] = {
     "ATR Bands": Strategia(
-        indicatori=("bande_atr",),
+        indicatori=("bande_atr", "stop_difensivo"),
         esegui=lambda df, cache, v: strategies.atr_buy_sell_simulation(
             df=df,
             esecuzione=str(v["ATR_BANDS_EXECUTION"]),
@@ -920,8 +935,13 @@ STRATEGIE: dict[str, Strategia] = {
             kama_pow2=int(v["KAMA_POW2"]),
             atr_window=int(v["ATR_WINDOW"]),
             atr_multiplier=float(v["ATR_MULTIPLIER"]),
+            stop=None if v["ATR_BANDS_STOP"] == "nessuno" else str(v["ATR_BANDS_STOP"]),
+            stop_atr=float(v["ATR_STOP_MULTIPLIER"]),
+            stop_percent=float(v["ATR_STOP_PERCENT"]),
         ),
         note="Buys when the low reaches the lower band, sells when the high reaches the upper one. "
+        "The defensive stop is on by default: a close under KAMA − 6·ATR sells at the next open and no "
+        "entry is taken until the price is back at KAMA. "
         "The measurements on record (7 of 10 out-of-sample cells above buy and hold) filled at the band "
         "price on the bar's close-based band, which no live order could get: they predate the "
         "2026-12-03 fix. The toggle «Batch backtest vs buy & hold» above measures it again, batch by "
@@ -1176,6 +1196,7 @@ CONFLUENZA = "Confluence"
 # "EMA fast" e due "Upper band", cioe' due etichette identiche su linee diverse -- che e'
 # peggio di un'informazione mancante, perche' sembra un errore di lettura di chi guarda.
 PANORAMICA_ESCLUSI = (
+    "stop_difensivo",
     "medie_trend",
     "bande_kama",
     "etichetta_swing",
@@ -1286,6 +1307,7 @@ def valori_predefiniti(strategia: str = "", intervallo: str = "", modalita: str 
     valori["INTERVALLO"] = config.INTERVALS[config.INTERVAL_INDEX]
     valori["REQUIRE_CLOUD"] = config.REQUIRE_CLOUD
     valori["ATR_BANDS_EXECUTION"] = config.ATR_BANDS_EXECUTION
+    valori["ATR_BANDS_STOP"] = config.ATR_BANDS_STOP
     for nome in ("SWING_CHOCH", "SWING_ALIGNED", "SWING_SHORT"):
         valori[nome] = getattr(config, nome)
     if strategia and intervallo:

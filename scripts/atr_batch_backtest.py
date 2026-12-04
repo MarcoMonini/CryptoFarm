@@ -49,6 +49,14 @@ def argomenti(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--kama-pow2", type=int, default=base.kama_pow2)
     p.add_argument("--atr-window", type=int, default=base.atr_window)
     p.add_argument("--atr-multiplier", type=float, default=base.atr_multiplier)
+    p.add_argument(
+        "--stop",
+        default=base.stop or "nessuno",
+        choices=("nessuno", "atr", "percentuale"),
+        help="defensive stop: a close under KAMA − k·ATR or under the entry − p%%, then no entry until KAMA",
+    )
+    p.add_argument("--stop-atr", type=float, default=base.stop_atr, help="k of the ATR stop")
+    p.add_argument("--stop-percent", type=float, default=base.stop_percent, help="p of the % stop")
     p.add_argument("--gate-sma", type=int, default=base.gate_media, help="days of the gate's daily mean")
     p.add_argument("--gate-symbol", default=base.gate_riferimento, help="the gate's daily reference")
     p.add_argument("--fee", type=float, default=None, help="fee per leg in %%, overriding the execution's own")
@@ -76,6 +84,9 @@ def configurazione(a: argparse.Namespace, simbolo: str) -> bb.Configurazione:
         kama_pow2=a.kama_pow2,
         atr_window=a.atr_window,
         atr_multiplier=a.atr_multiplier,
+        stop=None if a.stop == "nessuno" else a.stop,
+        stop_atr=a.stop_atr,
+        stop_percent=a.stop_percent,
         gate_media=a.gate_sma,
         gate_riferimento=a.gate_symbol,
         commissione=a.fee,

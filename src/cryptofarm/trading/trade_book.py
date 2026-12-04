@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 from cryptofarm.trading.pnl import FEE_PERCENT, TAKER_FEE_PERCENT
-from cryptofarm.trading.strategies import ATR_BANDS_EXECUTIONS, _LiveBands
+from cryptofarm.trading.strategies import ATR_BANDS_EXECUTIONS, _LiveBands, _StopDifensivo
 
 # Which side of the book each execution fills on, and so which fee its legs pay. The close execution
 # is a market order at the close (taker); the two band executions are resting limit orders (maker).
@@ -183,6 +183,36 @@ def traccia(seg: Segnali, regime: np.ndarray | None = None) -> list[tuple[int, i
     return trades
 
 
+def traccia_difesa(
+    seg: Segnali, guardia: _StopDifensivo, regime: np.ndarray | None = None
+) -> list[tuple[int, int, bool]]:
+    """`traccia` with the defensive stop: `(entry bar, exit bar, by the stop)`, the exit `-1` when open.
+
+    A bar loop, because the disarm is a state the reverse scan cannot carry. Order inside bar `k`, as
+    in `strategies.atr_buy_sell_simulation`: a stop decided at the previous close fills at the open;
+    then a base entry if flat, armed and admitted (never on the bar of an exit); then the target on a
+    bar after the entry; then, at the close, the re-arm and the stop.
+    """
+    n = len(seg.entrata)
+    ammessa = seg.entrata if regime is None else (seg.entrata & np.asarray(regime, dtype=bool))
+    trades: list[tuple[int, int, bool]] = []
+    b, dentro, pendente = -1, False, False
+    for k in range(n):
+        uscito = False
+        if pendente:
+            trades.append((b, k, True))
+            dentro, pendente, uscito = False, False, True
+        if not dentro and not uscito and guardia.armato and ammessa[k]:
+            b, dentro = k, True
+        elif dentro and k > b and seg.uscita[k]:
+            trades.append((b, k, False))
+            dentro = False
+        pendente = guardia.fine_barra(k, dentro, float(seg.prezzo_entrata[b]) if dentro else 0.0)
+    if dentro:
+        trades.append((b, -1, False))
+    return trades
+
+
 # ---------------------------------------------------------------------------------------------
 # T, one row per trade
 # ---------------------------------------------------------------------------------------------
@@ -256,25 +286,41 @@ def costruisci(
     frame: pd.DataFrame,
     seg: Segnali | None = None,
     regime: np.ndarray | None = None,
+    stop: str | None = None,
+    stop_atr: float = 6.0,
+    stop_percent: float = 4.0,
     **parametri,
 ) -> TradeBook:
-    """F + S + T for one configuration. `parametri` are the indicator and execution parameters."""
+    """F + S + T for one configuration. `parametri` are the indicator and execution parameters.
+
+    `stop` is the defensive stop of `strategies._StopDifensivo`; its exits are `motivo_uscita = "stop"`,
+    filled at the open of the bar after the deciding close, and pay the taker fee in `netto_%`.
+    """
     if seg is None:
         seg = segnali(frame, **parametri)
     rif = riferimenti(frame)
     n = rif.n
-    coppie = traccia(seg, regime)
+    if stop is None:
+        coppie = [(b, x, False) for b, x in traccia(seg, regime)]
+    else:
+        coppie = traccia_difesa(seg, _StopDifensivo(frame, stop, stop_atr, stop_percent), regime)
     commissione = COMMISSIONE_ESECUZIONE[seg.esecuzione] / 100.0
     regime_array = None if regime is None else np.asarray(regime, dtype=bool)
 
     righe = []
-    for j, (b, x) in enumerate(coppie):
+    for j, (b, x, da_stop) in enumerate(coppie):
         aperta = x < 0
         ultima = n - 1 if aperta else x
         entrata_prezzo = float(seg.prezzo_entrata[b])
-        uscita_prezzo = float(rif.chiusura[ultima] if aperta else seg.prezzo_uscita[x])
+        if aperta:
+            uscita_prezzo = float(rif.chiusura[ultima])
+        elif da_stop:
+            uscita_prezzo = float(rif.apertura[x])
+        else:
+            uscita_prezzo = float(seg.prezzo_uscita[x])
         lordo = (uscita_prezzo / entrata_prezzo - 1) * 100
-        netto = ((uscita_prezzo / entrata_prezzo) * (1 - commissione) ** 2 - 1) * 100
+        f_uscita = TAKER_FEE_PERCENT / 100.0 if da_stop else commissione
+        netto = ((uscita_prezzo / entrata_prezzo) * (1 - commissione) * (1 - f_uscita) - 1) * 100
         barre = np.arange(b + 1, ultima + 1)
         if len(barre):
             minimi, massimi = rif.minimo[barre], rif.massimo[barre]
@@ -295,7 +341,7 @@ def costruisci(
                 "tempo_uscita": rif.indice[ultima],
                 "prezzo_entrata": entrata_prezzo,
                 "prezzo_uscita": uscita_prezzo,
-                "motivo_uscita": "aperta_alla_fine" if aperta else "obiettivo",
+                "motivo_uscita": "aperta_alla_fine" if aperta else ("stop" if da_stop else "obiettivo"),
                 "lordo_%": lordo,
                 "netto_%": netto,
                 "barre": ultima - b,
@@ -313,7 +359,10 @@ def costruisci(
             }
         )
     trades = pd.DataFrame(righe, columns=list(COLONNE_T))
-    return TradeBook(frame=frame, rif=rif, seg=seg, trades=trades, parametri=dict(parametri))
+    parametri = dict(parametri)
+    if stop is not None:
+        parametri.update(stop=stop, stop_atr=stop_atr, stop_percent=stop_percent)
+    return TradeBook(frame=frame, rif=rif, seg=seg, trades=trades, parametri=parametri)
 
 
 def classi(netto: np.ndarray, quantile_grandi: float = 0.10) -> np.ndarray:

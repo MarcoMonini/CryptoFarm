@@ -309,6 +309,18 @@ ATR_BANDS_EXECUTIONS = {
     "precedente": "Previous bar's band, resting limit",
 }
 ATR_BANDS_EXECUTION = "precedente"
+# «ATR Bands» defensive stop (`strategies._StopDifensivo`), on by default (user, 2026-12-04): a close
+# under KAMA − 6·ATR sells at the next open and disarms entries until a high reaches KAMA. Measured on
+# BTC 2021-2023 with G: +57.0% → +68.3%, drawdown 37.8% → 25.3% (`.claude/docs/atr-ride-exit.md` §2 E).
+# The fixed % under the entry is the alternative; none of 3-6% beat the ATR one, and 5% is the best.
+ATR_BANDS_STOPS = {
+    "nessuno": "Off",
+    "atr": "Close under KAMA − k·ATR",
+    "percentuale": "Close p% under the entry",
+}
+ATR_BANDS_STOP = "atr"
+ATR_STOP_MULTIPLIER = Param(6.0, 1.0, 50.0, 0.5)
+ATR_STOP_PERCENT = Param(5.0, 0.5, 50.0, 0.5)
 
 # --- Le due viste della pagina -------------------------------------------------------------------
 # La seconda e' la rotazione oraria (`rotation_view`, `hourly_rotation`): i suoi valori iniziali

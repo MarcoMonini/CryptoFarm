@@ -330,6 +330,48 @@ def close_rsi_buy_sell_limits_simulation(df):
 
 
 ATR_BANDS_EXECUTIONS = ("chiusura", "banda", "precedente")
+# The defensive stop of «ATR Bands» (`.claude/docs/atr-ride-exit.md` §2 D-E): `None` is off.
+ATR_BANDS_STOPS = ("atr", "percentuale")
+
+
+class _StopDifensivo:
+    """The defensive stop of «ATR Bands» and its disarm, read on closed bars only.
+
+    - `"atr"`: a close under `KAMA − k·ATR` of the same bar. It sells an open trade and disarms
+      whether or not a trade is open: a close that deep is a crash, and the base entry at the lower
+      band is exactly the falling knife;
+    - `"percentuale"`: a close under the entry price − p%. It exists only inside a trade.
+
+    In both modes the stop is decided at the close and **filled at the next bar's open**, a market
+    order (taker), so entry and exit never share a bar. After it no entry is taken until a bar's high
+    reaches the last closed bar's KAMA: that re-arms entries from the following bar. The disarm is
+    what carries the result. The same exit without it buys back at the next lower-band touch and is
+    stopped again, worse than no stop at all (§2 D).
+    """
+
+    def __init__(self, df, modo: str, moltiplicatore: float = 6.0, percentuale: float = 4.0):
+        if modo not in ATR_BANDS_STOPS:
+            raise ValueError(f"stop must be None or one of {ATR_BANDS_STOPS}, not {modo!r}")
+        self.modo = modo
+        self.massimi = df["High"].to_numpy(dtype=float)
+        self.chiusure = df["Close"].to_numpy(dtype=float)
+        self.kama = df["KAMA"].to_numpy(dtype=float)
+        self.livello_atr = self.kama - float(moltiplicatore) * df["ATR"].to_numpy(dtype=float)
+        self.fattore = 1 - float(percentuale) / 100
+        self.armato = True
+
+    def fine_barra(self, i: int, in_posizione: bool, prezzo_entrata: float) -> bool:
+        """At the close of bar `i`: re-arm on a touch of KAMA[i−1], then test the stop. True when an
+        open trade must be sold at the next bar's open."""
+        if not self.armato and i > 0 and self.massimi[i] >= self.kama[i - 1]:
+            self.armato = True
+        if self.modo == "atr":
+            scatta = bool(self.chiusure[i] < self.livello_atr[i])
+        else:
+            scatta = in_posizione and bool(self.chiusure[i] < prezzo_entrata * self.fattore)
+        if scatta:
+            self.armato = False
+        return scatta and in_posizione
 
 
 class _LiveBands:
@@ -445,6 +487,9 @@ def atr_buy_sell_simulation(
     kama_pow2: int = 30,
     atr_window: int = 6,
     atr_multiplier: float = 1.6,
+    stop: str | None = None,
+    stop_atr: float = 6.0,
+    stop_percent: float = 4.0,
 ):
     """«ATR Bands»: buy at the lower band `KAMA - k*ATR`, sell at the upper band `KAMA + k*ATR`.
 
@@ -467,9 +512,13 @@ def atr_buy_sell_simulation(
       execution the batch backtest (`batch_backtest.py`) measures. Until then the default was
       `"chiusura"`; the golden master and `scripts/strategy_sweep.py` name it explicitly.
 
-    No stop loss and no PSAR: measured, the stop only made the result worse (median −86.5% with a
-    5% stop against −50.5% without, `.claude/docs/backtest-strategie.md` §4). Entry and exit never
-    fall on the same bar.
+    `stop` is the defensive stop with its disarm (`_StopDifensivo`): `"atr"` (a close under
+    `KAMA − stop_atr·ATR`), `"percentuale"` (a close under the entry − `stop_percent`%) or `None`.
+    Off here, so library callers and the golden master keep the plain rule; the page turns it on
+    by default (`config.ATR_BANDS_STOP`, user, 2026-12-04). A plain stop without the disarm was
+    measured worse than none (`.claude/docs/backtest-strategie.md` §4, and `atr-ride-exit.md`
+    §2 D). Entry and exit never fall on the same bar: a stop decided at a close fills at the next
+    open, and its sell signal carries the reason as a third element.
     """
     if esecuzione not in ATR_BANDS_EXECUTIONS:
         raise ValueError(f"esecuzione must be one of {ATR_BANDS_EXECUTIONS}, not {esecuzione!r}")
@@ -478,6 +527,35 @@ def atr_buy_sell_simulation(
     holding = False
     last_signal_candle_index = -1
     index = df.index
+    guardia = None if stop is None else _StopDifensivo(df, stop, stop_atr, stop_percent)
+    opens_all = df["Open"].to_numpy(dtype=float)
+    pendente = False
+    motivo = (
+        ""
+        if stop is None
+        else (
+            f"Defensive stop: close under KAMA − {stop_atr:g}·ATR"
+            if stop == "atr"
+            else f"Defensive stop: close {stop_percent:g}% under the entry"
+        )
+    )
+
+    def _stop_in_apertura(i: int) -> bool:
+        """Fills a stop decided at the previous close, at this bar's open."""
+        nonlocal holding, last_signal_candle_index, pendente
+        if not pendente:
+            return False
+        sell_signals.append((index[i], float(opens_all[i]), motivo))
+        holding, pendente, last_signal_candle_index = False, False, i
+        return True
+
+    def _armato() -> bool:
+        return guardia is None or guardia.armato
+
+    def _fine_barra(i: int) -> None:
+        nonlocal pendente
+        if guardia is not None:
+            pendente = guardia.fine_barra(i, holding, buy_signals[-1][1] if holding else 0.0)
 
     if esecuzione == "chiusura":
         closes = df["Close"].to_numpy()
@@ -486,7 +564,8 @@ def atr_buy_sell_simulation(
         lower_band = df["Lower_Band"].to_numpy(dtype=float)
         upper_band = df["Upper_Band"].to_numpy(dtype=float)
         for i in range(1, len(df)):
-            if not holding and last_signal_candle_index != i and lows[i] <= lower_band[i]:
+            _stop_in_apertura(i)
+            if not holding and last_signal_candle_index != i and _armato() and lows[i] <= lower_band[i]:
                 buy_signals.append((index[i], float(closes[i])))
                 holding = True
                 last_signal_candle_index = i
@@ -494,6 +573,7 @@ def atr_buy_sell_simulation(
                 sell_signals.append((index[i], float(closes[i])))
                 holding = False
                 last_signal_candle_index = i
+            _fine_barra(i)
         return buy_signals, sell_signals
 
     if esecuzione == "precedente":
@@ -503,8 +583,9 @@ def atr_buy_sell_simulation(
         lower_band = df["Lower_Band"].to_numpy(dtype=float)
         upper_band = df["Upper_Band"].to_numpy(dtype=float)
         for i in range(1, len(df)):
+            _stop_in_apertura(i)
             lower, upper = lower_band[i - 1], upper_band[i - 1]
-            if not holding and last_signal_candle_index != i and lows[i] <= lower:
+            if not holding and last_signal_candle_index != i and _armato() and lows[i] <= lower:
                 buy_signals.append((index[i], float(min(opens[i], lower))))
                 holding = True
                 last_signal_candle_index = i
@@ -512,11 +593,13 @@ def atr_buy_sell_simulation(
                 sell_signals.append((index[i], float(max(opens[i], upper))))
                 holding = False
                 last_signal_candle_index = i
+            _fine_barra(i)
         return buy_signals, sell_signals
 
     live = _LiveBands(df, kama_window, kama_pow1, kama_pow2, atr_window, atr_multiplier)
     for i in range(live.first, len(df)):
-        if not holding and last_signal_candle_index != i:
+        _stop_in_apertura(i)
+        if not holding and last_signal_candle_index != i and _armato():
             price = live.buy_price(i)
             if price is not None:
                 buy_signals.append((index[i], price))
@@ -528,6 +611,7 @@ def atr_buy_sell_simulation(
                 sell_signals.append((index[i], price))
                 holding = False
                 last_signal_candle_index = i
+        _fine_barra(i)
     return buy_signals, sell_signals
 
 

@@ -434,7 +434,8 @@ def _numero(etichetta: str, valore, minimo, massimo, passo, chiave: str, conteni
     )
 
 
-PARAMETRI_ATR = ("kama", "pow1", "pow2", "atr", "molt")
+PARAMETRI_ATR = ("kama", "pow1", "pow2", "atr", "molt", "stop", "stop_k", "stop_p")
+STOP = {None: "Off", "atr": "Close under KAMA − k·ATR", "percentuale": "Close p% under the entry"}
 
 
 def durata_in_calendario(barre: int, intervallo: str) -> str:
@@ -514,6 +515,20 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
             f"{durata_in_calendario(3 * max(int(kama), int(atr)), intervallo)}. The baseline (KAMA 96, ATR 32 × 3) "
             "was frozen at 15m and is **not tuned**: the same bars cover four times the calendar at 1h."
         )
+        stop = st.selectbox(
+            "Defensive stop", list(STOP), index=list(STOP).index(base.stop), format_func=STOP.get, key=CHIAVE + "stop"
+        )
+        stop_k = (
+            _numero("Stop: ATR under KAMA", float(base.stop_atr), 1.0, 50.0, 0.5, "stop_k")
+            if stop == "atr"
+            else base.stop_atr
+        )
+        stop_p = (
+            _numero("Stop: % under the entry", float(base.stop_percent), 0.5, 50.0, 0.5, "stop_p")
+            if stop == "percentuale"
+            else base.stop_percent
+        )
+        st.caption("A close under the level sells at the next open (taker); no entry until a high reaches KAMA.")
     with st.sidebar.expander("Gate G, fees and control", expanded=False):
         media = _numero("G: daily mean (days)", base.gate_media, 5, 400, 5, "media")
         riferimento = st.selectbox(
@@ -526,8 +541,8 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
         fee = _numero("Fee per leg %", 0.02, 0.0, 1.0, 0.01, "fee") if propria else None
         controlli = _numero("Random shifts per batch (matched exposure)", base.controlli, 0, 2000, 50, "controlli")
         st.caption(
-            "Fee: maker on the band executions, taker on «Close»; a trade still open at the end pays the taker "
-            "fee on its exit."
+            "Fee: maker on the band executions, taker on «Close»; a defensive stop and a trade still open at the "
+            "end pay the taker fee on their exit."
         )
     try:
         cfg = bb.Configurazione(
@@ -542,6 +557,9 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
             kama_pow2=int(pow2),
             atr_window=int(atr),
             atr_multiplier=float(molt),
+            stop=stop,
+            stop_atr=float(stop_k),
+            stop_percent=float(stop_p),
             gate_media=int(media),
             gate_riferimento=riferimento,
             commissione=fee,

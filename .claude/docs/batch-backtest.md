@@ -5,9 +5,8 @@ can be put through it. Code: `src/cryptofarm/trading/batch_backtest.py` (the lib
 `scripts/atr_batch_backtest.py` (the command line), `src/cryptofarm/trading/batch_view.py` (the page
 view), `pnl.batch_estesi` (the windows). Tests: `tests/test_batch_backtest.py`.
 
-**Status: built and tested on synthetic candles; not yet run on the real store.** The container it
-was written in cannot reach `data.binance.vision`. The first real run is the first item of open work
-in `HANDOFF.md`.
+**Status: built and run.** The first real use was the parameter grid of 2026-12-04
+(`atr-param-grid.md`): 27 cells × 15 symbols, 1- and 3-month batches from 2018-04.
 
 ## 1. Why batches
 
@@ -68,6 +67,13 @@ overfitting; the batches are the tool for *comparing with holding*.
 
    The `atr` rows also say **which of its own trades G would have blocked** and what they returned.
    That answers whether G also blocks useful periods.
+
+9. **The defensive stop is on by default** (user, 2026-12-04; `atr-ride-exit.md` §2 E). A close
+   under `KAMA − 6·ATR` sells at the next open, at the taker fee, and no entry is taken until a high
+   reaches KAMA again. `--stop percentuale --stop-percent 5` is the fixed-% alternative and
+   `--stop nessuno` turns it off; the page has the same selector in the parameters box. Both
+   variants carry it. A run saved before that date reads back as `stop = None`, because it ran
+   without one.
 
 The baseline parameters are the ones the user froze on 2026-12-03: KAMA 96 (constants 2/30), ATR 32,
 multiplier 3. At 15m that is 24 hours and 8 hours, chosen by calendar duration, not fitted. All of
@@ -255,7 +261,6 @@ records the decision, or add the folder with `git add -f`.
 
 ## 6. What is not done
 
-- **Not run on the real store yet** (see the status line at the top).
 - **Other strategies.** The window function (`pnl.batch_estesi`) is generic: it takes any list of
   `(entry bar, exit bar)` pairs. The equity, the gate and the blocked-trade reading are written for
   «ATR Bands»' trade book. Putting another long-only strategy through it means producing its trade
@@ -264,9 +269,6 @@ records the decision, or add the folder with `git add -f`.
   use `pnl.finestre_contro_buy_hold`, fixed calendar windows without the extension rule. Moving them
   is open work.
 - **The defensive exits and the re-arm** are out of this tool on purpose (user, 2026-12-04).
-- **The order of magnitude of the ATR Bands parameters.** The defaults are the baseline frozen at
-  15m on 2026-12-03, never searched. The page lets them be changed by hand; a coarse geometric grid
-  in calendar time, read by percentile rank across symbols and checked on 2017-2020 against
-  2021-2026, is planned and not written (`HANDOFF.md`, open work item 10). Until then the
-  CLI takes `--kama-window`, `--kama-pow1`, `--kama-pow2`, `--atr-window` and `--atr-multiplier`
-  for single runs.
+- **The order of magnitude of the ATR Bands parameters**: KAMA window, ATR window and G's mean
+  measured on 2026-12-04 with `scripts/atr_param_grid.py` (`atr-param-grid.md`). The multiplier is
+  still open.
