@@ -1,11 +1,11 @@
-# `tests/` — 48 files, 1,426 cases (1,423 passed, 3 skipped on a machine with the store)
+# `tests/` — 49 files, 1,450 cases (1,446 passed, 4 skipped in a clone without models or store)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
 >
 > The four skips are the ones that need what a clone does not carry: a trained model (three in
 > `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
-> Counted on 2026-12-04, after the «ATR Bands» trade book, the exit conditions and their bench.
+> Counted on 2026-12-04, after the batch backtest.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -84,6 +84,22 @@ inside the baseline's own exit bar — both levels are reachable in there and th
 `test_atr_exit_lab.py` (10) — the bench's self-check, and everything §6 fixed before the run: the
 frozen baseline, the periods, the worst-10% threshold, the 45 cells, the warm-up, the taker fee
 folded into the exit price, and the windows that tile a period without ever ending inside a trade
+
+### The batch backtest
+
+`test_batch_backtest.py` (23) — the windows first. Flat batches close on the calendar quarters and
+halves, at the last bar before the boundary. A trade open at a boundary extends the batch to its
+exit. Two variants share their batches, and an extension chains when one variant enters on the bar
+the other exits. A trade still open at the end closes the last batch at the last bar. A long trade
+swallows whole batches. Then the run. **The batches chain**: compounding them gives the whole curve
+and buy & hold, for both lengths and both variants. Both variants are flat at every boundary, and a
+batch's return is exactly the product of its trades' net. The run starts when G's 100-day mean
+exists and nothing trades before. G enters only with the gate open, and the `atr` rows count exactly
+the trades G kept out of. A flat batch in a falling market is won. Also: the fees per execution,
+G absent without its daily reference, a later start warmed up on earlier candles, save and read
+back. The command line on a store built in a temporary folder, and its `--selfcheck`. The page:
+«ATR Bands» → toggle → run → save → reopen as a saved run, through `AppTest` with the store dir
+monkeypatched, and the warning when the store is empty.
 
 ### The hourly rotation
 

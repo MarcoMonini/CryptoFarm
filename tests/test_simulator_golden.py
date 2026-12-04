@@ -114,7 +114,9 @@ STRATEGIES = {
     "buy_sell_limits_simulation": lambda f: strategies.buy_sell_limits_simulation(f, 0.0, 0.0, 30, 70, 2),
     "buy_sell_limits_close_simulation": strategies.buy_sell_limits_close_simulation,
     "close_rsi_buy_sell_limits_simulation": strategies.close_rsi_buy_sell_limits_simulation,
-    "atr_buy_sell_simulation": strategies.atr_buy_sell_simulation,
+    # The key keeps its name and its behaviour: the function's default moved to "precedente" on
+    # 2026-12-04, so the close execution this entry always pinned is now named explicitly.
+    "atr_buy_sell_simulation": lambda f: strategies.atr_buy_sell_simulation(f, "chiusura"),
     # The live band: the frame is built with `add_technical_indicator`'s defaults, which are the
     # strategy's, so the parameter check in `_LiveBands` passes.
     "atr_buy_sell_simulation_banda": lambda f: strategies.atr_buy_sell_simulation(f, "banda"),
@@ -289,6 +291,9 @@ def test_snapshot_covers_every_public_function(golden):
             # Un'eccezione, non un comportamento: la coprono i test del caricatore in test_hourly_rotation.
             "LimiteRichieste",
             "ai_model_simulation",
+            # The batch windows of the standard comparison: pinned rule by rule in test_batch_backtest.
+            "batch_estesi",
+            "etichetta_batch",
         }
     )
     assert not uncovered, f"funzioni non coperte dal golden master: {sorted(uncovered)}"

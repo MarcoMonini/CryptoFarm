@@ -439,7 +439,7 @@ class _LiveBands:
 
 def atr_buy_sell_simulation(
     df,
-    esecuzione: str = "chiusura",
+    esecuzione: str = "precedente",
     kama_window: int = 10,
     kama_pow1: int = 2,
     kama_pow2: int = 30,
@@ -452,7 +452,7 @@ def atr_buy_sell_simulation(
     level that did not exist yet when the price was there. Until 2026-12-03 the trades were
     recorded exactly like that, at `Lower_Band[i]`/`Upper_Band[i]`. Three executions replace it:
 
-    - `"chiusura"` (default): the decision is taken on the closed bar — its low reached the lower
+    - `"chiusura"`: the decision is taken on the closed bar — its low reached the lower
       band, or its high the upper one — and the trade is filled at that bar's **close**. Fully
       causal: everything it reads exists when it acts;
     - `"banda"`: a live order that follows the band. Inside the bar the band is recomputed with
@@ -463,6 +463,9 @@ def atr_buy_sell_simulation(
       known in full when bar `i` opens. Filled if the bar's low (high) reaches it, at that level, or
       at the open when the bar gaps through it. What the chart shows is exactly what a bot would
       have placed; the cost is a band one bar old.
+      **The default since 2026-12-04** (user's decision): it is the order a bot can place and the
+      execution the batch backtest (`batch_backtest.py`) measures. Until then the default was
+      `"chiusura"`; the golden master and `scripts/strategy_sweep.py` name it explicitly.
 
     No stop loss and no PSAR: measured, the stop only made the result worse (median −86.5% with a
     5% stop against −50.5% without, `.claude/docs/backtest-strategie.md` §4). Entry and exit never

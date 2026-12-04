@@ -14,7 +14,7 @@ from cryptofarm.ml.trainer import (
     load_signal_model,
 )
 from cryptofarm.paths import MODELS_DIR
-from cryptofarm.trading import config, confluence, panels, rotation_view, swing_structure, zone_signals
+from cryptofarm.trading import batch_view, config, confluence, panels, rotation_view, swing_structure, zone_signals
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.indicators_extra import ExtraCache
 from cryptofarm.trading.market_data import (
@@ -473,6 +473,17 @@ if __name__ == "__main__":
             f"«{config.AI_STRATEGY}» is not listed: no model in `{MODELS_DIR}`. "
             "Train one with `python -m cryptofarm.ml.trainer`."
         )
+    # «ATR Bands» has a second page: the batch backtest against buy & hold over the local store
+    # (`batch_view`, `batch_backtest`). It answers a different question from the chart below — how the
+    # strategy does period after period over years, not on the hours just fetched — and it has its
+    # own data (the local store) and controls, so it replaces the rest of the view while it is on.
+    if strategia == config.ATR_BANDS_STRATEGY and st.sidebar.toggle(
+        "Batch backtest vs buy & hold",
+        key="atr_batch_backtest",
+        help="3- and 6-month batches over the local candle store, with and without the bear-market gate G.",
+    ):
+        batch_view.pagina(text_placeholder, fig_placeholder, symbol, interval)
+        st.stop()
     voce = panels.STRATEGIE.get(strategia)
     if voce is not None and voce.note:
         st.sidebar.caption(voce.note)

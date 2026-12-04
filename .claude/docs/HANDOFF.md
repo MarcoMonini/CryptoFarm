@@ -4,6 +4,10 @@ Date: **2026-12-04**. Working branch **`claude/eager-goldberg-8tzl0h`**. This se
 measured the «ATR Bands» defensive exits (`atr-bands-exits.md`, no longer a design) and **updated
 the candle store, which now ends 2026-12-03** — so for the first time there is a clean forward
 window after the 2026-08-19 end that every earlier measurement in this project was taken on.
+It then built **the batch backtest** (`batch-backtest.md`), the standard comparison against buy &
+hold the user asked for: the whole store from 2017 in 3- and 6-month batches extended until their
+open trade closes, «ATR Bands» with and without G, from the command line and from the page. **It has
+not been run on the real store**: the cloud container it was written in cannot reach Binance.
 
 `main` holds everything up to **PR #17** («ATR Bands» fixed and given three executions, merged
 2026-12-03). Merge history, newest first: PR #17 `claude/eager-goldberg-8tzl0h` (2026-12-03), PR #16
@@ -33,6 +37,7 @@ candidates, the rest are closed** — each with the measurement that says why.
 | hourly rotation | **not measured yet** — module and page view built | 8 liquid assets ranked every hour on five technical components, BTC's 100-day mean as bear switch; the random-selection control is the first measurement to run | `hourly-rotation.md` |
 | **bear-market gate** (no long while BTC is under its daily 100-day mean) | **passes** — the user's own proposal, in the bench, not in the page | net up and drawdown down in **6 of 6** asset × period cells, and the matched-exposure percentile rises in all six (BTC discovery 24.8 → 69.3, ETH 14.8 → 91.8); 2–3 distinct bear episodes behind it | `atr-bands-results.md` §7, `atr-bands-exits.md` §6 |
 | «ATR Bands» baseline, three executions | **measured (2026-12-04)** — in the menu | breakeven at the maker fee: profit factor 0.96-1.05 over nine years, 46-54% of quarterly windows won, the *when* at the 24.8th percentile in discovery; the three executions are indistinguishable and their order flips between periods | `atr-bands-results.md` §2 |
+| **batch backtest** (3/6-month batches vs buy & hold, from 2017) | **built, not run on real candles** — CLI and page view | tested on synthetic candles only; the first real run is open work item 1 | `batch-backtest.md` |
 | «ATR Bands» defensive exits, 45 cells | closed | no exit survives its controls: C2b D=12 reverses sign on ETH, C3's saving is the random walk's, C1 is worse than it; the grid's best Sharpe (+0.616) has DSR 0.66 | `atr-bands-results.md` §4-6 |
 | C6 at efficiency 0.5, the efficient-downtrend exit | **candidate, undeclared** | the grid's largest effect on both axes in all three periods (+37.4 / +20.4 / +5.3 pt of net, −30 / −43 / −58% of drawdown), 4-8× its null — and 5.8-7.5% of the winners become losers, over the 5% bar. Declare it next round; ETHUSDT is spent | `atr-bands-results.md` §4.1 |
 | «Open/Close EMA» | **not measured yet** — in the menu | the old defective «Trend Zones» signal: ~0.07% gross a trade at 15m, +10,672% at zero fee on BTC 2017-2026; the bench and its pass criterion are written, the store is needed | `open-close-ema.md` |
@@ -55,37 +60,45 @@ Both are in `CLAUDE.md` § *Costs and the benchmark*.
 
 Collected from the documents' own "what is open" sections; the detail stays there.
 
-1. **The forward window now exists — `klines --update` was run on 2026-12-04 and the store ends
+1. **Run the batch backtest on the real store** (`batch-backtest.md`). On the user's machine:
+   `python -m cryptofarm.data.klines --update`, then `python -m scripts.atr_batch_backtest`, and
+   `--symbol ETHUSDT`. It answers, over 2017-Q4 → 2026-Q4 instead of three periods from 2021, how
+   often «ATR Bands» beats holding batch by batch, in rising and in falling batches, and whether G
+   blocks useful periods. 2017-2020 is untouched history for G — the 2018 bear is the regime its
+   6-of-6 lacked — so read it once and write the numbers into `batch-backtest.md` and
+   `atr-bands-results.md`. Then move the other benches (`open_close_lab`, the rotation view) from
+   `pnl.finestre_contro_buy_hold` to `pnl.batch_estesi`.
+2. **The forward window now exists — `klines --update` was run on 2026-12-04 and the store ends
    2026-12-03.** The entry model and the RL policy were trained on a store ending **2026-08-19** and
    no measurement of either on later candles is recorded anywhere, so **2026-08-19 → 2026-12-03 is
    clean data for them** (for the swing structure rule only what accrues after **2026-11-21**: its
    runs of 2026-10-12 and 2026-11-21 read the store as it stood then, and its end date is not
    recorded). Freeze the artifacts and the success criteria first, then price them on the new candles
    only. Expect few trades (the entry model makes ~55 a year across 15 symbols): a check on sign and
-   order of magnitude, not a proof. **This is now the highest-value measurement available**, and it
+   order of magnitude, not a proof. **With item 1, the highest-value measurement available**, and it
    no longer needs the network. «ATR Bands» has already been read on this window
    (`atr-bands-exits.md` §2, §6).
-2. **Run `scripts/open_close_lab.py --all-intervals`** and read it against the criterion declared in
+3. **Run `scripts/open_close_lab.py --all-intervals`** and read it against the criterion declared in
    `open-close-ema.md` §4: selection on 2018-2022 by median rank, confirmation on 2023 → 2026-08-19
    under the maker execution, the forward window read once after the choice. The store now reaches
    2026-12-03, so that forward window is available. Nothing blocks this.
-3. **The hourly rotation** (`hourly-rotation.md`): specified and agreed 2026-12-02, **module and page
+4. **The hourly rotation** (`hourly-rotation.md`): specified and agreed 2026-12-02, **module and page
    view done** (`trading/hourly_rotation.py`, `trading/rotation_view.py`). Next: its lab with the
    component IC diagnostic and the random-selection control (spec §4), on the user's machine.
-4. **Re-price the strongest earlier candidates at the maker fee and by windows**: Close ATR, Trend
+5. **Re-price the strongest earlier candidates at the maker fee and by windows**: Close ATR, Trend
    Zones and Close EMA Crossover at 4h/1d, `ichimoku_trend` at 4h, the rotation. The old verdicts were
    at 0.1% / 0.05% against a single buy & hold period.
-5. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
+6. **The block control on the entry model** (`modello-ingresso.md` §7). Its random control samples
    overlapping rows across symbols; on `swing_model` the block version moved a verdict once. Until it
    is redone the entry model is strong, not "significant".
-6. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
+7. **The confluence grid with and without the `modello` voter** — for the entry model, the RL policy
    and the swing model alike. Never run for any of them.
-7. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
+8. **The multiplicity correction over the 192 Wyckoff cells** (`pivot-study.md` §6). The sweep has to
    be rebuilt first: it was run ad hoc and is not in the repository.
-8. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
+9. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
    residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
    structure strand, whose discovery period covers it.
-9. **«ATR Bands»: done and measured (2026-12-04), `atr-bands-exits.md` for the method and
+10. **«ATR Bands»: done and measured (2026-12-04), `atr-bands-exits.md` for the method and
    `atr-bands-results.md` for every table.** The trade book, the
    eleven conditions over 45 cells, the bench, the three executions by quarterly windows, the
    random-walk null, the matched-exposure control, the multiplicity correction and the one reading of
@@ -112,7 +125,7 @@ Collected from the documents' own "what is open" sections; the detail stays ther
    void as written (touch versus trade-through selects the identical bars; it is a penetration margin
    now) and **`tuned_defaults.py` for «ATR Bands» is still stale**, measured with the old fill, with
    `"precedente"` still missing from the sweep's grid.
-10. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
+11. **`live_bot.py` needs a `main()` and signal handling** before it can run anything unsupervised —
    and before it could paper-trade the entry model, which would also produce forward data.
 
 ## Do not duplicate: read these first
@@ -122,7 +135,8 @@ Collected from the documents' own "what is open" sections; the detail stays ther
 | `CLAUDE.md` | repo architecture, commands, environment variables, Docker/Render constraints. **Every folder then has its own `README.md`** with the files and functions it contains |
 | `.claude/docs/README.md` | the reading order for everything else |
 | `.claude/docs/labeling-strategy.md` | **the labeling: labels from −1 to +1 oscillating between local extremes, several windows, and a temporal smoothing.** Read it before touching labels or training |
-| `.claude/docs/hourly-rotation.md` | **(2026-12-02) the last session.** The hourly rotation: specification agreed with the user, the module `trading/hourly_rotation.py` and the page view `trading/rotation_view.py`. The lab is next |
+| `.claude/docs/batch-backtest.md` | **(2026-12-04) the standard comparison against buy & hold**: 3- and 6-month batches over the whole store, extended until the open trade closes, with and without G; how to run it from the command line and the page, and what each saved file holds |
+| `.claude/docs/hourly-rotation.md` | **(2026-12-02)** The hourly rotation: specification agreed with the user, the module `trading/hourly_rotation.py` and the page view `trading/rotation_view.py`. The lab is next |
 | `.claude/docs/open-close-ema.md` | **(2026-12-01)** The 0.02% maker fee as the commission base with a limit-order fill model, buy & hold compared by calendar windows, and «Open/Close EMA» with its bench, grid and pass criterion declared before running. **Not measured on real candles yet** |
 | `.claude/docs/pivot-study.md` | **(2026-11-21)** The legs between the market's turns, the windowless swing hierarchy dated live, Wyckoff's rules on it (192 cells), and the last point of support in the simulator's menu: 98th / 94th percentile against matched random placement, **a candidate, not a result** |
 | `.claude/docs/modello-ingresso.md` | **the first document to read on the model strand** (2026-08-29). The model at the head today, and the project's first numbers that pass the paired-exposure control |
@@ -139,7 +153,37 @@ Do not summarise that content: it is already written and up to date.
 
 ---
 
-## Last session (2026-12-02): the hourly rotation — specification, module, page view
+## Last session (2026-12-04): the batch backtest
+
+Asked by the user after the «ATR Bands» measurement, which had compared with buy & hold over three
+periods starting in 2021. Agreed and built (`batch-backtest.md` §2 has every rule):
+
+- **3- and 6-month calendar batches over the whole store** (from 2017-08 on Binance). Each batch is
+  **extended until its open trade closes**, and buy & hold is measured on the same dates. The two
+  variants share their batches. Won = strategy − buy & hold > 0, so a flat batch in a falling
+  market is won;
+- **indicators continuous across batches**. The run starts when every indicator exists, G's 100-day
+  daily mean included (2017-11-24 on BTC), so both variants start on the same bar;
+- **G is reported as a comparison**: the `atr_g` variant, plus, on the `atr` rows, the strategy's own
+  trades G kept out of and their compounded net — whether G blocks useful periods;
+- **«Previous bar's band» is now the default execution** of «ATR Bands» everywhere: the page
+  (`config.ATR_BANDS_EXECUTION`), `strategies.atr_buy_sell_simulation` and the batch backtest. The
+  golden master and `strategy_sweep` name `"chiusura"` explicitly, so neither changed behaviour.
+  The user had remembered it as the best-performing execution. The measurement says the three are
+  indistinguishable (`atr-bands-results.md` §2). The reason to default to it is that it is the order
+  a bot can place;
+- **built**: `pnl.batch_estesi` + `etichetta_batch` (the windows), `trading/batch_backtest.py` (the
+  run, save/load, Markdown report), `scripts/atr_batch_backtest.py` (CLI, `--selfcheck`),
+  `trading/batch_view.py` (heatmaps, excess bars, whole run on a log scale, each batch rebased to 100
+  with trades and G shading, small multiples, what G blocks, tables and CSV downloads), reached from
+  the simulator through a toggle that appears with «ATR Bands». `tests/test_batch_backtest.py`, 23
+  cases, page included;
+- **left out on purpose**: the defensive exits and the re-arm (user, 2026-12-04).
+
+Trap for whoever runs it: the run folders under `reports/batch_backtest/` are gitignored (curves are
+a few MB). Copy a deciding run's `report.md` into the document, or `git add -f` it.
+
+## Earlier session (2026-12-02): the hourly rotation — specification, module, page view
 
 Full specification in [`hourly-rotation.md`](hourly-rotation.md). The user rejected the slow rotation
 (weekly, raw 20-day return) as too slow and as a weak reason to expect a rise. Agreed instead:

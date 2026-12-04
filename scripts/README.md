@@ -1,6 +1,6 @@
 # `scripts/` — the measurements
 
-Twenty-one command-line modules, plus the package's `__init__.py`. None is imported by the package: `src/cryptofarm/` does not know they
+Twenty-two command-line modules, plus the package's `__init__.py`. None is imported by the package: `src/cryptofarm/` does not know they
 exist. They go the other way — they read the store, run strategies and models, and **produce the
 numbers that appear in the documents in `.claude/docs/`**. They are launched as modules
 (`.venv312/bin/python -m scripts.entry_lab`), never as files.
@@ -31,6 +31,7 @@ minimum net against a module that breaks with nobody noticing for months.
 | `winrate_folds.py` | 222 | the win rate of every zone cell in each of 8 yearly folds, a candle late, with 2025-06 on held out | `reports/winrate_folds.csv` |
 | `open_close_lab.py` | 424 | «Open/Close EMA» on a grid declared before looking: 21 configurations × 4 intervals × 15 symbols, four executions (gross, taker, maker with fills, maker with taker fallback), windows against buy & hold, the *when* against shifted holds | `open-close-ema.md` |
 | `atr_exit_lab.py` | 1116 | «ATR Bands»: the three executions by quarterly windows, 45 defensive-exit cells screened on the trade book, the bear-market gate as a variant of its own, the C11 continuation map, the random-walk null and the matched-exposure control. `--scelta` declares the cell before `--conferma` may read ETHUSDT once | `atr-bands-exits.md` |
+| `atr_batch_backtest.py` | 176 | «ATR Bands» against buy & hold in 3- and 6-month batches over the whole store, each extended until its open trade closes, with and without the gate G; prints the summary and saves the run under `reports/batch_backtest/`. **The standard comparison**; `--update` refreshes the store first, `--selfcheck` runs without it | `batch-backtest.md` |
 | `oi_zones.py` | 281 | the zones study on the perpetual's open interest, with price columns as a control: nothing holds | `reports/oi_zones*.csv` |
 
 ## The tools

@@ -43,6 +43,14 @@ The `lab_*` views are on BTC/USD 2021-2026 (and ETH/USD 2017-2019 as a control),
 leg plus 0.03% a day of carry: the reading is in
 [`.claude/docs/strategie-nuove.md`](../.claude/docs/strategie-nuove.md).
 
+## Batch backtest runs
+
+`batch_backtest/` holds the runs of `scripts/atr_batch_backtest.py` and of the page's «Batch
+backtest» view, one folder each (`meta.json`, `summary.csv`, `batches.csv`, `trades.csv`,
+`curves.parquet`, `report.md`; columns in `.claude/docs/batch-backtest.md` §4). The folders are
+**gitignored**: a 15m run's curves are a few MB. A run that decides something goes into its document
+as its `report.md`, or is added with `git add -f`.
+
 ## Cross-sectional rotation and the meta filter
 
 Two families produced by different scripts, answering different questions from the previous ones. The

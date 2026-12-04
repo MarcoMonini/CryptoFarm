@@ -924,7 +924,8 @@ STRATEGIE: dict[str, Strategia] = {
         note="Buys when the low reaches the lower band, sells when the high reaches the upper one. "
         "The measurements on record (7 of 10 out-of-sample cells above buy and hold) filled at the band "
         "price on the bar's close-based band, which no live order could get: they predate the "
-        "2026-12-03 fix and have not been redone.",
+        "2026-12-03 fix. The toggle «Batch backtest vs buy & hold» above measures it again, batch by "
+        "batch over the local store.",
     ),
     "Close EMA Crossover": Strategia(
         indicatori=("medie",),

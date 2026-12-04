@@ -90,6 +90,11 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   The baseline's three executions, the MAE and holding distributions by class, all 45 exit cells, the
   continuation map, the null, the multiplicity haircut, the ETH confirmation and the gate on two assets.
   Look a number up here; read `atr-bands-exits.md` for why it decides something.
+- `.claude/docs/batch-backtest.md` — **the standard comparison against buy & hold (2026-12-04): method
+  and instructions.** The whole store from 2017 cut into 3- and 6-month calendar batches, each
+  **extended until its open trade closes**, «ATR Bands» with and without the gate G against holding
+  over the same dates, what G blocks, and how to run it from the command line and the page. Built and
+  tested on synthetic candles; **not run on the real store yet**.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -166,6 +171,8 @@ src/cryptofarm/
     ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
     ├── trade_book.py      every «ATR Bands» trade with its bars: signals, the baseline trace with the gate, T
     ├── exit_conditions.py  the eleven candidate defensive exits and the bear-market gate, as a registry
+    ├── batch_backtest.py  «ATR Bands» vs buy & hold in 3/6-month batches over the store, with and without G
+    ├── batch_view.py      the page view of it, opened from «ATR Bands» (heatmaps, equity per batch, G)
     ├── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
     └── rotation_view.py    the page's «Hourly rotation» view: charts per asset with every trade, summary, sidebar
 scripts/analysis.py       command-line measurements producing the numbers in strategy.md
@@ -249,6 +256,12 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.atr_exit_lab --stage gate                # G on BTC and ETH, three periods
 .venv312/bin/python -m scripts.atr_exit_lab --scelta "C2b=profondita=12.0"  # declare, then --conferma
 
+# Batch backtest: «ATR Bands» vs buy & hold in 3- and 6-month batches, with and without G
+# (see .claude/docs/batch-backtest.md; the page view: «ATR Bands» → «Batch backtest vs buy & hold»)
+.venv312/bin/python -m scripts.atr_batch_backtest --selfcheck              # runs without the store
+.venv312/bin/python -m scripts.atr_batch_backtest                          # BTCUSDT 15m, whole store, saved in reports/
+.venv312/bin/python -m scripts.atr_batch_backtest --update --symbol BTCUSDT ETHUSDT --interval 1h
+
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
 .venv312/bin/python -m cryptofarm.trading.swing_structure --control   # against random placement
@@ -257,8 +270,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (48 files, 1,426 cases: 1,423 passed and 3 skipped on a
-machine with the store; the skips need a trained model or the candle store). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (49 files, 1,450 cases: 1,446 passed and 4 skipped in a clone
+without models or store, 2026-12-04; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark
@@ -286,10 +299,15 @@ Two project-wide rules since 2026-12-01 (`.claude/docs/open-close-ema.md`):
   drawdown by itself. `percentile_del_quando` shifts the same positions in block, keeping exposure,
   trade count and durations, and randomises only the *when*. It is what turned the bear-market gate
   from "trades less" into a result (`atr-bands-exits.md` §6);
-- **buy & hold is not compared over one period.** One window is decided by its start date.
-  `pnl.finestre_contro_buy_hold` and `sintesi_contro_buy_hold` restart every month or semester and
-  read the windows won and the up/down capture. The matched-exposure random control remains the test
-  of whether the *when* is skill.
+- **buy & hold is not compared over one period.** One window is decided by its start date. **The
+  standard is the batch backtest** (user, 2026-12-04; `.claude/docs/batch-backtest.md`). It covers
+  the whole store from 2017, in 3- and 6-month calendar batches read side by side. A batch holding
+  an open trade is **extended until that trade closes** (`pnl.batch_estesi`), and buy & hold is
+  measured over the same dates. Indicators run continuously across batches. Won means strategy −
+  buy & hold > 0, so a flat batch in a falling market is won. Rising and falling batches are read
+  apart. Only «ATR Bands» runs through it so far (`trading/batch_backtest.py`).
+  `pnl.finestre_contro_buy_hold` (fixed calendar windows, no extension) is what the older benches
+  still use. The matched-exposure random control remains the test of whether the *when* is skill.
 
 ## The simulator
 
@@ -305,6 +323,10 @@ whoever needs a strategy imports it from the module that contains it.
   `simulate_trading_with_commisions_multiple_buy`. Those in `strategies_ls.py` return position
   changes `(timestamp, price, +1|0|-1)` for `pnl.simulate_positions` instead: that is the format
   needed to express a direct reversal and short selling.
+- «ATR Bands» (`atr_buy_sell_simulation`) defaults to the **«Previous bar's band»** execution since
+  2026-12-04 (`config.ATR_BANDS_EXECUTION`, the function's default): a limit order resting at the last
+  closed bar's bands, the one a bot can place. The golden master and `scripts/strategy_sweep.py` name
+  `"chiusura"` explicitly, because that is what they pinned and measured.
 - Per-row reads go through numpy arrays extracted before the loop, not `df["Col"].iloc[i]`. That is
   where most of the speed comes from (the whole simulator: 4,295 ms → 125 ms). Keep the style.
 - `indicators._atr_ema` replicates the `ta` 0.11 formulas in numpy line by line (ATR seeded on the
@@ -315,7 +337,10 @@ whoever needs a strategy imports it from the module that contains it.
 ### The two views
 
 The page has a switch at the top of the sidebar (`config.ROTATION_MODES`), and the two entries are
-not two strategies but **two different questions**:
+not two strategies but **two different questions**. A third page hangs off the single-asset view:
+picking «ATR Bands» shows the toggle **«Batch backtest vs buy & hold»** (`trading/batch_view.py`).
+It reads only the local store, runs on its own button and replaces the rest of the view while it is
+on (`.claude/docs/batch-backtest.md` §3.3):
 
 - **Single asset** — `trading_analysis`: loads a symbol from the exchange and runs a strategy from
   the menu on it. It picks *when* to be in.

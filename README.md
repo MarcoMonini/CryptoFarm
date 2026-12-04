@@ -318,6 +318,7 @@ pip install -e ".[app,data,dev]"
 
 streamlit run src/cryptofarm/trading/simulator.py          # the app
 python -m cryptofarm.data.klines --update                  # the store, prerequisite for training
+python -m scripts.atr_batch_backtest                       # «ATR Bands» vs buy & hold, 3/6-month batches
 
 python -m cryptofarm.ml.trainer                            # gbdt (default)
 python -m cryptofarm.ml.trainer --model gru                # needs the `dl` extra
@@ -354,27 +355,32 @@ in [`CLAUDE.md`](CLAUDE.md) and in the READMEs of [`scripts/`](scripts/) and
 
 The full list, in priority order, is at the top of [`HANDOFF.md`](.claude/docs/HANDOFF.md).
 
-1. **A forward window nobody has looked at.** The entry model and the RL policy were trained on a
+1. **The batch backtest on the real store.** The standard comparison against buy & hold — the
+   whole store from 2017 in 3- and 6-month batches, each extended until its open trade closes,
+   «ATR Bands» with and without the bear-market gate — is built (`scripts/atr_batch_backtest.py`,
+   and in the app: «ATR Bands» → «Batch backtest vs buy & hold») and has not been run on real
+   candles yet (`.claude/docs/batch-backtest.md`).
+2. **A forward window nobody has looked at.** The entry model and the RL policy were trained on a
    store ending 2026-08-19; every candle after it is out of sample for both, and none has been
    measured. The swing structure rule is clean only on what accrues after 2026-11-21.
-2. **«Open/Close EMA» at the maker fee.** The signal the defective «Trend Zones» measured — EMA of
+3. **«Open/Close EMA» at the maker fee.** The signal the defective «Trend Zones» measured — EMA of
    the close above EMA of the open, ~0.07% gross a trade at 15m — is back in the menu with up to
    three lengths voting, and the project now prices at the 0.02% maker fee with a limit-order fill
    model. `scripts/open_close_lab.py` has the grid and the pass criterion declared before running;
    it needs the store (`.claude/docs/open-close-ema.md`).
-3. **The confluence grid with and without the `modello` voter**, same assets, same window. It is the
+4. **The confluence grid with and without the `modello` voter**, same assets, same window. It is the
    only way to say whether the model *adds* to the strategy or merely reduces its exposure. Same for
    the RL policy; neither has been done.
-4. **The block control.** The random control samples overlapping rows across symbols; on
+5. **The block control.** The random control samples overlapping rows across symbols; on
    `swing_model` a weekly block bootstrap already moved a verdict once. Until that is redone, the
    entry model's numbers are strong but not yet "significant".
-5. **Below 5 minutes nothing is measured**, and below the hour **no measurement in this project has
+6. **Below 5 minutes nothing is measured**, and below the hour **no measurement in this project has
    ever found anything that beats passive holding** — the 15m defaults are the best among those
    tried, not good.
-6. **`live_bot.py` starts its `while True` at import**, with no `main()` and no signal handling,
+7. **`live_bot.py` starts its `while True` at import**, with no `main()` and no signal handling,
    which is why it is deliberately *not* a compose service: a container restarting on its own would
    put it back to placing orders unsupervised. That refactor comes first.
-7. **A known defect.** `buy_sell_limits_simulation` reads a `MACD` column still commented out in
+8. **A known defect.** `buy_sell_limits_simulation` reads a `MACD` column still commented out in
    `add_technical_indicator`, so it raises `KeyError` on call. No menu entry reaches it; making it
    usable means restoring the indicator **and** adding the entry.
 

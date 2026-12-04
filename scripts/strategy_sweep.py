@@ -299,9 +299,10 @@ def _run_strategy(name: str, df: pd.DataFrame, params: dict) -> tuple[list, list
     if name == "Close ATR":
         return strat.close_atr_buy_sell_simulation(df=df, stop_loss_percent=params.get("stop_loss", 99.0))
     if name == "ATR Bands":
-        # Close execution, the page's default. The live-band one needs the indicator parameters,
-        # which the sweep's frames carry, but it has not been measured.
-        return strat.atr_buy_sell_simulation(df=df)
+        # The close execution, named: it was the page's default until 2026-12-04, when the default
+        # moved to "precedente", and the sweep's grids and `tuned_defaults.py` were measured on it.
+        # The other two executions have not been swept.
+        return strat.atr_buy_sell_simulation(df=df, esecuzione="chiusura")
     if name == "Close Bullish EMA":
         return strat.close_bullish_ema_simulation(
             df=df, rsi_buy_limit=params["rsi_buy_limit"], rsi_sell_limit=params["rsi_sell_limit"]

@@ -299,12 +299,16 @@ CONFIRM_VOLUME = True
 REQUIRE_CLOUD = True
 # «ATR Bands» execution (`strategies.atr_buy_sell_simulation`): at the close of the bar that reached the
 # band, at the band recomputed live inside the bar, or at the previous bar's band as a resting limit.
+# The default is the resting limit (user, 2026-12-04): it is the order a bot can actually place, it
+# pays the maker fee, and it is the execution the batch backtest and the exit bench measure. The
+# three are indistinguishable in the measurements (`.claude/docs/atr-bands-results.md` §2).
+ATR_BANDS_STRATEGY = "ATR Bands"
 ATR_BANDS_EXECUTIONS = {
     "chiusura": "Close of the signal bar",
     "banda": "Live band, recomputed inside the bar",
     "precedente": "Previous bar's band, resting limit",
 }
-ATR_BANDS_EXECUTION = "chiusura"
+ATR_BANDS_EXECUTION = "precedente"
 
 # --- Le due viste della pagina -------------------------------------------------------------------
 # La seconda e' la rotazione oraria (`rotation_view`, `hourly_rotation`): i suoi valori iniziali
