@@ -86,6 +86,10 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   0.96-1.05**, and the three executions are indistinguishable), the MAE distribution by class that
   is what chooses a stop level, the random-walk null that kills C1 and C3, and five defects found by
   reading the output rather than the code.
+- `.claude/docs/atr-bands-results.md` — **the results report of that run: every table in one place.**
+  The baseline's three executions, the MAE and holding distributions by class, all 45 exit cells, the
+  continuation map, the null, the multiplicity haircut, the ETH confirmation and the gate on two assets.
+  Look a number up here; read `atr-bands-exits.md` for why it decides something.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.

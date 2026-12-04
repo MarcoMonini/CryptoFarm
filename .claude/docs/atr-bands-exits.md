@@ -5,18 +5,23 @@ before anything was built; the decisions the user took that day are preserved in
 of them was honoured. The store was updated the same day and now ends **2026-12-03**, which gave a
 genuinely clean forward window — the first one this project has ever read.
 
-Built: `trading/trade_book.py`, `trading/exit_conditions.py`, `scripts/atr_exit_lab.py`, and 95 new
+Built: `trading/trade_book.py`, `trading/exit_conditions.py`, `scripts/atr_exit_lab.py`, and 97 new
 tests. Measured: the baseline in its three executions, forty-five exit cells over three periods and
 two assets, the random-walk null, the matched-exposure control and the multiplicity correction.
+
+Every table this run produced, the forty-five cells and the continuation map included, is gathered
+in [`atr-bands-results.md`](atr-bands-results.md). This document keeps the method, the controls and
+the decisions.
 
 ## 0. The answer, at a glance
 
 | strand | verdict | the number that decides it |
 |---|---|---|
 | **G, the bear-market gate** (the user's proposal) | **passes** — the first entry-side rule in this project to clear the matched-exposure control on two assets and three periods | drawdown down and net up in **6 of 6** asset × period cells; the matched-exposure percentile rises in all six (BTC discovery 24.8 → 69.3, ETH discovery 14.8 → 91.8) |
-| C2b, the depth stop at 12 ATR₀ | **candidate, flagged BTC-specific** — not adopted | the only cell positive on both axes in all three BTC periods (Δ net +7.8 / +7.3 / +3.6 pt, Δ drawdown −9.6 / −20.0 / −52.4%), and on ETH discovery Δ drawdown comes out **+7.7%**, the wrong sign |
+| C2b, the depth stop at 12 ATR₀ | **candidate, flagged BTC-specific** — not adopted | the only cell that **spares the winners** and is positive on both axes in all three BTC periods (Δ net +7.8 / +7.3 / +3.6 pt, Δ drawdown −9.6 / −20.0 / −52.4%), and on ETH discovery Δ drawdown comes out **+7.7%**, the wrong sign |
 | C3, "the target is under water" | closed — the saving is the shape of a stop | fires on 100% of losers and 0.7–1.9% of winners, the most discriminating rule in the table, but the driftless walk gives Δ drawdown −14.1% against the store's −15.4% in discovery |
-| C1, C1b, C2a, C4, C5, C6, C7, C9, C9b | closed | each fails a declared control: see §5. C1 at n=32 is **worse than the random walk** (store −7.1 / +10.6 / −9.2% against the walk's −14.6%) |
+| C6 at efficiency 0.5, the efficient-downtrend exit | **candidate, undeclared** — the next round's cell | the largest effect of the whole grid on both axes in all three periods (Δ net +37.4 / +20.4 / +5.3 pt, Δ drawdown −30.0 / −43.4 / −58.4%), 4–8× its own random-walk null, and it fails criterion point 4: **5.8–7.5% of the winners become losers** |
+| C1, C1b, C2a, C4, C5, C7, C9, C9b | closed | each fails a declared control: see §5. C1 at n=32 is **worse than the random walk** (store −7.1 / +10.6 / −9.2% against the walk's −14.6%) |
 | **the baseline itself**, all three executions | **does not work at the maker fee** | profit factor 0.96–1.05 over nine years, 46–54% of quarterly windows won against buy & hold, and the *when* sits at the 24.8th percentile against random block-shifts in discovery |
 
 **The one-line reading.** No defensive *exit* survives its controls. What survives is the user's
@@ -126,7 +131,7 @@ the size of the worst decile — that interval is about ±15 points, which is wh
 **The shortlist is taken among the cells that spare the winners**, not by drawdown alone. Ranking by
 Δ drawdown puts C2b at 2 ATR₀ on top: it halves the drawdown and turns 41% of the winners into
 losers. Sparing the winners is the constraint (criterion point 4, ≤ 5% of winners become losers);
-the drawdown is the objective. On validation, 19 of 45 cells respect the constraint.
+the drawdown is the objective. 24 of the 45 cells respect it, in both periods.
 
 **The six candidates across the three BTC periods** (Δ in points of net, Δ drawdown relative):
 
@@ -138,9 +143,15 @@ the drawdown is the objective. On validation, 19 of 45 cells respect the constra
 | C3 margin 0 | 1.9 / 0.7 / 4.2% | 100 / 100 / 100% | +2.9 / +10.7 / −1.3 | −15.4 / −21.9 / −45.0% |
 | C7 R=2 | 1.6 / 0.3 / 4.2% | 35 / 43 / 50% | −3.9 / +2.5 / −3.8 | +5.9 / −8.3 / −1.3% |
 | C1 n=32 | 1.3 / 2.4 / 4.2% | 35 / 43 / 75% | +21.8 / −23.5 / −2.4 | −7.1 / +10.6 / −9.2% |
+| C6 ER=0.5 σ=0.25 | 7.8 / 7.2 / 12.5% | 90 / 82 / 75% | +37.4 / +20.4 / +5.3 | −30.0 / −43.4 / −58.4% |
 
-**C2b at D=12 is the only cell positive on both axes in all three periods**, and it touches 0–0.9%
-of the winners. **C3 is the most discriminating rule in the whole table** — 100% of both loser
+**Three cells are positive on both axes in all three periods**: C2b at D = 12 and the two C6 cells
+at efficiency 0.5. **C2b D=12 is the only one of the three that spares the winners** — it touches
+0–0.9% of them, against 5.8–7.5% for the C6 pair, which is over the 5% bar of criterion point 4.
+The C6 effect is the larger one on both axes and it clears the null by 4–8× (§5.1), so it is the
+cell to declare next round; it cannot be confirmed in this one, because the single ETHUSDT reading
+was spent on the declared cell and reading it again for the runner-up is the leak the declaration
+exists to stop. **C3 is the most discriminating rule in the whole table** — 100% of both loser
 classes against under 2% of winners, and it has no real parameter: it fires when the upper band has
 fallen below the entry plus the round trip, so the plan the trade was opened on can no longer win.
 
@@ -165,7 +176,9 @@ condition has to beat on the store what it does on the walk. 24 walks × 20,000 
 |---|---|---|---|
 | C2b D=8 | −9.9% | −21.5 / −42.7 / −44.4% | beats the walk |
 | C2b D=12 | **−2.6%** | **−9.6 / −20.0 / −52.4%** | **4–20× the mechanical effect** |
-| C2b D=16 | +1.0% | +1.0 / −7.2 / — | no better |
+| C2b D=16 | +1.0% | +1.0 / −7.2 / −46.2% | no better in sample |
+| C6 ER=0.5 σ=0.25 | −7.5% | −30.0 / −43.4 / −58.4% | 4–8× the mechanical effect |
+| C6 ER=0.5 σ=0.5 | −7.9% | −27.3 / −41.8 / −58.4% | 3–7× the mechanical effect |
 | C3 margin 0 | −14.1% | −15.4 / −21.9 / −45.0% | discovery is the walk |
 | C1 n=32 | −14.6% | −7.1 / +10.6 / −9.2% | **worse than the walk** |
 
@@ -194,9 +207,16 @@ for. G confirms on the second asset in all three periods.
 
 ### 5.3 Multiplicity
 
-Forty-five declared cells on discovery: max Sharpe **+0.616** against a chance threshold of
-**+0.372**, deflated Sharpe ratio **0.66** for the best cell and 0.33 for the median. The best exit
-cell is not significant once the trial count is paid for — consistent with its failing ETH.
+Forty-five declared cells on discovery, daily returns over 1,097 observations: max Sharpe
+**+0.616** against a chance threshold of **+0.372**, deflated Sharpe ratio **0.664** for the best
+cell and 0.327 for the median, with only **8.9% of the cells above the threshold** and the baseline
+at +0.144. The grid's best Sharpe is not significant once the trial count is paid for.
+
+Two things worth separating here. The cell holding that maximum is **C2b at 2 ATR₀**, the one that
+halves the drawdown by destroying 40.8% of the winners — so the grid's best Sharpe is not a
+candidate at all. The cells the screening does promote sit lower: C6 at ER = 0.5 reaches +0.390,
+which is the chance threshold to two decimals, and C2b at 12 ATR₀ is below both. Neither reading
+supports adopting an exit.
 
 G is not a grid cell. It has no free parameter that was searched: the 100-day mean and the absence
 of hysteresis are `hourly_rotation`'s own defaults, carried over unchanged. At one trial its
@@ -286,14 +306,19 @@ which asks the easier question.
 3. **G on the other strategies.** It is an entry block, not an ATR Bands rule. Whether it does the
    same for the confluence strategy, the rotation or «Open/Close EMA» is a question the same code
    answers, and it is more interesting than any exit in §4.
-4. **The re-arm stays unbuilt**, correctly: it protects an exit, and no exit passed.
-5. **C3 deserves one more look, as a diagnostic rather than an exit.** It fires on 100% of losers
+4. **C6 at efficiency 0.5 is the cell to declare next round.** It is the largest effect in the
+   grid on both axes, in all three periods, and it clears the null by 4–8×; what stops it is
+   criterion point 4 (5.8–7.5% of the winners become losers against the 5% bar) and the fact that
+   ETHUSDT is spent for this round. A sweep of its efficiency and σ around 0.5 is not the right next
+   step — a declaration followed by a confirmation on untouched history is.
+5. **The re-arm stays unbuilt**, correctly: it protects an exit, and no exit passed.
+6. **C3 deserves one more look, as a diagnostic rather than an exit.** It fires on 100% of losers
    and under 2% of winners: as a *label* for "this trade's plan is dead" it is nearly perfect, even
    though acting on it only buys what any stop buys. A trade marked by C3 and still open is the
    natural candidate for the page's trade autopsy.
-6. **`tuned_defaults.py` for «ATR Bands» is still stale** (§9 item 5 of the design, unchanged): it
+7. **`tuned_defaults.py` for «ATR Bands» is still stale** (§9 item 5 of the design, unchanged): it
    was measured with the old fill, and `"precedente"` is still missing from the sweep's grid.
-7. **The page work** of the original §7 step 6 — the exit reason on hover, the trade autopsy table,
+8. **The page work** of the original §7 step 6 — the exit reason on hover, the trade autopsy table,
    the MAE-vs-result scatter — was gated on a condition passing, and none did. The autopsy table is
    worth building anyway, now that the book computes it.
 

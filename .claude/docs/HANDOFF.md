@@ -18,8 +18,8 @@ window after the 2026-08-19 end that every earlier measurement in this project w
 
 ## State at a glance (2026-12-04)
 
-Fifteen-odd families measured. **Two results pass the matched-exposure control, one is a candidate,
-the rest are closed** — each with the measurement that says why.
+Fifteen-odd families measured. **Three results pass the matched-exposure control, three are
+candidates, the rest are closed** — each with the measurement that says why.
 
 | strand | verdict | the number that decides it | document |
 |---|---|---|---|
@@ -31,13 +31,16 @@ the rest are closed** — each with the measurement that says why.
 | confluence, gated and always-in | closed | every parameter is a proxy for trade count; in-sample → out-of-sample Spearman +0.056 | `strategia-confluenza.md` |
 | indicator strategies, short side | closed | below 1h nothing beats passive; out of sample no family does; the short worsens 5/5 | `backtest-strategie.md`, `strategie-nuove.md` |
 | hourly rotation | **not measured yet** — module and page view built | 8 liquid assets ranked every hour on five technical components, BTC's 100-day mean as bear switch; the random-selection control is the first measurement to run | `hourly-rotation.md` |
-| «ATR Bands» | **not measured since its fix** — in the menu | it recorded fills at the close-based band, a price no order could get; now close / live band / previous bar's band (`trading/README.md`), no stop, no PSAR. Every earlier number used the old fill. The user finds the previous-bar execution the best on the page; defensive exits designed, not built | `backtest-strategie.md` §8, `atr-bands-exits.md` |
+| **bear-market gate** (no long while BTC is under its daily 100-day mean) | **passes** — the user's own proposal, in the bench, not in the page | net up and drawdown down in **6 of 6** asset × period cells, and the matched-exposure percentile rises in all six (BTC discovery 24.8 → 69.3, ETH 14.8 → 91.8); 2–3 distinct bear episodes behind it | `atr-bands-results.md` §7, `atr-bands-exits.md` §6 |
+| «ATR Bands» baseline, three executions | **measured (2026-12-04)** — in the menu | breakeven at the maker fee: profit factor 0.96-1.05 over nine years, 46-54% of quarterly windows won, the *when* at the 24.8th percentile in discovery; the three executions are indistinguishable and their order flips between periods | `atr-bands-results.md` §2 |
+| «ATR Bands» defensive exits, 45 cells | closed | no exit survives its controls: C2b D=12 reverses sign on ETH, C3's saving is the random walk's, C1 is worse than it; the grid's best Sharpe (+0.616) has DSR 0.66 | `atr-bands-results.md` §4-6 |
+| C6 at efficiency 0.5, the efficient-downtrend exit | **candidate, undeclared** | the grid's largest effect on both axes in all three periods (+37.4 / +20.4 / +5.3 pt of net, −30 / −43 / −58% of drawdown), 4-8× its null — and 5.8-7.5% of the winners become losers, over the 5% bar. Declare it next round; ETHUSDT is spent | `atr-bands-results.md` §4.1 |
 | «Open/Close EMA» | **not measured yet** — in the menu | the old defective «Trend Zones» signal: ~0.07% gross a trade at 15m, +10,672% at zero fee on BTC 2017-2026; the bench and its pass criterion are written, the store is needed | `open-close-ema.md` |
 | zones study («Zone Signals») | closed as a signal — marks candles, trades nothing | no indicator zone wins 60% of the time in every year | `reports/zones_study.html` |
 | 3-state ML pipeline, leg model | closed, code deleted | entering and exiting on confirmations captures zero before costs | `strategy.md` §10-13, `modello-swing.md` §1 |
 
 **Every verdict above was priced at 0.1% or 0.05% per side and against buy & hold over one period**,
-except the four «ATR Bands» rows, which are at the 0.02% maker fee and by quarterly windows.
+except the «ATR Bands» and gate rows, which are at the 0.02% maker fee and by quarterly windows.
 Re-reading an old verdict under the new rules is a measurement, not an edit of the table.
 
 **What every strand agrees on**: trading frequency explains most of the result (0.2% round trip was
@@ -82,7 +85,8 @@ Collected from the documents' own "what is open" sections; the detail stays ther
 8. **Steps 2-4 of `piano-strategie.md`**, never executed: grid ensemble, volatility targeting,
    residual momentum against BTC. Step 5 (the 2017-2020 cycle) is no longer clean for the swing
    structure strand, whose discovery period covers it.
-9. **«ATR Bands»: done and measured (2026-12-04), `atr-bands-exits.md`.** The trade book, the
+9. **«ATR Bands»: done and measured (2026-12-04), `atr-bands-exits.md` for the method and
+   `atr-bands-results.md` for every table.** The trade book, the
    eleven conditions over 45 cells, the bench, the three executions by quarterly windows, the
    random-walk null, the matched-exposure control, the multiplicity correction and the one reading of
    ETHUSDT. **No defensive exit survives its controls**; the user's bear-market gate G does, 6 of 6.
@@ -97,6 +101,10 @@ Collected from the documents' own "what is open" sections; the detail stays ther
    - **wiring G into `strategies.atr_buy_sell_simulation`** as `regime: pd.Series | None = None`.
      Justified now, but it should wait for the two items above: wiring a rule in is what makes it
      hard to remove. It currently lives in `trade_book.traccia`, which is the bench;
+   - **C6 at efficiency 0.5 declared for the next round**: the grid's largest effect on both axes,
+     in all three periods, clearing its null by 4-8×, stopped only by criterion point 4 (5.8-7.5% of
+     the winners become losers) and by ETHUSDT being spent on the declared cell. A declaration plus
+     a confirmation on untouched history, not a sweep around 0.5;
    - **the trade autopsy table** (the original §7 step 6) is worth building even though no exit
      passed, because the book computes it already;
    - **the re-arm stays unbuilt**, correctly: it protects an exit, and no exit passed.
