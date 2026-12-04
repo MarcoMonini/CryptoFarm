@@ -356,7 +356,10 @@ class _StopDifensivo:
         self.massimi = df["High"].to_numpy(dtype=float)
         self.chiusure = df["Close"].to_numpy(dtype=float)
         self.kama = df["KAMA"].to_numpy(dtype=float)
-        self.livello_atr = self.kama - float(moltiplicatore) * df["ATR"].to_numpy(dtype=float)
+        atr = df["ATR"].to_numpy(dtype=float)
+        # `ta` leaves the ATR at zero before its seed: there the level would be KAMA itself, and any
+        # close under KAMA would read as a crash and disarm entries.
+        self.livello_atr = np.where(atr > 0, self.kama - float(moltiplicatore) * atr, np.nan)
         self.fattore = 1 - float(percentuale) / 100
         self.armato = True
 
@@ -597,6 +600,8 @@ def atr_buy_sell_simulation(
         return buy_signals, sell_signals
 
     live = _LiveBands(df, kama_window, kama_pow1, kama_pow2, atr_window, atr_multiplier)
+    for i in range(1, live.first):  # no entry before the live bands exist, but the stop's state runs
+        _fine_barra(i)
     for i in range(live.first, len(df)):
         _stop_in_apertura(i)
         if not holding and last_signal_candle_index != i and _armato():

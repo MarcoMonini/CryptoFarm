@@ -412,7 +412,7 @@ INDICATORI: dict[str, Indicatore] = {
         parametri=(),
         pannello=None,
         serie=lambda df, cache, valori: (
-            {"Stop_Band": df["KAMA"] - float(valori["ATR_STOP_MULTIPLIER"]) * df["ATR"]}
+            {"Stop_Band": (df["KAMA"] - float(valori["ATR_STOP_MULTIPLIER"]) * df["ATR"]).where(df["ATR"] > 0)}
             if valori.get("ATR_BANDS_STOP") == "atr"
             else {}
         ),

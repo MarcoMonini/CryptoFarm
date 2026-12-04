@@ -14,8 +14,9 @@ import pandas as pd
 import pytest
 
 from cryptofarm.trading import strategies, trade_book
+from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.pnl import TAKER_FEE_PERCENT
-from tests.test_trade_book import CONFIGURAZIONI, _argomenti, _frame
+from tests.test_trade_book import CONFIGURAZIONI, _argomenti, _candele, _frame
 
 STOPS = [dict(stop="atr", stop_atr=3.0), dict(stop="percentuale", stop_percent=2.0)]
 
@@ -34,6 +35,22 @@ def test_strategy_and_book_agree_with_the_stop(cfg: dict, esecuzione: str, stop:
     assert np.allclose(chiuse["prezzo_uscita"], [s[1] for s in sells])
     assert list(chiuse["motivo_uscita"] == "stop") == [len(s) > 2 for s in sells]
     assert (t["barra_uscita"] > t["barra_entrata"]).all()
+
+
+@pytest.mark.parametrize("esecuzione", ["chiusura", "banda", "precedente"])
+def test_no_stop_before_the_atr_exists(esecuzione: str) -> None:
+    """ATR 100 over KAMA 10: `ta` leaves the ATR at zero for 99 bars, where the level would be KAMA.
+
+    Before the fix a close under KAMA there disarmed the book, and the «Band» execution, which
+    started its loop at the live bands, never saw it: the two disagreed on this walk.
+    """
+    cfg = dict(ema_window=10, atr_window=100, atr_multiplier=1.6)
+    frame = add_technical_indicator(_candele(rows=400, seed=2), con_psar=False, **cfg)
+    assert np.isnan(strategies._StopDifensivo(frame, "atr").livello_atr[:99]).all()
+    stop = dict(stop="atr", stop_atr=0.5)
+    buys, _ = strategies.atr_buy_sell_simulation(frame, esecuzione, **_argomenti(cfg), **stop)
+    t = trade_book.costruisci(frame, esecuzione=esecuzione, **_argomenti(cfg), **stop).trades
+    assert list(t["tempo_entrata"]) == [b[0] for b in buys]
 
 
 def test_the_stop_fires_on_the_walk() -> None:
