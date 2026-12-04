@@ -1,4 +1,4 @@
-# `tests/` — 51 files, 1,486 cases (1,483 passed, 3 skipped with the store and without models)
+# `tests/` — 51 files, 1,492 cases (1,489 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -74,29 +74,33 @@ touch-versus-trade-through question of §8 item 4 is empty — over 2021-2026 on
 the identical 33,661 bars, because the band is a computed float and never ties with a low); the gate
 always on changes nothing and always off trades nothing; MAE/MFE measured from the bar **after** the
 entry, which is what a condition can see; a profitable trade is never called a large loser ·
-`test_exit_conditions.py` (64) — **causality by truncation, cutting inside a trade**, parameterised
+`test_exit_conditions.py` (65) — **causality by truncation, cutting inside a trade**, parameterised
 over all 45 cells: the candles are cut mid-trade, the frame rebuilt, and every condition must give
 the same booleans up to the cut. A cut *between* trades passes even with a look-ahead, which is how
 the same mistake was first written for `mtf`. Then each condition against its own sentence (C1 fires
 on the Nth consecutive close, C4 at its limit or never, C9 arms on closed bars only), the three order
 kinds and the fee each pays, and the rule that a market or stop exit may not pre-empt the target
-inside the baseline's own exit bar — both levels are reachable in there and their order is unknown ·
+inside the baseline's own exit bar — both levels are reachable in there and their order is unknown.
+The gate G is read at the bar's open: an intrabar entry on the day's last bar must not see that
+day's close ·
 `test_atr_exit_lab.py` (10) — the bench's self-check, and everything §6 fixed before the run: the
 frozen baseline, the periods, the worst-10% threshold, the 45 cells, the warm-up, the taker fee
 folded into the exit price, and the windows that tile a period without ever ending inside a trade
 
-`test_atr_stop.py` (23) — the defensive stop of «ATR Bands». The page's strategy and the trade book
+`test_atr_stop.py` (27) — the defensive stop of «ATR Bands». The page's strategy and the trade book
 agree trade for trade with the stop on, on all three executions and both modes. On hand-built
 candles: the stop fills at the next open with the taker fee, the disarm blocks entries until a high
 reaches KAMA, and entries come back from the bar after. A crash while flat disarms only the ATR mode.
-The stop is off in the library and on, at 6 ATR, on the page and in the batch backtest.
+The stop is off in the library and on, at 6 ATR, on the page and in the batch backtest. No stop
+before the ATR is seeded (with ATR 100 over KAMA 10 the two implementations once disagreed there); a
+stopped trade's excursion ends at the stop's open; a trade open at the end pays the taker fee.
 
 ### The batch backtest
 
 `test_atr_param_grid.py` (1) — the parameter grid's `--selfcheck` on synthetic candles: every cell
 of a symbol starts on one bar and sees the same buy & hold, and the report reads.
 
-`test_batch_backtest.py` (25) — the windows first. Flat batches close on the calendar quarters and
+`test_batch_backtest.py` (26) — the windows first. Flat batches close on the calendar quarters and
 halves, at the last bar before the boundary. A trade open at a boundary extends the batch to its
 exit. Two variants share their batches, and an extension chains when one variant enters on the bar
 the other exits. A trade still open at the end closes the last batch at the last bar. A long trade
@@ -109,7 +113,8 @@ G absent without its daily reference, a later start warmed up on earlier candles
 back. The command line on a store built in a temporary folder, and its `--selfcheck`. The page:
 «ATR Bands» → toggle → run → save → reopen as a saved run, through `AppTest` with the store dir
 monkeypatched, and the warning when the store is empty. The ATR parameter fields reach the run's
-configuration, their calendar span is shown, and «Reset to the baseline» puts the defaults back.
+configuration, their calendar span is shown, and «Reset to the baseline» puts the defaults back. The
+matched-exposure control ignores a hold on a window's start bar, which earns nothing inside it.
 
 ### The hourly rotation
 
