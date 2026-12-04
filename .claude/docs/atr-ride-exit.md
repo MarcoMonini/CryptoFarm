@@ -74,24 +74,30 @@ When the price touches the upper band in a move, the next close is often above i
 not fire "only when needed": it fires after half of all exits. N matters little, because the
 decision falls in the first one to three bars.
 
-Baseline over the same span: +57.0%, max drawdown 37.8%, exposure 27.1%. It wins 16% of rising months
-and 82% of falling ones (buy & hold +47.1%).
+Baseline over the same span: +57.0%, max drawdown 37.8%, exposure 27.1%. It wins 5% of rising months
+and 88% of falling ones (buy & hold +47.1%).
+
+The monthly columns of §2 C, D and E were **rerun on 2026-12-04** after a review found that
+`_riassunto` measured the strategy's month from the *previous* month's first bar, two months against
+buy & hold's one. Every rising/falling-months-won figure below is the corrected one; the old ones
+were 16% for the baseline, 21-37% for the re-entries. The breakout rows and the control percentiles
+also moved by a trade or a point, from the gate now read at the bar's open (`exit_conditions.gate_orso`).
 
 | N | exit of the re-entry | re-entries | false alarms (net < 0) | mean | median | > +2% | sum | 2021 / 2022 / 2023 | total | max DD | rising months won | control pct |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 3 | banda | 118 | 71% | +0.07% | −0.25% | 8% | +8.8% | +11.2 / +0.7 / −3.1 | +68.5% | 39.8% | 26% | 91.7 |
-| 3 | 2 ATR | 118 | 65% | +0.06% | −0.27% | 7% | +6.7% | +7.0 / +0.6 / −0.9 | +65.2% | 40.3% | 26% | 95.2 |
-| 3 | KAMA | 118 | 66% | +0.13% | −0.55% | 14% | +15.2% | +29.5 / −0.1 / −14.3 | +77.2% | 51.6% | 32% | 64.6 |
-| 6 | banda | 141 | 74% | +0.02% | −0.26% | 6% | +2.2% | +6.6 / +0.7 / −5.1 | +57.7% | 40.5% | 26% | 81.5 |
-| 6 | 2 ATR | 141 | 65% | +0.05% | −0.25% | 7% | +6.5% | +6.3 / +0.6 / −0.4 | +64.7% | 39.7% | 26% | 95.3 |
-| 6 | 3 ATR | 141 | 64% | −0.03% | −0.37% | 10% | −3.9% | +0.3 / −0.1 / −4.1 | +48.3% | 43.6% | 26% | 55.2 |
-| 6 | KAMA | 141 | 66% | +0.10% | −0.54% | 14% | +14.6% | +29.4 / −0.1 / −14.7 | +75.7% | 51.3% | 32% | 59.1 |
-| 12 | banda | 160 | 75% | −0.00% | −0.26% | 6% | −0.1% | +4.4 / +0.8 / −5.3 | +54.0% | 40.7% | 21% | 78.9 |
-| 12 | 2 ATR | 160 | 64% | +0.06% | −0.23% | 8% | +9.3% | +7.9 / +0.9 / +0.4 | +69.2% | 39.3% | 21% | 97.0 |
-| 12 | 3 ATR | 159 | 63% | −0.01% | −0.36% | 9% | −1.1% | +1.6 / +0.6 / −3.3 | +50.1% | 43.2% | 26% | 63.4 |
-| 12 | KAMA | 159 | 65% | +0.11% | −0.54% | 14% | +17.9% | +31.2 / −0.9 / −12.5 | +78.0% | 50.9% | 37% | 65.8 |
-| 24 | 2 ATR | 177 | 63% | +0.05% | −0.23% | 7% | +8.1% | +6.4 / +0.9 / +0.8 | +67.1% | 38.9% | 26% | 95.8 |
-| 24 | KAMA | 176 | 66% | +0.07% | −0.55% | 14% | +12.1% | +19.3 / −0.9 / −6.3 | +67.4% | 49.5% | 32% | 58.2 |
+| 3 | banda | 118 | 71% | +0.07% | −0.25% | 8% | +8.8% | +11.2 / +0.7 / −3.1 | +68.5% | 39.8% | 16% | 91.1 |
+| 3 | 2 ATR | 118 | 65% | +0.06% | −0.27% | 7% | +6.7% | +7.0 / +0.6 / −0.9 | +65.2% | 40.3% | 16% | 95.7 |
+| 3 | KAMA | 118 | 66% | +0.13% | −0.55% | 14% | +15.2% | +29.5 / −0.1 / −14.3 | +77.2% | 51.6% | 21% | 64.8 |
+| 6 | banda | 141 | 74% | +0.02% | −0.26% | 6% | +2.2% | +6.6 / +0.7 / −5.1 | +57.7% | 40.5% | 16% | 81.3 |
+| 6 | 2 ATR | 141 | 65% | +0.05% | −0.25% | 7% | +6.5% | +6.3 / +0.6 / −0.4 | +64.7% | 39.7% | 11% | 94.6 |
+| 6 | 3 ATR | 141 | 64% | −0.03% | −0.37% | 10% | −3.9% | +0.3 / −0.1 / −4.1 | +48.3% | 43.6% | 16% | 54.4 |
+| 6 | KAMA | 141 | 66% | +0.10% | −0.54% | 14% | +14.6% | +29.4 / −0.1 / −14.7 | +75.7% | 51.3% | 21% | 61.5 |
+| 12 | banda | 160 | 75% | −0.00% | −0.26% | 6% | −0.1% | +4.4 / +0.8 / −5.3 | +54.0% | 40.7% | 11% | 76.9 |
+| 12 | 2 ATR | 160 | 64% | +0.06% | −0.23% | 8% | +9.3% | +7.9 / +0.9 / +0.4 | +69.2% | 39.3% | 11% | 97.4 |
+| 12 | 3 ATR | 159 | 63% | −0.01% | −0.36% | 9% | −1.1% | +1.6 / +0.6 / −3.3 | +50.1% | 43.2% | 16% | 67.2 |
+| 12 | KAMA | 159 | 65% | +0.11% | −0.54% | 14% | +17.9% | +31.2 / −0.9 / −12.5 | +78.0% | 50.9% | 21% | 65.3 |
+| 24 | 2 ATR | 177 | 63% | +0.05% | −0.23% | 7% | +8.1% | +6.4 / +0.9 / +0.8 | +67.1% | 38.9% | 11% | 96.6 |
+| 24 | KAMA | 176 | 66% | +0.07% | −0.55% | 14% | +12.1% | +19.3 / −0.9 / −6.3 | +67.4% | 49.5% | 21% | 60.6 |
 
 The full grid, 16 cells, is printed by the script. "Control pct" is the percentile of the re-entries'
 sum among 1,000 sets of holds with the same number and durations, placed at random flat bars with G
@@ -105,10 +111,10 @@ What it says:
 - **The 2 ATR exit is the only stable one.** It gives +6.5% … +9.3% at every N and is positive in all
   three years at N = 12 and 24. Its control percentile is 95-97, so the trigger is better than random
   timing. But what it adds is about +8-12 points of total over three years, with the drawdown
-  roughly unchanged, and it does not fix the problem: **rising months won go from 16% to 21-26%**.
+  roughly unchanged, and it does not fix the problem: **rising months won go from 5% to 11-16%**.
 - **The KAMA exit is beta, not timing.** It has the largest sums and totals, +12% … +18%, and lifts
-  rising months won to 32-37%. All of it is 2021, and 2023 costs −6% … −15%. The drawdown goes from
-  38% to 50-52%, and its control percentile is 58-66, which is chance.
+  rising months won to 21%. All of it is 2021, and 2023 costs −6% … −15%. The drawdown goes from
+  38% to 50-52%, and its control percentile is 60-65, which is chance.
 - **The `banda` exit adds nothing.** Re-entering above the band and leaving on the first close back
   under it is a coin flip that pays the taker fee twice.
 - Riding (B) and re-entering (C) are not on the same basis: B is summed on the baseline's trade list,
@@ -117,7 +123,7 @@ What it says:
 **Reading for the user's question.** The re-entry as proposed fires too often to be the "only when
 needed" rule: it triggers after half of all exits, inside the first three bars. The trigger has some
 information (2 ATR, percentile 95-97), but what it adds is small next to the rise the baseline leaves
-on the table: +12 points over three years, where buy & hold beats the baseline in 84% of rising months.
+on the table: +12 points over three years, where buy & hold beats the baseline in 95% of rising months.
 **Nothing outside discovery was read**, so validation, 2018-2020, the other symbols and the forward
 window are all still untouched for this rule.
 
@@ -146,21 +152,21 @@ How rare the outer band is, as the share of bars closing beyond it:
 
 | M | rule | breakouts | false alarms | mean | median | > +5% | sum | total | max DD | exposure | rising / falling months won | control pct |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 4 | breakout | 681 | 67% | −0.05% | −0.26% | 0% | −34.5% | +9.7% | 42.5% | 31.8% | 16% / 76% | 89.4 |
-| 5 | breakout | 393 | 68% | −0.04% | −0.29% | 1% | −17.3% | +27.8% | 43.7% | 29.5% | 21% / 76% | 86.2 |
-| 6 | breakout | 207 | 70% | −0.08% | −0.30% | 0% | −16.4% | +31.7% | 36.1% | 28.2% | 21% / 82% | 59.6 |
-| 8 | breakout | 44 | 64% | −0.13% | −0.31% | 0% | −5.9% | +47.6% | 37.2% | 27.3% | 21% / 82% | 29.0 |
-| 4 | crash | – | – | – | – | – | – | +47.9% | 15.8% | 11.3% | 21% / 94% | – |
-| 5 | crash | – | – | – | – | – | – | +57.4% | 22.2% | 16.2% | 11% / 100% | – |
-| **6** | **crash** | – | – | – | – | – | – | **+68.0%** | **25.3%** | **20.8%** | **16% / 88%** | – |
-| 8 | crash | – | – | – | – | – | – | +55.8% | 40.4% | 25.6% | 16% / 76% | – |
-| 6 | both | 207 | 70% | −0.08% | −0.30% | 0% | −16.4% | +41.0% | 30.8% | 21.8% | 11% / 88% | 56.8 |
+| 4 | breakout | 680 | 67% | −0.05% | −0.26% | 0% | −34.1% | +10.2% | 42.3% | 31.8% | 5% / 76% | 88.4 |
+| 5 | breakout | 392 | 68% | −0.04% | −0.29% | 1% | −16.9% | +28.4% | 43.7% | 29.5% | 5% / 82% | 87.2 |
+| 6 | breakout | 206 | 69% | −0.08% | −0.29% | 0% | −16.0% | +32.4% | 36.1% | 28.2% | 5% / 88% | 59.5 |
+| 8 | breakout | 43 | 63% | −0.12% | −0.27% | 0% | −5.0% | +49.0% | 37.3% | 27.3% | 5% / 88% | 37.5 |
+| 4 | crash | – | – | – | – | – | – | +47.9% | 15.8% | 11.3% | 5% / 88% | – |
+| 5 | crash | – | – | – | – | – | – | +57.4% | 22.2% | 16.2% | 5% / 94% | – |
+| **6** | **crash** | – | – | – | – | – | – | **+68.0%** | **25.3%** | **20.8%** | **0% / 82%** | – |
+| 8 | crash | – | – | – | – | – | – | +55.8% | 40.4% | 25.6% | 5% / 82% | – |
+| 6 | both | 206 | 69% | −0.08% | −0.29% | 0% | −16.0% | +41.7% | 30.8% | 21.8% | 0% / 82% | 59.0 |
 
 What it says:
 
 - **The breakout entry loses at every M.** Seven in ten breakouts lose and almost none gain 5%. A close
   six ATR above KAMA is an *extended* bar, and the move it ends gives back more than 2 ATR before it
-  continues. Every sum is negative, and it does not raise the rising months won (16% → 21%). **Closed**
+  continues. Every sum is negative, and it does not raise the rising months won (5% in every cell). **Closed**
   as proposed, the 2 ATR trailing included.
 - **The crash exit with the disarm is a candidate.** At M = 6 the total goes from +57.0% to +68.0%,
   the drawdown from 37.8% to 25.3%, and exposure from 27.1% to 20.8%. By year:
@@ -186,7 +192,7 @@ What it says:
   changes the drawdown by −6.5% and the total by −3.6 points; on BTC discovery the drawdown falls 33%
   and the total gains 11 points. At M = 5: −15.6% on the walk, −41% on the store. Part of the saving
   is the shape of a stop, and the rest is several times larger.
-- **It is not what the study set out to fix.** Rising months won stay at 16%. It is a better defence,
+- **It is not what the study set out to fix.** Rising months won go from 5% to 0%. It is a better defence,
   not a better capture of rises.
 - **Not yet done**: the matched-exposure control (it is in the market less), the batch backtest, and
   any reading outside discovery. Its neighbours: M = 5 and M = 4 give the same sign on the drawdown,
@@ -222,12 +228,12 @@ Measured with the library code, on discovery with G (`python -m scripts.atr_ride
 
 | stop | stops | total | max DD | exposure | rising / falling months won | 2021 / 2022 / 2023 |
 |---|---|---|---|---|---|---|
-| none | 0 | +57.0% | 37.8% | 27.1% | 16% / 82% | +71.2 / −20.7 / +15.6 |
-| **KAMA − 6 ATR** | 81 | **+68.3%** | **25.3%** | 20.8% | 16% / 88% | +67.9 / −10.9 / +12.6 |
-| entry − 3% | 89 | +28.0% | 22.7% | 20.1% | 11% / 82% | +35.0 / −12.1 / +7.8 |
-| entry − 4% | 62 | +32.0% | 26.1% | 22.1% | 11% / 76% | +34.9 / −17.2 / +18.2 |
-| entry − 5% | 44 | +61.9% | 31.5% | 23.3% | 16% / 82% | +71.5 / −21.5 / +20.3 |
-| entry − 6% | 34 | +30.7% | 38.0% | 24.2% | 11% / 71% | +56.3 / −22.7 / +8.2 |
+| none | 0 | +57.0% | 37.8% | 27.1% | 5% / 88% | +71.2 / −20.7 / +15.6 |
+| **KAMA − 6 ATR** | 81 | **+68.3%** | **25.3%** | 20.8% | 0% / 82% | +67.9 / −10.9 / +12.6 |
+| entry − 3% | 89 | +28.0% | 22.7% | 20.1% | 0% / 82% | +35.0 / −12.1 / +7.8 |
+| entry − 4% | 62 | +32.0% | 26.1% | 22.1% | 0% / 88% | +34.9 / −17.2 / +18.2 |
+| entry − 5% | 44 | +61.9% | 31.5% | 23.3% | 0% / 88% | +71.5 / −21.5 / +20.3 |
+| entry − 6% | 34 | +30.7% | 38.0% | 24.2% | 0% / 82% | +56.3 / −22.7 / +8.2 |
 
 The next-open fill gives the same numbers as §2 D's close fill (+68.3% against +68.0%, the same
 drawdown).

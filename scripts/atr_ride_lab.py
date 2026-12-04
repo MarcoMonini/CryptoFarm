@@ -27,6 +27,7 @@ from cryptofarm.trading import batch_backtest as bb
 from cryptofarm.trading import trade_book as tb
 from cryptofarm.trading.exit_conditions import gate_orso
 from cryptofarm.trading.indicators import add_technical_indicator
+from cryptofarm.trading.pnl import finestre_contro_buy_hold
 
 SCOPERTA = ("2021-01-01", "2023-12-31")
 MAKER, TAKER = 0.02, 0.05  # % per leg
@@ -199,15 +200,12 @@ def _riassunto(f: pd.DataFrame, righe: list[tuple]) -> tuple[float, float, float
     """Total %, bar-level max drawdown %, exposure %, and the share of rising / falling calendar months
     in which the path beat buy & hold (a fixed-window reading, not the extended batch backtest)."""
     c = f["Close"].to_numpy()
-    mesi = f["Close"].resample("MS").agg(["first", "last"])
-    bh = (mesi["last"] / mesi["first"] - 1).to_numpy()
     eq = _equity(c, righe)
     dd = float((1 - np.exp(eq - np.maximum.accumulate(eq))).max() * 100)
     esp = sum(y - b for b, _, y, *_ in righe) / len(c) * 100
-    m = pd.Series(eq, index=f.index).resample("MS").agg(["first", "last"])
-    strat = np.exp(m["last"] - m["first"].shift(1, fill_value=0.0)).to_numpy() - 1
-    su = bh > 0
-    return (np.exp(eq[-1]) - 1) * 100, dd, esp, np.mean(strat[su] > bh[su]) * 100, np.mean(strat[~su] > bh[~su]) * 100
+    mesi = finestre_contro_buy_hold(np.exp(eq), c, f.index, "MS")
+    su, vinto = (mesi["buy_hold_%"] > 0).to_numpy(), (mesi["eccesso_%"] > 0).to_numpy()
+    return (np.exp(eq[-1]) - 1) * 100, dd, esp, vinto[su].mean() * 100, vinto[~su].mean() * 100
 
 
 def _discovery_frame():
