@@ -20,7 +20,7 @@ config, panels, tuned_defaults → simulator
 |---|---|---|
 | `hourly_rotation.py` | 780 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
 | `rotation_view.py` | 868 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
-| `config.py` | 343 | the widgets' starting values and the menu lists. No logic |
+| `config.py` | 344 | the widgets' starting values and the menu lists. No logic |
 | `market_data.py` | 401 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe, last hours or between dates |
 | `indicators.py` | 214 | the classic indicators, plus the numpy ATR/EMA core |
 | `indicators_extra.py` | 199 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
@@ -32,9 +32,9 @@ config, panels, tuned_defaults → simulator
 | `confluence.py` | 1444 | the confluence strategy: seven voters on four planes (an eighth, `modello`, out of the default), dynamic threshold |
 | `portfolio.py` | 308 | one capital across several assets: it opens on the first that speaks |
 | `rotation.py` | 214 | cross-sectional rotation: it chooses *which* asset, not *when* |
-| `panels.py` | 1,545 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
+| `panels.py` | 1,550 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
 | `tuned_defaults.py` | 61 | **generated** by `scripts/tune_defaults.py`: measured starting values, per interval |
-| `simulator.py` | 961 | the Streamlit page, two views, plus the batch backtest reached from «ATR Bands» |
+| `simulator.py` | 960 | the Streamlit page, two views, plus the batch backtest reached from «ATR Bands» |
 | `live_bot.py` | 472 | the headless bot that places real orders |
 | `decomposer.py` | 1,667 | a second Streamlit page, from TradingVision: what one pair's candles look like, before any model |
 | `candle_features.py` | 313 | TradingVision's 29 candidate columns, copied unchanged: the decomposer's indicator section reads them |
@@ -43,7 +43,7 @@ config, panels, tuned_defaults → simulator
 | `zone_signals.py` | 202 | the report's Top 10 zones as signals: tail edges from the pair's 2017-2020 store history, which candles fire. The simulator's «Zone Signals» marks them |
 | `swing_structure.py` | 395 | the close's swing hierarchy with no window, every pivot dated from its live confirmation, and Wyckoff's last point of support on it as position changes: the simulator's «Swing Structure (Wyckoff LPS)» |
 | `trade_book.py` | 398 | every «ATR Bands» trade with the bars it lived through: the signal layer, the baseline trace (with the bear-market gate), and one row per trade with ATR₀, the bands at entry and MAE/MFE in ATR₀ units (`atr-bands-exits.md`) |
-| `batch_backtest.py` | 768 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
+| `batch_backtest.py` | 770 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
 | `batch_view.py` | 787 | the page view of the batch backtest, opened from «ATR Bands»: local store or a saved run, heatmaps of every batch, excess bars, the whole run, each batch rebased to 100 with trades and G shading, small multiples, what G blocks, tables |
 | `exit_conditions.py` | 458 | the eleven candidate defensive exits and the bear-market gate, as a registry a bench can sweep. Three order kinds, each with its own fee: market at the next open, stop below, limit above |
 

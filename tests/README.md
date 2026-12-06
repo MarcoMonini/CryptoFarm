@@ -7,6 +7,10 @@
 > `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
 > Counted on 2026-12-06, after the short-history guards.
 
+`conftest.py` replaces the exchange's BTC daily candles for every test: «ATR Bands» on the page has G
+and the Turtle hold on by default and would otherwise ask the exchange on every run. The fake BTC rises
+with a 30-day swing, so G stays open and the Turtle turns on and off.
+
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
 CI runs in and the one whoever has just cloned the repository must be able to run in.
@@ -92,7 +96,8 @@ folded into the exit price, and the windows that tile a period without ever endi
 the trade book agree trade for trade with both on, in all three executions, with and without the
 stop. No entry where G is closed, no target exit where the Turtle is on. The flag turns on at the
 20-day high, holds through a dip and turns off at the 10-day low. A day's flag is read from the next
-day's first bar. The batch backtest's `turtle=True` is the lab's ride. Off by default everywhere. The
+day's first bar. The batch backtest's `turtle=True` is the lab's ride. On by default on the page and in the batch
+backtest, off in the library. The
 page reads the daily candles it is given. Without them G is closed and the page says so, and the
 chart's filter panel appears only when a switch is on.
 

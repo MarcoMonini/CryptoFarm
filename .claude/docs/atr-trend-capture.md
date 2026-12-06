@@ -182,7 +182,9 @@ ETHUSDT 15m, same batches. The flags and G still read BTC's daily bar:
   the store and in 1-month batches (`atr_param_grid.py` already loops them), without touching the
   flag's parameters. The driftless random walk is not the right null here, because the ride's claim
   is about return, not drawdown. The matched-exposure percentile is reported above.
-- **In the page since 2026-12-06, off by default** (§6). The defaults are unchanged.
+- **The page's default since 2026-12-06** (§6, user's decision): «ATR Bands» on the page and in the
+  batch backtest is ATR + G + Turtle with the stop. That is a decision about what to show, not a
+  measurement: the evidence is still the two assets above, and the other 13 symbols remain the test.
 
 ## 5. The four combinations on BTC
 
@@ -206,7 +208,8 @@ because holding a trend sometimes means staying in for the start of the fall, un
 
 ## 6. In the page
 
-Picking «ATR Bands» shows two switches under the defensive stop, both **off by default**:
+Picking «ATR Bands» shows two switches under the defensive stop, both **on by default** since
+2026-12-06 (user: the strategy on the page is ATR + G + Turtle with the stop):
 
 - **Bear-market gate G**: no new entry while BTC's daily close is under its 100-day mean;
 - **Turtle trend hold**: no sale at the upper band while BTC's daily close is in a Turtle trend.
@@ -223,7 +226,11 @@ The two filters reach the strategy as one boolean per bar: `atr_buy_sell_simulat
 tieni=)` in all three executions, and `trade_book.costruisci(regime=, tieni=)` for the batch backtest.
 The flag lives in `exit_conditions` (`turtle_giornaliero`, `bandiera_turtle`, next to `gate_orso`),
 and the lab now uses it too. The batch backtest has `Configurazione.turtle` (the view's «Turtle trend
-hold» checkbox, `--turtle` on the command line), applied to both variants. `tests/test_atr_filters.py`
+hold» checkbox, on by default; `--no-turtle` on the command line turns it off), applied to both
+variants. A run saved before it reads back with `turtle = False`. The library keeps the plain rule
+(`ingresso=None, tieni=None`), so the golden master and the sweeps are unchanged, and
+`scripts/atr_param_grid.py` pins `turtle=False` to stay reproducible. The tests never reach the
+exchange: `tests/conftest.py` fakes BTC's daily candles for every test. `tests/test_atr_filters.py`
 keeps the strategy, the trade book and the lab equal and pins the flag.
 
 The page counts **closed** trades. A trade the Turtle is still riding at the end of the window is not

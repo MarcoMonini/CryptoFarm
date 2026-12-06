@@ -74,11 +74,12 @@ overfitting; the batches are the tool for *comparing with holding*.
    `--stop nessuno` turns it off; the page has the same selector in the parameters box. Both
    variants carry it. A run saved before that date reads back as `stop = None`, because it ran
    without one.
-10. **The Turtle trend hold is an option, off by default** (2026-12-06; `atr-trend-capture.md`).
-   `--turtle`, or the view's «Turtle trend hold» checkbox, suspends the upper-band sale while the
+10. **The Turtle trend hold is on by default** (user, 2026-12-06; `atr-trend-capture.md`).
+   `--no-turtle`, or unticking the view's «Turtle trend hold» checkbox, turns it off. It suspends the upper-band sale while the
    gate reference's daily close is in a Turtle trend (on at the 20-day high, off at the 10-day low).
    Both variants carry it, so `atr` and `atr_g` become ATR + Turtle and ATR + G + Turtle. On the
-   whole BTC 15m store: +1,164% and +2,892%, against +59.5% and +354.1% without it.
+   whole BTC 15m store: +1,164% and +2,892%, against +59.5% and +354.1% without it. A run saved
+   before that date reads back as `turtle = False`.
 
 The baseline parameters are the ones the user froze on 2026-12-03: KAMA 96 (constants 2/30), ATR 32,
 multiplier 3. At 15m that is 24 hours and 8 hours, chosen by calendar duration, not fitted. All of
