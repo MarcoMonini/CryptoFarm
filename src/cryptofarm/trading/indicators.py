@@ -9,7 +9,8 @@ import pandas as pd
 import streamlit as st
 from ta.momentum import KAMAIndicator, RSIIndicator, StochasticOscillator, TSIIndicator
 from ta.trend import EMAIndicator, PSARIndicator
-from ta.volatility import AverageTrueRange
+
+from cryptofarm.trading.indicators_extra import atr_ta
 
 
 # I parametri arrivano dai widget della barra laterale: ogni combinazione e' una voce di
@@ -39,7 +40,9 @@ def add_technical_indicator(
     # reaches; «ATR Bands» dropped its stop on 2026-12-03. It is the slowest column here (a Python
     # loop in `ta`: 26 s over 338,000 bars), so the page asks for it off. The default stays on for
     # the callers that still read it, the golden master and the sweep's column-by-column parity.
-    if con_psar:
+    if con_psar and len(df_copy) == 0:  # `ta`'s PSAR indexes the first bar
+        df_copy["PSAR"] = df_copy["PSARVP"] = pd.Series(dtype=float)
+    elif con_psar:
         sar_indicator = PSARIndicator(
             high=df_copy["High"], low=df_copy["Low"], close=df_copy["Close"], step=step, max_step=max_step
         )
@@ -74,10 +77,7 @@ def add_technical_indicator(
     # df_copy['MACD'] = df_copy['MACD'] / df_copy['Close'] * 100  # normalizzato
 
     # ATR
-    atr_indicator = AverageTrueRange(
-        high=df_copy["High"], low=df_copy["Low"], close=df_copy["Close"], window=atr_window
-    )
-    df_copy["ATR"] = atr_indicator.average_true_range()
+    df_copy["ATR"] = atr_ta(df_copy["High"], df_copy["Low"], df_copy["Close"], atr_window)
 
     # EMA (Media Mobile per le Rolling ATR Bands)
     ema_indicator = EMAIndicator(close=df_copy["Close"], window=ema_window)
