@@ -321,14 +321,15 @@ ATR_BANDS_STOPS = {
 ATR_BANDS_STOP = "atr"
 ATR_STOP_MULTIPLIER = Param(6.0, 1.0, 50.0, 0.5)
 ATR_STOP_PERCENT = Param(5.0, 0.5, 50.0, 0.5)
-# «ATR Bands» filters on BTC's daily bar, off by default: the user switches them on to compare
+# «ATR Bands» filters on BTC's daily bar, **on by default since 2026-12-06** (user): the strategy on the
+# page is ATR + G + Turtle with the defensive stop; the switches turn either off to compare
 # (`.claude/docs/atr-trend-capture.md`). G admits entries only while BTC closes above its 100-day mean;
 # the Turtle hold suspends the upper-band sale while BTC's daily close is in a Turtle trend (on at the
 # 20-day high, off at the 10-day low). On BTC 15m since 2017, 3-month batches, with the stop: ATR
 # +59.5% DD 75.7%, + G +354% DD 57.1%, + Turtle +1,164% DD 71.7%, + both +2,892% DD 53.0%. A candidate:
 # chosen on the same store. The daily candles of `ATR_FILTER_REFERENCE` are fetched only when one is on.
-ATR_BANDS_G = False
-ATR_BANDS_TURTLE = False
+ATR_BANDS_G = True
+ATR_BANDS_TURTLE = True
 ATR_FILTER_REFERENCE = "BTCUSDT"
 ATR_FILTER_WARMUP_DAYS = 150  # daily history before the first candle: G's 100-day mean, with margin
 

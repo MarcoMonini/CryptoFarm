@@ -110,13 +110,22 @@ def test_the_batch_backtest_turtle_is_the_labs_ride() -> None:
     lab = bb.esegui(cfg, candele, giornaliere, libro=libro)
     colonne = ["variante", "durata_mesi", "strategia_composta_%", "dd_max_%", "n_trade"]
     assert ris.sintesi[colonne].equals(lab.sintesi[colonne])
-    assert not ris.sintesi.equals(bb.esegui(bb.Configurazione(controlli=0), candele, giornaliere).sintesi)
+    assert not ris.sintesi.equals(bb.esegui(bb.Configurazione(controlli=0, turtle=False), candele, giornaliere).sintesi)
 
 
-def test_off_by_default_everywhere() -> None:
-    assert config.ATR_BANDS_G is False and config.ATR_BANDS_TURTLE is False
-    assert bb.Configurazione().turtle is False
+def test_on_by_default_on_the_page_and_in_the_batch_off_in_the_library() -> None:
+    """The user's decision of 2026-12-06: «ATR Bands» is ATR + G + Turtle with the stop. The library keeps
+    the plain rule, so the golden master and the sweeps are unchanged."""
+    import inspect
+
+    from cryptofarm.trading import panels
+
+    assert config.ATR_BANDS_G is True and config.ATR_BANDS_TURTLE is True
+    assert panels.valori_predefiniti()["ATR_BANDS_G"] and panels.valori_predefiniti()["ATR_BANDS_TURTLE"]
+    assert bb.Configurazione().turtle is True
     assert bb.Configurazione.da_dict({"simbolo": "BTCUSDT"}).turtle is False  # runs saved before it
+    firma = inspect.signature(strategies.atr_buy_sell_simulation).parameters
+    assert firma["ingresso"].default is None and firma["tieni"].default is None
 
 
 def _quindici_minuti(giorni: int = 60) -> pd.DataFrame:

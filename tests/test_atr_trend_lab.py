@@ -24,7 +24,7 @@ from tests.test_batch_backtest import _candele
 def test_the_hook_with_the_library_book_changes_nothing() -> None:
     candele = _candele(giorni=300)
     giornaliere = resample_klines(candele, "1d")
-    cfg = bb.Configurazione(controlli=0)
+    cfg = bb.Configurazione(controlli=0, turtle=False)
 
     def libro(frame, seg, regime):
         return percorso(frame, seg, regime, Regola(stop_k=cfg.stop_atr))

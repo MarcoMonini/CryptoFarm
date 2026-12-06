@@ -95,7 +95,8 @@ class Configurazione:
     stop_percent: float = 5.0
     # The Turtle trend hold (`.claude/docs/atr-trend-capture.md`): while the reference's daily close
     # flag (20-day high on, 10-day low off) is on, the upper band does not sell. Applies to both variants.
-    turtle: bool = False
+    # On by default since 2026-12-06 (user): «ATR Bands» is ATR + G + Turtle with the stop.
+    turtle: bool = True
     commissione: float | None = None  # per leg, %; None = the execution's own (maker, taker on close)
     controlli: int = 200  # block shifts of the matched-exposure control, per batch
     seme: int = 0
@@ -143,6 +144,7 @@ class Configurazione:
     def da_dict(cls, d: dict) -> Configurazione:
         noti = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         noti.setdefault("stop", None)  # a run saved before the stop existed ran without it
+        noti.setdefault("turtle", False)  # and one saved before the Turtle hold ran without that
         if "durate" in noti:
             noti["durate"] = tuple(noti["durate"])
         return cls(**noti)

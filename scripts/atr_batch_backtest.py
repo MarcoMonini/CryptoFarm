@@ -57,7 +57,12 @@ def argomenti(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--stop-atr", type=float, default=base.stop_atr, help="k of the ATR stop")
     p.add_argument("--stop-percent", type=float, default=base.stop_percent, help="p of the % stop")
-    p.add_argument("--turtle", action="store_true", help="hold past the upper band while BTC's daily Turtle flag is on")
+    p.add_argument(
+        "--turtle",
+        action=argparse.BooleanOptionalAction,
+        default=base.turtle,
+        help="hold past the upper band while BTC's daily Turtle flag is on (default on; --no-turtle turns it off)",
+    )
     p.add_argument("--gate-sma", type=int, default=base.gate_media, help="days of the gate's daily mean")
     p.add_argument("--gate-symbol", default=base.gate_riferimento, help="the gate's daily reference")
     p.add_argument("--fee", type=float, default=None, help="fee per leg in %%, overriding the execution's own")

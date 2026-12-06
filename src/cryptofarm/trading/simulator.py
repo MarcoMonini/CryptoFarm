@@ -250,8 +250,6 @@ def trading_analysis(
         # -- e si aggiunge a qualunque vista: serve a vedere su queste candele quale numero il
         # modello impara a prevedere, non a decidere niente.
         indicatori = (*indicatori, "etichetta_swing")
-    if strategia == config.ATR_BANDS_STRATEGY and (valori.get("ATR_BANDS_G") or valori.get("ATR_BANDS_TURTLE")):
-        indicatori = (*indicatori, "filtri_atr")
     if valori.get("MOSTRA_PREVISIONE"):
         # Stessa idea, altra domanda: qui si vede cio' che il modello **prevede** accanto a cio'
         # che gli e' stato insegnato, nella stessa unita' e sullo stesso asse.
@@ -746,7 +744,8 @@ if __name__ == "__main__":
             "lowest of 10; while on, the upper band does not sell and the trade rides until the defensive stop or "
             "the first band touch after it turns off. Entries and the stop are not touched. On BTC 15m since 2017, "
             "3-month batches, with the stop: ATR +59%, DD 76% · + G +354%, DD 57% · + Turtle +1,164%, DD 72% · "
-            "both +2,892%, DD 53% (buy & hold +556%). Turtle is a **candidate**: chosen on that same history. "
+            "both +2,892%, DD 53% (buy & hold +556%). Both are on by default; the Turtle was chosen on that same "
+            "history and confirmed on ETH. "
             f"They need {config.ATR_FILTER_WARMUP_DAYS} days of daily candles before the first one, fetched on "
             "their own; G is closed and Turtle off until they exist."
         )

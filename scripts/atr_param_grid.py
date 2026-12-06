@@ -63,6 +63,7 @@ def _simbolo(simbolo: str, a: argparse.Namespace, store: Path | None) -> tuple[p
         controlli=a.controls,
         riscaldamento=riscaldamento,
         stop=None,  # the grid of 2026-12-04 ran before the defensive stop existed: keep it reproducible
+        turtle=False,  # and before the Turtle hold
     )
     candele, giornaliere = bb.carica_dati(base, store)
     batch, sintesi = [], []
