@@ -421,6 +421,38 @@ def gate_orso(
     return np.nan_to_num(acceso, nan=0.0) > 0.5
 
 
+def turtle_giornaliero(chiuse: pd.Series, alto: int = 20, basso: int = 10) -> pd.Series:
+    """The Turtle trend flag on daily closes: on at the highest close of `alto` days (today's
+    included), off at the lowest close of `basso` days, unchanged in between.
+
+    The two windows are the flag's hysteresis: one bad day does not switch it off, it takes the
+    lowest close in ten. Before `alto` closes exist it is off. `.claude/docs/atr-trend-capture.md`.
+    """
+    valori = chiuse.to_numpy(dtype=float)
+    massimo = chiuse.rolling(alto).max().to_numpy()
+    minimo = chiuse.rolling(basso).min().to_numpy()
+    acceso = np.zeros(len(valori), dtype=bool)
+    stato = False
+    for i, x in enumerate(valori):
+        if not stato and x >= massimo[i]:
+            stato = True
+        elif stato and x <= minimo[i]:
+            stato = False
+        acceso[i] = stato
+    return pd.Series(acceso, index=chiuse.index)
+
+
+def bandiera_turtle(indice: pd.DatetimeIndex, giornaliere: pd.DataFrame, alto: int = 20, basso: int = 10) -> np.ndarray:
+    """The Turtle flag of `turtle_giornaliero`, read at each bar's open on the last closed daily bar.
+
+    The same route as `gate_orso`. While it is on, «ATR Bands» does not sell at the upper band: the
+    trade is held until the defensive stop or the first band touch after the flag turns off.
+    """
+    acceso = turtle_giornaliero(giornaliere["Close"], alto, basso)
+    letto = align_to_lower(acceso.astype(float), giornaliere.index, "1d", pd.DatetimeIndex(indice))
+    return np.nan_to_num(letto, nan=0.0) > 0.5
+
+
 def giornaliere_di_riferimento(simbolo: str = "BTCUSDT") -> pd.DataFrame:
     """BTC's daily candles from the store, the reference the gate reads. On BTC it is the asset itself."""
     return load_klines(simbolo, "1d")

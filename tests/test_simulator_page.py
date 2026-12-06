@@ -407,3 +407,51 @@ def test_la_pagina_regge_poche_candele_o_nessuna(pagina: AppTest, candele: int) 
         assert not pagina.exception, (strategia, pagina.exception)
     if candele == 0:
         assert any("No candles for this symbol and range" in w.value for w in pagina.warning)
+
+
+def _giornaliere_in_salita(asset: str, interval: str, start_date: str, end_date: str) -> tuple:
+    """The exchange's BTC daily candles, replaced: a steady rise, so G is open and the Turtle on."""
+    assert (asset, interval) == (config.ATR_FILTER_REFERENCE, "1d")
+    giorni = pd.date_range(pd.Timestamp(start_date), pd.Timestamp(end_date), freq="1D", name="Open time")
+    close = 20_000 * 1.004 ** np.arange(len(giorni))
+    return pd.DataFrame({"Open": close, "High": close, "Low": close, "Close": close, "Volume": 1.0}, index=giorni), 0
+
+
+def _rifiuto(**_kw) -> tuple:
+    raise RuntimeError("exchange refused")
+
+
+@pytest.mark.parametrize("sorgente", [_giornaliere_in_salita, _rifiuto])
+def test_i_filtri_g_e_turtle_delle_bande_atr(monkeypatch, sorgente) -> None:
+    """The two switches start off, carry the interval in their key, and the page runs with them on —
+    and, when the exchange refuses the daily candles, says so and opens no trade instead of failing."""
+    monkeypatch.setattr(market_data, "get_market_data_between_dates", sorgente)
+    prova = AppTest.from_file(PAGINA, default_timeout=120)
+    prova.run()
+    rng = np.random.default_rng(9)
+    percorso = 30_000 * np.exp(np.cumsum(rng.normal(0, 0.01 / np.sqrt(12), 3000 * 12))).reshape(3000, 12)
+    apertura = np.r_[30_000.0, percorso[:-1, -1]]
+    prova.session_state["df"] = pd.DataFrame(
+        {
+            "Open": apertura,
+            "High": np.maximum(percorso.max(axis=1), apertura),
+            "Low": np.minimum(percorso.min(axis=1), apertura),
+            "Close": percorso[:, -1],
+            "Volume": 1.0,
+        },
+        index=pd.date_range("2025-01-01", periods=3000, freq="15min"),
+    )
+    next(box for box in prova.selectbox if box.label == "Strategy").set_value("ATR Bands").run()
+    intervallo = next(box for box in prova.selectbox if box.label == "Candle interval").value
+    rifiutato = sorgente is _rifiuto
+    for etichetta, chiave in (("Bear-market gate G", "atr_g"), ("Turtle trend hold", "atr_turtle")):
+        interruttore = next(t for t in prova.toggle if t.label == etichetta)
+        assert interruttore.key == f"{chiave}_{intervallo}" and interruttore.value is False
+        interruttore.set_value(True).run()
+        assert not prova.exception
+        assert any("G stays closed" in w.value for w in prova.warning) == rifiutato
+        if chiave == "atr_g":  # G alone: the rising BTC keeps it open; refused, it stays closed
+            scambi = [m for m in prova.metric if m.label == "Trades"]
+            assert (not scambi) if rifiutato else int(scambi[0].value) > 0
+    # With the Turtle on for the whole fake rise the one trade rides to the end and never closes: the
+    # page counts closed trades, so there is nothing to assert on their number beyond running.

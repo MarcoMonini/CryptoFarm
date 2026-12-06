@@ -30,7 +30,7 @@ import pandas as pd
 
 from cryptofarm.trading import batch_backtest as bb
 from cryptofarm.trading import trade_book as tb
-from cryptofarm.trading.exit_conditions import gate_orso
+from cryptofarm.trading.exit_conditions import gate_orso, turtle_giornaliero
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.pnl import FEE_PERCENT, TAKER_FEE_PERCENT
 
@@ -330,15 +330,7 @@ def bandiere_giornaliere(d: pd.DataFrame) -> pd.DataFrame:
     from cryptofarm.trading.indicators_extra import ExtraCache
 
     c = d["Close"]
-    alto, basso = c.rolling(20).max(), c.rolling(10).min()
-    turtle = np.zeros(len(c), dtype=bool)
-    stato = False
-    for i, (x, hi, lo) in enumerate(zip(c.to_numpy(), alto.to_numpy(), basso.to_numpy())):
-        if not stato and x >= hi:
-            stato = True
-        elif stato and x <= lo:
-            stato = False
-        turtle[i] = stato
+    turtle = turtle_giornaliero(c).to_numpy()  # the library's flag, the one the page and the batch read
     e20, e50 = c.ewm(span=20, adjust=False).mean(), c.ewm(span=50, adjust=False).mean()
     adx = pd.Series(ExtraCache(d).adx(14), index=d.index)
     stack = (c > e20) & (e20 > e50) & (e20 > e20.shift(1)) & (adx > 25)

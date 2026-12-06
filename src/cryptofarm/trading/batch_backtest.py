@@ -45,7 +45,7 @@ import pandas as pd
 
 from cryptofarm import paths
 from cryptofarm.trading import trade_book as tb
-from cryptofarm.trading.exit_conditions import gate_orso
+from cryptofarm.trading.exit_conditions import bandiera_turtle, gate_orso
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.pnl import TAKER_FEE_PERCENT, batch_estesi, drawdown
 from cryptofarm.trading.strategies import ATR_BANDS_EXECUTIONS, ATR_BANDS_STOPS
@@ -93,6 +93,9 @@ class Configurazione:
     stop: str | None = "atr"
     stop_atr: float = 6.0
     stop_percent: float = 5.0
+    # The Turtle trend hold (`.claude/docs/atr-trend-capture.md`): while the reference's daily close
+    # flag (20-day high on, 10-day low off) is on, the upper band does not sell. Applies to both variants.
+    turtle: bool = False
     commissione: float | None = None  # per leg, %; None = the execution's own (maker, taker on close)
     controlli: int = 200  # block shifts of the matched-exposure control, per batch
     seme: int = 0
@@ -243,6 +246,15 @@ def descrivi_stop(cfg: Configurazione) -> str:
     return f"a close under {livello}, sold at the next open, entries disarmed until a high reaches KAMA"
 
 
+def descrivi_turtle(cfg: Configurazione) -> str:
+    if not cfg.turtle:
+        return "off"
+    return (
+        f"no sale at the upper band while {cfg.gate_riferimento}'s daily Turtle flag "
+        "(20-day high / 10-day low) is on"
+    )
+
+
 def _equity(chiusure: np.ndarray, trades: pd.DataFrame, commissioni: tuple[float, float, float]) -> np.ndarray:
     """Account value at every bar's close, from WALLET, all in on every trade.
 
@@ -343,6 +355,7 @@ def esegui(
     indice = frame.index
     chiusure = frame["Close"].to_numpy(dtype=float)
     gate = gate_orso(indice, giornaliere, media=cfg.gate_media) if gate_disponibile else np.zeros(n, dtype=bool)
+    tieni = bandiera_turtle(indice, giornaliere) if cfg.turtle and gate_disponibile else None
 
     seg = tb.segnali(frame, esecuzione=cfg.esecuzione, **cfg.argomenti)
     ammessa = seg.entrata.copy()
@@ -364,6 +377,7 @@ def esegui(
                 stop=cfg.stop,
                 stop_atr=cfg.stop_atr,
                 stop_percent=cfg.stop_percent,
+                tieni=tieni,
                 **cfg.argomenti,
             ).trades
         t["netto_%"] = _netti(t, commissioni)
@@ -695,6 +709,7 @@ def rapporto(ris: Risultato) -> str:
         f"- strategy: «ATR Bands», execution `{cfg.esecuzione}`, KAMA {cfg.kama_window} "
         f"({cfg.kama_pow1}/{cfg.kama_pow2}), ATR {cfg.atr_window} × {cfg.atr_multiplier}",
         f"- defensive stop: {descrivi_stop(cfg)}",
+        f"- Turtle trend hold: {descrivi_turtle(cfg)}",
         "- fees per leg: {entrata}% entry, {uscita}% exit at the target, {aperta_alla_fine}% on a stop or a trade "
         "still open at the end".format(**meta["commissioni_percento"]),
         f"- first bar a trade may open on: {meta['primo_trade_possibile']}",

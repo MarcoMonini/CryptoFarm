@@ -434,7 +434,7 @@ def _numero(etichetta: str, valore, minimo, massimo, passo, chiave: str, conteni
     )
 
 
-PARAMETRI_ATR = ("kama", "pow1", "pow2", "atr", "molt", "stop", "stop_k", "stop_p")
+PARAMETRI_ATR = ("kama", "pow1", "pow2", "atr", "molt", "stop", "stop_k", "stop_p", "turtle")
 STOP = {None: "Off", "atr": "Close under KAMA − k·ATR", "percentuale": "Close p% under the entry"}
 
 
@@ -529,6 +529,13 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
             else base.stop_percent
         )
         st.caption("A close under the level sells at the next open (taker); no entry until a high reaches KAMA.")
+        turtle = st.checkbox(
+            "Turtle trend hold",
+            value=base.turtle,
+            key=CHIAVE + "turtle",
+            help="While the reference's daily close is in a Turtle trend (on at the 20-day high, off at the 10-day "
+            "low) the upper band does not sell: the trade rides until the stop or the first band touch after.",
+        )
     with st.sidebar.expander("Gate G, fees and control", expanded=False):
         media = _numero("G: daily mean (days)", base.gate_media, 5, 400, 5, "media")
         riferimento = st.selectbox(
@@ -560,6 +567,7 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
             stop=stop,
             stop_atr=float(stop_k),
             stop_percent=float(stop_p),
+            turtle=bool(turtle),
             gate_media=int(media),
             gate_riferimento=riferimento,
             commissione=fee,
@@ -581,7 +589,8 @@ def riepilogo(ris: bb.Risultato) -> None:
         f"{meta['run_da'][:16]} → {meta['run_a'][:16]} · {meta['barre']:,} bars · «ATR Bands» "
         f"{ETICHETTE_ESECUZIONE[cfg.esecuzione].lower()}, KAMA {cfg.kama_window} ({cfg.kama_pow1}/{cfg.kama_pow2}), "
         f"ATR {cfg.atr_window} × {cfg.atr_multiplier} · G: {cfg.gate_riferimento} daily close above its "
-        f"{cfg.gate_media}-day mean · {_commissioni(meta)}" + (f" · saved in `{ris.cartella}`" if ris.cartella else "")
+        f"{cfg.gate_media}-day mean · Turtle hold {'on' if cfg.turtle else 'off'} · "
+        f"{_commissioni(meta)}" + (f" · saved in `{ris.cartella}`" if ris.cartella else "")
     )
     if not meta.get("gate_disponibile", True):
         st.warning(

@@ -419,6 +419,25 @@ INDICATORI: dict[str, Indicatore] = {
         tracce=(Traccia("Stop_Band", "Defensive stop (KAMA − k·ATR)", ARANCIO_SCURO, tratteggio="dot", larghezza=1.3),),
         condizionale=True,
     ),
+    "filtri_atr": Indicatore(
+        # When «ATR Bands»' two daily filters are on: G (entries admitted) and the Turtle hold (no sale at
+        # the upper band). A timeline, each filter its own row, drawn only where it is on: without it a
+        # missing entry or a band touch that does not sell cannot be explained from the chart. Added by
+        # the page only when a switch is on; the arrays come from `simulator.filtri_atr`.
+        etichetta="ATR Bands filters",
+        parametri=(),
+        pannello="Filters: G (1) · Turtle hold (2)",
+        serie=lambda df, cache, valori: {
+            nome: pd.Series(np.where(np.asarray(valori[chiave], dtype=bool), livello, np.nan), index=df.index)
+            for nome, chiave, livello in (("filtro_g", "ATR_INGRESSO", 1.0), ("filtro_turtle", "ATR_TIENI", 2.0))
+            if valori.get(chiave) is not None
+        },
+        tracce=(
+            Traccia("filtro_g", "G open: entries admitted", BLU, larghezza=6.0, condizionale=True),
+            Traccia("filtro_turtle", "Turtle on: no sale at the band", ACQUA, larghezza=6.0, condizionale=True),
+        ),
+        condizionale=True,
+    ),
     "pivot_struttura": Indicatore(
         # The pivots of the traded level where they happened, which is hindsight: the strategy reads each
         # one only from the bar it was confirmed on, often a leg later. Open shapes, so they do not read
@@ -938,6 +957,8 @@ STRATEGIE: dict[str, Strategia] = {
             stop=None if v["ATR_BANDS_STOP"] == "nessuno" else str(v["ATR_BANDS_STOP"]),
             stop_atr=float(v["ATR_STOP_MULTIPLIER"]),
             stop_percent=float(v["ATR_STOP_PERCENT"]),
+            ingresso=v.get("ATR_INGRESSO"),
+            tieni=v.get("ATR_TIENI"),
         ),
         note="Buys when the low reaches the lower band, sells when the high reaches the upper one. "
         "The defensive stop is on by default: a close under KAMA − 6·ATR sells at the next open and no "
@@ -1201,6 +1222,7 @@ PANORAMICA_ESCLUSI = (
     "bande_kama",
     "etichetta_swing",
     "previsione_ingresso",
+    "filtri_atr",
     # The structure's pivots belong to its strategy: in the overview they would be a second set of
     # swing highs and lows next to the window-based ones.
     "pivot_struttura",
@@ -1308,6 +1330,8 @@ def valori_predefiniti(strategia: str = "", intervallo: str = "", modalita: str 
     valori["REQUIRE_CLOUD"] = config.REQUIRE_CLOUD
     valori["ATR_BANDS_EXECUTION"] = config.ATR_BANDS_EXECUTION
     valori["ATR_BANDS_STOP"] = config.ATR_BANDS_STOP
+    valori["ATR_BANDS_G"] = config.ATR_BANDS_G
+    valori["ATR_BANDS_TURTLE"] = config.ATR_BANDS_TURTLE
     for nome in ("SWING_CHOCH", "SWING_ALIGNED", "SWING_SHORT"):
         valori[nome] = getattr(config, nome)
     if strategia and intervallo:

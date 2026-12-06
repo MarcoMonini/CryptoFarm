@@ -184,7 +184,10 @@ def traccia(seg: Segnali, regime: np.ndarray | None = None) -> list[tuple[int, i
 
 
 def traccia_difesa(
-    seg: Segnali, guardia: _StopDifensivo, regime: np.ndarray | None = None
+    seg: Segnali,
+    guardia: _StopDifensivo | None,
+    regime: np.ndarray | None = None,
+    tieni: np.ndarray | None = None,
 ) -> list[tuple[int, int, bool]]:
     """`traccia` with the defensive stop: `(entry bar, exit bar, by the stop)`, the exit `-1` when open.
 
@@ -192,8 +195,11 @@ def traccia_difesa(
     in `strategies.atr_buy_sell_simulation`: a stop decided at the previous close fills at the open;
     then a base entry if flat, armed and admitted (never on the bar of an exit); then the target on a
     bar after the entry; then, at the close, the re-arm and the stop.
+
+    `guardia` None is no stop. `tieni` is the Turtle flag: where True the target does not sell.
     """
     n = len(seg.entrata)
+    vende = np.ones(n, dtype=bool) if tieni is None else ~np.asarray(tieni, dtype=bool)
     ammessa = seg.entrata if regime is None else (seg.entrata & np.asarray(regime, dtype=bool))
     trades: list[tuple[int, int, bool]] = []
     b, dentro, pendente = -1, False, False
@@ -202,12 +208,13 @@ def traccia_difesa(
         if pendente:
             trades.append((b, k, True))
             dentro, pendente, uscito = False, False, True
-        if not dentro and not uscito and guardia.armato and ammessa[k]:
+        if not dentro and not uscito and (guardia is None or guardia.armato) and ammessa[k]:
             b, dentro = k, True
-        elif dentro and k > b and seg.uscita[k]:
+        elif dentro and k > b and seg.uscita[k] and vende[k]:
             trades.append((b, k, False))
             dentro = False
-        pendente = guardia.fine_barra(k, dentro, float(seg.prezzo_entrata[b]) if dentro else 0.0)
+        if guardia is not None:
+            pendente = guardia.fine_barra(k, dentro, float(seg.prezzo_entrata[b]) if dentro else 0.0)
     if dentro:
         trades.append((b, -1, False))
     return trades
@@ -289,22 +296,24 @@ def costruisci(
     stop: str | None = None,
     stop_atr: float = 6.0,
     stop_percent: float = 4.0,
+    tieni: np.ndarray | None = None,
     **parametri,
 ) -> TradeBook:
     """F + S + T for one configuration. `parametri` are the indicator and execution parameters.
 
     `stop` is the defensive stop of `strategies._StopDifensivo`; its exits are `motivo_uscita = "stop"`,
     filled at the open of the bar after the deciding close. They and a trade still open at the end pay
-    the taker fee on the exit in `netto_%`.
+    the taker fee on the exit in `netto_%`. `tieni` is the Turtle flag (`traccia_difesa`).
     """
     if seg is None:
         seg = segnali(frame, **parametri)
     rif = riferimenti(frame)
     n = rif.n
-    if stop is None:
+    if stop is None and tieni is None:
         coppie = [(b, x, False) for b, x in traccia(seg, regime)]
     else:
-        coppie = traccia_difesa(seg, _StopDifensivo(frame, stop, stop_atr, stop_percent), regime)
+        guardia = None if stop is None else _StopDifensivo(frame, stop, stop_atr, stop_percent)
+        coppie = traccia_difesa(seg, guardia, regime, tieni)
     commissione = COMMISSIONE_ESECUZIONE[seg.esecuzione] / 100.0
     regime_array = None if regime is None else np.asarray(regime, dtype=bool)
 

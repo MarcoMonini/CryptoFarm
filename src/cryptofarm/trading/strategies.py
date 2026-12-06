@@ -493,6 +493,8 @@ def atr_buy_sell_simulation(
     stop: str | None = None,
     stop_atr: float = 6.0,
     stop_percent: float = 4.0,
+    ingresso: np.ndarray | None = None,
+    tieni: np.ndarray | None = None,
 ):
     """«ATR Bands»: buy at the lower band `KAMA - k*ATR`, sell at the upper band `KAMA + k*ATR`.
 
@@ -522,6 +524,17 @@ def atr_buy_sell_simulation(
     measured worse than none (`.claude/docs/backtest-strategie.md` §4, and `atr-ride-exit.md`
     §2 D). Entry and exit never fall on the same bar: a stop decided at a close fills at the next
     open, and its sell signal carries the reason as a third element.
+
+    Two filters, one boolean per bar each, computed by the caller on the daily bar
+    (`exit_conditions.gate_orso`, `exit_conditions.bandiera_turtle`):
+
+    - `ingresso` is the bear-market gate **G**: where it is False no new trade is opened. It does not
+      touch exits: a trade already open runs on;
+    - `tieni` is the **Turtle** trend flag: where it is True the upper band does not sell, so the trade
+      rides the trend until the defensive stop or the first band touch after the flag turns off. It
+      does not touch entries or the stop (`.claude/docs/atr-trend-capture.md`).
+
+    `None` for either is the plain rule.
     """
     if esecuzione not in ATR_BANDS_EXECUTIONS:
         raise ValueError(f"esecuzione must be one of {ATR_BANDS_EXECUTIONS}, not {esecuzione!r}")
@@ -552,8 +565,15 @@ def atr_buy_sell_simulation(
         holding, pendente, last_signal_candle_index = False, False, i
         return True
 
-    def _armato() -> bool:
-        return guardia is None or guardia.armato
+    ammesso = None if ingresso is None else np.asarray(ingresso, dtype=bool)
+    tenuto = None if tieni is None else np.asarray(tieni, dtype=bool)
+
+    def _armato(i: int) -> bool:
+        """Armed by the stop and admitted by G: the two conditions an entry needs beyond the band."""
+        return (guardia is None or guardia.armato) and (ammesso is None or bool(ammesso[i]))
+
+    def _vende(i: int) -> bool:
+        return tenuto is None or not tenuto[i]
 
     def _fine_barra(i: int) -> None:
         nonlocal pendente
@@ -568,11 +588,11 @@ def atr_buy_sell_simulation(
         upper_band = df["Upper_Band"].to_numpy(dtype=float)
         for i in range(1, len(df)):
             _stop_in_apertura(i)
-            if not holding and last_signal_candle_index != i and _armato() and lows[i] <= lower_band[i]:
+            if not holding and last_signal_candle_index != i and _armato(i) and lows[i] <= lower_band[i]:
                 buy_signals.append((index[i], float(closes[i])))
                 holding = True
                 last_signal_candle_index = i
-            if holding and last_signal_candle_index != i and highs[i] >= upper_band[i]:
+            if holding and last_signal_candle_index != i and _vende(i) and highs[i] >= upper_band[i]:
                 sell_signals.append((index[i], float(closes[i])))
                 holding = False
                 last_signal_candle_index = i
@@ -588,11 +608,11 @@ def atr_buy_sell_simulation(
         for i in range(1, len(df)):
             _stop_in_apertura(i)
             lower, upper = lower_band[i - 1], upper_band[i - 1]
-            if not holding and last_signal_candle_index != i and _armato() and lows[i] <= lower:
+            if not holding and last_signal_candle_index != i and _armato(i) and lows[i] <= lower:
                 buy_signals.append((index[i], float(min(opens[i], lower))))
                 holding = True
                 last_signal_candle_index = i
-            if holding and last_signal_candle_index != i and highs[i] >= upper:
+            if holding and last_signal_candle_index != i and _vende(i) and highs[i] >= upper:
                 sell_signals.append((index[i], float(max(opens[i], upper))))
                 holding = False
                 last_signal_candle_index = i
@@ -604,13 +624,13 @@ def atr_buy_sell_simulation(
         _fine_barra(i)
     for i in range(live.first, len(df)):
         _stop_in_apertura(i)
-        if not holding and last_signal_candle_index != i and _armato():
+        if not holding and last_signal_candle_index != i and _armato(i):
             price = live.buy_price(i)
             if price is not None:
                 buy_signals.append((index[i], price))
                 holding = True
                 last_signal_candle_index = i
-        if holding and last_signal_candle_index != i:
+        if holding and last_signal_candle_index != i and _vende(i):
             price = live.sell_price(i)
             if price is not None:
                 sell_signals.append((index[i], price))

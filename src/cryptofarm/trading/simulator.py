@@ -15,6 +15,7 @@ from cryptofarm.ml.trainer import (
 )
 from cryptofarm.paths import MODELS_DIR
 from cryptofarm.trading import batch_view, config, confluence, panels, rotation_view, swing_structure, zone_signals
+from cryptofarm.trading.exit_conditions import bandiera_turtle, gate_orso
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.indicators_extra import ExtraCache
 from cryptofarm.trading.market_data import (
@@ -70,6 +71,56 @@ def available_strategies(model) -> list[str]:
 # Below this many candles most indicators are still filling their window, and an empty trade list
 # says more about the history than about the strategy: the page says so.
 POCHE_CANDELE = 200
+
+
+def giornaliere_filtri(indice: pd.DatetimeIndex) -> pd.DataFrame | None:
+    """BTC's daily candles from `ATR_FILTER_WARMUP_DAYS` before the first bar to the last one, or None.
+
+    Both ends are whole days, so the cache key changes once a day and not with every fetch. The daily
+    bar still forming is harmless: the filters read a daily bar only from the moment it closes.
+    """
+    da = (indice[0] - pd.Timedelta(days=config.ATR_FILTER_WARMUP_DAYS)).normalize()
+    a = indice[-1].normalize() + pd.Timedelta(days=1)
+    try:
+        giornaliere, _ = get_market_data_between_dates(
+            asset=config.ATR_FILTER_REFERENCE, interval="1d", start_date=str(da), end_date=str(a)
+        )
+    except Exception:  # noqa: BLE001 -- the exchange refusing must not take the page down with it
+        return None
+    return None if giornaliere is None or giornaliere.empty else giornaliere
+
+
+def filtri_atr(df: pd.DataFrame, valori: dict) -> str:
+    """«ATR Bands»' daily filters as one boolean per bar, written into `valori` for the strategy.
+
+    `ATR_INGRESSO` is G (entries admitted), `ATR_TIENI` the Turtle hold (no sale at the band); a filter
+    switched off stays None, which is the plain rule. The daily candles come from
+    `valori["GIORNALIERE_FILTRI"]` when the caller gives them (the tests), else from the exchange. Returns a
+    warning for the page, empty when there is nothing to say. Without the daily candles G is closed (the
+    gate abstains, so no trade opens) and the Turtle is off: the page says so instead of guessing.
+    """
+    usa_g, usa_turtle = bool(valori.get("ATR_BANDS_G")), bool(valori.get("ATR_BANDS_TURTLE"))
+    valori["ATR_INGRESSO"] = valori["ATR_TIENI"] = None
+    if not (usa_g or usa_turtle) or df.empty:
+        return ""
+    giornaliere = valori.get("GIORNALIERE_FILTRI")
+    if giornaliere is None:
+        giornaliere = giornaliere_filtri(pd.DatetimeIndex(df.index))
+    if giornaliere is None or giornaliere.empty:
+        n = len(df)
+        valori["ATR_INGRESSO"] = np.zeros(n, dtype=bool) if usa_g else None
+        valori["ATR_TIENI"] = np.zeros(n, dtype=bool) if usa_turtle else None
+        return (
+            f"No {config.ATR_FILTER_REFERENCE} daily candles from the exchange: "
+            + ("G stays closed, so no trade opens. " if usa_g else "")
+            + ("The Turtle hold stays off." if usa_turtle else "")
+        )
+    indice = pd.DatetimeIndex(df.index)
+    if usa_g:
+        valori["ATR_INGRESSO"] = gate_orso(indice, giornaliere, media=100)
+    if usa_turtle:
+        valori["ATR_TIENI"] = bandiera_turtle(indice, giornaliere)
+    return ""
 
 
 def trading_analysis(
@@ -158,6 +209,9 @@ def trading_analysis(
     # eseguiva niente e nessuno se ne accorgeva, perche' una stringa che non corrisponde a nulla
     # non e' un errore. Ora una voce senza riga nel registro non arriva nemmeno al menu, e un
     # test lo verifica.
+    avviso_filtri = filtri_atr(df, valori) if strategia == config.ATR_BANDS_STRATEGY else ""
+    if avviso_filtri and show:
+        st.warning(avviso_filtri)
     cache = ExtraCache(df)
     voce = panels.STRATEGIE.get(strategia)
     if voce is None:
@@ -196,6 +250,8 @@ def trading_analysis(
         # -- e si aggiunge a qualunque vista: serve a vedere su queste candele quale numero il
         # modello impara a prevedere, non a decidere niente.
         indicatori = (*indicatori, "etichetta_swing")
+    if strategia == config.ATR_BANDS_STRATEGY and (valori.get("ATR_BANDS_G") or valori.get("ATR_BANDS_TURTLE")):
+        indicatori = (*indicatori, "filtri_atr")
     if valori.get("MOSTRA_PREVISIONE"):
         # Stessa idea, altra domanda: qui si vede cio' che il modello **prevede** accanto a cio'
         # che gli e' stato insegnato, nella stessa unita' e sullo stesso asse.
@@ -671,6 +727,28 @@ if __name__ == "__main__":
             "with the gate G: KAMA − 6·ATR took the total from +57% to +68% and the drawdown from 38% to 25%; "
             "no fixed % from 3 to 6 did better. The page charges every leg the same fee, so the stop's "
             "taker cost is not in the numbers below."
+        )
+        valori["ATR_BANDS_G"] = st.sidebar.toggle(
+            "Bear-market gate G",
+            value=bool(iniziali["ATR_BANDS_G"]),
+            key=f"atr_g_{interval}",
+            help="No new entry while BTC's daily close is under its 100-day mean. Open trades are not touched.",
+        )
+        valori["ATR_BANDS_TURTLE"] = st.sidebar.toggle(
+            "Turtle trend hold",
+            value=bool(iniziali["ATR_BANDS_TURTLE"]),
+            key=f"atr_turtle_{interval}",
+            help="While BTC's daily close is in a Turtle trend the upper band does not sell.",
+        )
+        st.sidebar.caption(
+            "Both read **BTC's daily close**, the last one closed, whatever the asset. **G** blocks new entries "
+            "while BTC is under its 100-day mean. **Turtle** turns on at the highest close of 20 days and off at the "
+            "lowest of 10; while on, the upper band does not sell and the trade rides until the defensive stop or "
+            "the first band touch after it turns off. Entries and the stop are not touched. On BTC 15m since 2017, "
+            "3-month batches, with the stop: ATR +59%, DD 76% · + G +354%, DD 57% · + Turtle +1,164%, DD 72% · "
+            "both +2,892%, DD 53% (buy & hold +556%). Turtle is a **candidate**: chosen on that same history. "
+            f"They need {config.ATR_FILTER_WARMUP_DAYS} days of daily candles before the first one, fetched on "
+            "their own; G is closed and Turtle off until they exist."
         )
     if strategia == "Ichimoku Trend":
         valori["REQUIRE_CLOUD"] = st.sidebar.checkbox(
