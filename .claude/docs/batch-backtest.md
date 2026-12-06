@@ -172,19 +172,35 @@ the sidebar:
 
 What it shows:
 
-1. **Summary** — per batch length, batches and extended batches. Then the share won by ATR and by
-   ATR + G, and won in falling and in rising batches, each with the median excess. Then the full
-   summary table, described in §4.
+A switch at the top, **«Show «ATR Bands» without G too»**, is **off** by default (user, 2026-12-06):
+the view shows «ATR Bands + G», the strategy as the page runs it, and the variant without the gate
+appears beside it in the summary, the heatmaps, the excess bars and the batch only when it is on.
+
+1. **Summary** — large numbers, one block per variant shown. The whole run: compounded strategy
+   against buy & hold, maximum drawdown against buy & hold's, exposure, *when* percentile, trades
+   and the mean net per trade. The trades: the **trade win rate** over every trade, the **mean and
+   median gross per trade** (exit over entry price, before fees), and per batch length the **worst
+   and best batch win rate** among the batches with a trade. Then per batch length: batches won, won
+   in falling and in rising batches, up / down capture, and the share of batches with a lower
+   drawdown than holding. A caption states the compounding: every trade goes all in with the whole
+   account, so a batch's return compounds its trades from 100 and the run chains the batches. The
+   full summary table (§4) is folded underneath.
 2. **Every batch** — heatmaps year × quarter (3 months) and year × half (6 months), one panel per
    variant, side by side. The metric is selectable: excess over buy & hold, strategy return, buy &
    hold return, G minus ATR, strategy drawdown. Orange is below zero, blue above. `»` marks an
    extended batch, and hovering a cell gives its exact dates, returns, trades and the share of time
    G was open. Below the heatmaps: the excess batch after batch as bars, against buy & hold's own
    return, and the whole run on a log scale with the periods G was closed shaded.
-3. **One batch** — pick the length and the batch. The chart shows capital rebased to 100 for buy &
-   hold, ATR and ATR + G, with entries and exits, the periods G was closed shaded, and a strip of
-   when each variant was in position. The batch's numbers are in the table underneath. «Show every
-   batch side by side» draws all of them as small multiples.
+3. **One batch** — pick the length and the batch. Above the chart, the batch's numbers as large
+   figures: strategy against buy & hold, excess and whether it was won, trades and how many the
+   defensive stop closed, win rate and profit factor, drawdown against buy & hold's, gross and net
+   per trade and the exposure. The chart has three panels: the asset's **candles** with KAMA, the
+   bands and the defensive stop level KAMA − k·ATR, every entry marked and every exit marked by why
+   it closed (at the band, at the stop, still open at the end; hover for its net); the capital
+   rebased to 100 against buy & hold; and three strips — G open, the **Turtle on** (no sale at the
+   upper band) and the position. Above 2,500 bars the candles are grouped, so a 6-month batch at
+   15m stays light. The batch's trades are in a folded table. «Show every batch side by side» draws
+   all of them as small multiples. A run saved before the candles were kept shows the close.
 4. **What G blocks** — per batch, the compounded net of the strategy's trades that G kept out of
    (above zero: G blocked profit), against the share of the batch G was open.
 5. **Tables** — every batch of each length, every trade of each variant, and the three CSVs to
@@ -200,7 +216,7 @@ Each run is a folder `reports/batch_backtest/<SYMBOL>_<INTERVAL>_<execution>_<fr
 | `summary.csv` | one row per (batch length, variant), described below |
 | `batches.csv` | one row per (batch length, variant, batch), described below |
 | `trades.csv` | every trade of both variants: entry and exit time, bar and price, net and gross %, bars held, MAE/MFE in % and in ATR₀, the gate at entry, and the batch it belongs to for each length (`batch_3m`, `batch_6m`) |
-| `curves.parquet` | per bar: close, both equity curves, the gate, both positions. The charts are drawn from here |
+| `curves.parquet` | per bar: open, high, low, close, KAMA, both bands, the stop level, both equity curves, the gate, the Turtle flag, both positions. The charts are drawn from here |
 | `report.md` | the same in Markdown: configuration, summary, what G blocks, one table per batch length |
 
 The columns of `summary.csv`:

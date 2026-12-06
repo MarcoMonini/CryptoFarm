@@ -43,8 +43,8 @@ config, panels, tuned_defaults → simulator
 | `zone_signals.py` | 202 | the report's Top 10 zones as signals: tail edges from the pair's 2017-2020 store history, which candles fire. The simulator's «Zone Signals» marks them |
 | `swing_structure.py` | 395 | the close's swing hierarchy with no window, every pivot dated from its live confirmation, and Wyckoff's last point of support on it as position changes: the simulator's «Swing Structure (Wyckoff LPS)» |
 | `trade_book.py` | 398 | every «ATR Bands» trade with the bars it lived through: the signal layer, the baseline trace (with the bear-market gate), and one row per trade with ATR₀, the bands at entry and MAE/MFE in ATR₀ units (`atr-bands-exits.md`) |
-| `batch_backtest.py` | 770 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
-| `batch_view.py` | 787 | the page view of the batch backtest, opened from «ATR Bands»: local store or a saved run, heatmaps of every batch, excess bars, the whole run, each batch rebased to 100 with trades and G shading, small multiples, what G blocks, tables |
+| `batch_backtest.py` | 794 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
+| `batch_view.py` | 1023 | the page view of the batch backtest, opened from «ATR Bands»: local store or a saved run, the summary as large numbers, heatmaps of every batch, excess bars, the whole run, each batch on its candles with KAMA, bands, stop level, trades by exit reason, G and Turtle strips, small multiples, what G blocks, tables; the variant without G behind a switch, off |
 | `exit_conditions.py` | 458 | the eleven candidate defensive exits and the bear-market gate, as a registry a bench can sweep. Three order kinds, each with its own fee: market at the next open, stop below, limit above |
 
 ## The functions
@@ -214,7 +214,9 @@ and their compounded net.
 
 **`batch_view.py`** — `pagina` (sidebar, run button, session result, save), `mostra`, and the figures:
 `figura_heatmap` (year × period, one panel per variant, five metrics), `figura_eccessi`,
-`figura_intera`, `figura_batch`, `figura_tutti`, `figura_g`. It reads the store only, never the
+`figura_intera`, `figura_batch` (candles, levels, exits by reason, capital, G / Turtle / position
+strips), `figura_tutti`, `figura_g`; `trade_del_batch` and the large-number blocks `riepilogo` and
+`_metriche_batch`. It reads the store only, never the
 exchange, and its computation is cached with `ttl`/`max_entries` like every widget-keyed cache here.
 
 **`trade_book.py`** — `riferimenti` (F's columns as numpy arrays), `segnali` (the per-bar entry/exit

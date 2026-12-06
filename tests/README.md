@@ -1,4 +1,4 @@
-# `tests/` — 54 files, 1,587 cases (1,584 passed, 3 skipped with the store and without models)
+# `tests/` — 54 files, 1,590 cases (1,587 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -121,7 +121,7 @@ stopped trade's excursion ends at the stop's open; a trade open at the end pays 
 `test_atr_param_grid.py` (1) — the parameter grid's `--selfcheck` on synthetic candles: every cell
 of a symbol starts on one bar and sees the same buy & hold, and the report reads.
 
-`test_batch_backtest.py` (26) — the windows first. Flat batches close on the calendar quarters and
+`test_batch_backtest.py` (29) — the windows first. Flat batches close on the calendar quarters and
 halves, at the last bar before the boundary. A trade open at a boundary extends the batch to its
 exit. Two variants share their batches, and an extension chains when one variant enters on the bar
 the other exits. A trade still open at the end closes the last batch at the last bar. A long trade
@@ -135,7 +135,12 @@ back. The command line on a store built in a temporary folder, and its `--selfch
 «ATR Bands» → toggle → run → save → reopen as a saved run, through `AppTest` with the store dir
 monkeypatched, and the warning when the store is empty. The ATR parameter fields reach the run's
 configuration, their calendar span is shown, and «Reset to the baseline» puts the defaults back. The
-matched-exposure control ignores a hold on a window's start bar, which earns nothing inside it.
+matched-exposure control ignores a hold on a window's start bar, which earns nothing inside it. The
+summary's trade win rate, mean and median gross and worst / best batch win rate are read from every
+trade and every batch, and a run saved before them still tabulates. The curve carries the candles,
+the levels (the stop at KAMA − k·ATR) and the Turtle flag; the batch chart draws candles, levels and
+exits by reason, shows the variant without G only when asked, and falls back to the close for a run
+saved without candles. On the page the variant without G appears only with its switch on.
 
 ### The hourly rotation
 
