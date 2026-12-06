@@ -106,6 +106,14 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   fires after half of all exits, two in three re-entries lose, the best exit adds little. The outer
   bands KAMA ± 6·ATR: the breakout entry loses; the crash exit with a disarm until KAMA is now the
   strategy's **default stop** (§2 E).
+- `.claude/docs/atr-trend-capture.md` — **«ATR Bands»: the stop at the level, and the strong rises
+  (2026-12-06).** A stop resting at the last bar's `KAMA − k·ATR` is rejected at 6 and 9 ATR: it
+  fires twice as often and its sign depends on the period. In the months buy & hold rose 10% or more,
+  37% of the rise is lost behind G and 33% after the upper-band sale, and only 2% waiting for the
+  band. **Holding past the band while a daily trend flag is on** (Turtle 20/10, EMA stack + ADX or
+  28-day momentum, textbook parameters) multiplies the total on BTC and ETH with all three flags,
+  and the matched-exposure percentile rises. The pullback re-entry and a G override lose. A
+  **candidate**: chosen on the same store, the other symbols are the test.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -276,6 +284,9 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.atr_ride_lab --outer              # outer bands KAMA ± M·ATR: breakout, crash + disarm
 .venv312/bin/python -m scripts.atr_ride_lab --stop               # the default stop (6 ATR) against 3-6% under the entry
 .venv312/bin/python -m scripts.atr_param_grid                   # KAMA × ATR × G grid, 15 symbols, 1/3-month batches
+.venv312/bin/python -m scripts.atr_trend_lab --early             # the stop at the close vs resting at the level, 6/9 ATR
+.venv312/bin/python -m scripts.atr_trend_lab --missed --flags    # where the rises went; daily trend flags
+.venv312/bin/python -m scripts.atr_trend_lab --variants          # ride / pullback / G override while a flag is on
 
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
@@ -285,7 +296,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (52 files, 1,544 cases: 1,541 passed and 3 skipped with the store and
+Tests: `.venv312/bin/python -m pytest` (53 files, 1,551 cases: 1,548 passed and 3 skipped with the store and
 without models, 2026-12-06; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
