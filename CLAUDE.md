@@ -113,7 +113,8 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   band. **Holding past the band while a daily trend flag is on** (Turtle 20/10, EMA stack + ADX or
   28-day momentum, textbook parameters) multiplies the total on BTC and ETH with all three flags,
   and the matched-exposure percentile rises. The pullback re-entry and a G override lose. A
-  **candidate**: chosen on the same store, the other symbols are the test.
+  **candidate**: chosen on the same store, the other symbols are the test. In the page as two
+  switches, G and Turtle, off by default (§6).
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -296,7 +297,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (53 files, 1,551 cases: 1,548 passed and 3 skipped with the store and
+Tests: `.venv312/bin/python -m pytest` (54 files, 1,587 cases: 1,584 passed and 3 skipped with the store and
 without models, 2026-12-06; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
@@ -361,6 +362,15 @@ whoever needs a strategy imports it from the module that contains it.
   **off**, so the golden master and the sweeps keep the plain rule. `trade_book.traccia_difesa` is
   the batch backtest's copy, and `tests/test_atr_stop.py` keeps the two equal
   (`.claude/docs/atr-ride-exit.md` §2 E).
+- «ATR Bands» has two **daily filters on BTC, off by default** (`config.ATR_BANDS_G`,
+  `config.ATR_BANDS_TURTLE`, since 2026-12-06): the gate G (no new entry while BTC is under its
+  100-day mean) and the **Turtle trend hold** (no upper-band sale while BTC's daily close is in a
+  Turtle trend, on at the 20-day high, off at the 10-day low). They reach the strategy as one boolean
+  per bar (`atr_buy_sell_simulation(ingresso=, tieni=)`), so the library fetches nothing. The page
+  downloads BTC's daily candles only when one is on (`simulator.filtri_atr`). Without them it says so,
+  G stays closed and the Turtle off. The batch backtest has `Configurazione.turtle`.
+  `tests/test_atr_filters.py` keeps strategy, trade book and lab equal
+  (`.claude/docs/atr-trend-capture.md` §5-6).
 - Per-row reads go through numpy arrays extracted before the loop, not `df["Col"].iloc[i]`. That is
   where most of the speed comes from (the whole simulator: 4,295 ms → 125 ms). Keep the style.
 - `indicators._atr_ema` replicates the `ta` 0.11 formulas in numpy line by line (ATR seeded on the

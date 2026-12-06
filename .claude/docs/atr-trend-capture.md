@@ -182,9 +182,54 @@ ETHUSDT 15m, same batches. The flags and G still read BTC's daily bar:
   the store and in 1-month batches (`atr_param_grid.py` already loops them), without touching the
   flag's parameters. The driftless random walk is not the right null here, because the ride's claim
   is about return, not drawdown. The matched-exposure percentile is reported above.
-- **Not in the page.** The page's «ATR Bands» and `batch_backtest.Configurazione` are unchanged.
+- **In the page since 2026-12-06, off by default** (§6). The defaults are unchanged.
 
-## 5. How to run it
+## 5. The four combinations on BTC
+
+The same run, BTCUSDT 15m, 3-month batches, all four with the 6-ATR stop. «Turtle» is the ride
+while the flag is on. `batch_backtest.esegui` with `turtle=True` gives these numbers exactly, and the
+lab's engine gives the same:
+
+| | total | max DD | batches won | rising won | falling won | exposure | trades | pctl | 2018-20 | 2021-23 | 2024-26 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ATR | +59.5% | 75.7% | 59.5% | 26.3% | 94.4% | 38.3% | 1,663 | 70.5 | +75.8% | −7.9% | +20.8% |
+| ATR + G | +354.1% | 57.1% | 48.6% | 10.5% | 88.9% | 20.8% | 906 | 96.5 | +154.4% | +70.2% | **+28.5%** |
+| ATR + Turtle | +1,164% | 71.7% | 54.1% | 27.8% | 78.9% | 53.3% | 1,233 | 99.0 | +386.7% | +45.3% | +31.3% |
+| **ATR + G + Turtle** | **+2,892%** | **53.0%** | 48.6% | 11.1% | 84.2% | 32.7% | 573 | 98.5 | **+480.8%** | **+197.9%** | +27.0% |
+
+Buy & hold over the same batches is +556.2%. The two filters do different jobs and add up. G takes
+out the bear market and the drawdown with it. The Turtle holds the trends and multiplies the
+return, but alone it leaves the drawdown at 72%. In the full strategy, 96 trades out of 573 last
+more than three days. They net +4.9% on average and carry more than the whole log return, because
+the rest net a little below zero together. The cost is in the falling batches: 88.9% → 84.2% won,
+because holding a trend sometimes means staying in for the start of the fall, until the stop.
+
+## 6. In the page
+
+Picking «ATR Bands» shows two switches under the defensive stop, both **off by default**:
+
+- **Bear-market gate G**: no new entry while BTC's daily close is under its 100-day mean;
+- **Turtle trend hold**: no sale at the upper band while BTC's daily close is in a Turtle trend.
+
+Both read **BTC's** daily bar, the last one closed, whatever the asset on the chart. That is how they
+were measured, ETH included. With either on, the page fetches BTC's daily candles from
+`ATR_FILTER_WARMUP_DAYS` (150) before the first candle to the last one (`simulator.giornaliere_filtri`,
+cached, day-rounded ends). If the exchange refuses them, the page says so: G stays closed, so no trade
+opens, and the Turtle stays off. A panel under the chart, *Filters: G (1) · Turtle hold (2)*, draws
+each filter where it is on. Without it, a missing entry or a band touch that does not sell could not
+be explained from the chart.
+
+The two filters reach the strategy as one boolean per bar: `atr_buy_sell_simulation(ingresso=,
+tieni=)` in all three executions, and `trade_book.costruisci(regime=, tieni=)` for the batch backtest.
+The flag lives in `exit_conditions` (`turtle_giornaliero`, `bandiera_turtle`, next to `gate_orso`),
+and the lab now uses it too. The batch backtest has `Configurazione.turtle` (the view's «Turtle trend
+hold» checkbox, `--turtle` on the command line), applied to both variants. `tests/test_atr_filters.py`
+keeps the strategy, the trade book and the lab equal and pins the flag.
+
+The page counts **closed** trades. A trade the Turtle is still riding at the end of the window is not
+in the table or in the totals.
+
+## 7. How to run it
 
 ```bash
 .venv312/bin/python -m scripts.atr_trend_lab --selfcheck                  # engine = library, random walk
