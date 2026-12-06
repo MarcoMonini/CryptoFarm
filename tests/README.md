@@ -1,11 +1,11 @@
-# `tests/` — 51 files, 1,492 cases (1,489 passed, 3 skipped with the store and without models)
+# `tests/` — 52 files, 1,544 cases (1,541 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
 >
 > The four skips are the ones that need what a clone does not carry: a trained model (three in
 > `test_panels.py`) and both entry artifacts (one in `test_simulator_page.py`). On a machine with the store and `models/` populated, fewer are skipped.
-> Counted on 2026-12-04, after the defensive stop of «ATR Bands».
+> Counted on 2026-12-06, after the short-history guards.
 
 `.venv312/bin/python -m pytest`. No test touches the network and none requires the candle store:
 where data is needed, it is built in memory. That is a condition, not a convenience — it is the one
@@ -21,7 +21,8 @@ files that cover a **level** instead of a module.
 | file | tests | what it protects |
 |---|---|---|
 | `test_simulator_golden.py` | 88 | the **behaviour** of 27 functions over four synthetic scenarios, against `data/simulator_golden.json` |
-| `test_simulator_page.py` | 19 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data |
+| `test_simulator_page.py` | 21 | the page **as a page**, run with `streamlit.testing.v1.AppTest`; the *Hourly rotation* view with synthetic candles injected in place of the exchange, and without data; every strategy on 20 candles and on none |
+| `test_short_history.py` | 50 | fewer candles than an indicator's window: `atr_ta` is NaN below its window and `ta`'s own above, ADX and Keltner are NaN, the indicator table builds on 0-5 candles, and every strategy in the menu runs on 1, 5 and 31 |
 | `test_scripts_importabili.py` | 22 | that every module in `scripts/` at least imports |
 
 `test_simulator_page.py` is the level the fault that took the simulator out of production passed

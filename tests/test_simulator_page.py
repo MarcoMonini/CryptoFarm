@@ -386,3 +386,24 @@ def test_lo_stop_difensivo_delle_bande_atr(pagina: AppTest, stop: str) -> None:
     assert ("Stop: ATR under KAMA" in campi) == (stop == "atr")
     assert ("Stop: % under the entry" in campi) == (stop == "percentuale")
     assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
+
+
+@pytest.mark.parametrize("candele", [0, 20])
+def test_la_pagina_regge_poche_candele_o_nessuna(pagina: AppTest, candele: int) -> None:
+    """A date range with no candles, or fewer than the indicators' windows: a message, never a traceback.
+
+    With 20 daily candles `ta`'s ATR raised from its seed and took every strategy down (2026-12-06).
+    """
+    rng = np.random.default_rng(3)
+    close = 30_000 * np.exp(np.cumsum(rng.normal(0, 0.02, candele)))
+    pagina.session_state["df"] = pd.DataFrame(
+        {"Open": close, "High": close * 1.01, "Low": close * 0.99, "Close": close, "Volume": 1.0},
+        index=pd.date_range("2017-11-05", periods=candele, freq="1D", name="Open time"),
+    )
+    pagina.run()
+    opzioni = next(box for box in pagina.selectbox if box.label == "Strategy").options
+    for strategia in [s for s in opzioni if s != config.AI_STRATEGY]:
+        next(box for box in pagina.selectbox if box.label == "Strategy").set_value(strategia).run()
+        assert not pagina.exception, (strategia, pagina.exception)
+    if candele == 0:
+        assert any("No candles for this symbol and range" in w.value for w in pagina.warning)

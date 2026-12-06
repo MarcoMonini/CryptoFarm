@@ -67,6 +67,11 @@ def available_strategies(model) -> list[str]:
     return [name for name in config.STRATEGIES if name != config.AI_STRATEGY]
 
 
+# Below this many candles most indicators are still filling their window, and an empty trade list
+# says more about the history than about the strategy: the page says so.
+POCHE_CANDELE = 200
+
+
 def trading_analysis(
     asset: str,
     interval: str,
@@ -806,6 +811,10 @@ if __name__ == "__main__":
     # --- Risultato ----------------------------------------------------------------------------
     if st.session_state["df"] is None:
         text_placeholder.info("Fetch candles to get started.")
+    elif st.session_state["df"].empty:
+        # A date range with no candles on the exchange (before the listing, or From = To) comes back
+        # as an empty frame: nothing to compute, and every indicator would fail on its first bar.
+        text_placeholder.warning("No candles for this symbol and range: pick an earlier start or a wider range.")
     else:
         fig, trades_df, actual_hours = trading_analysis(
             asset=symbol,
@@ -844,6 +853,12 @@ if __name__ == "__main__":
             elif trades_df.empty:
                 st.subheader("Trades")
                 st.info("No trades with these parameters.")
+                candele = len(st.session_state["df"])
+                if candele < POCHE_CANDELE:
+                    st.caption(
+                        f"Only {candele} candles loaded: the indicators give no value until their window has "
+                        "filled, tens to hundreds of bars. Load a longer range."
+                    )
                 if strategia == config.CONFLUENCE_STRATEGY and st.session_state["df"] is not None:
                     st.caption("Why: " + panels.diagnosi_confluenza(st.session_state["df"], valori, interval))
                 if strategia == config.STRUCTURE_STRATEGY:

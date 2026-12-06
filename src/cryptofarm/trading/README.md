@@ -19,11 +19,11 @@ config, panels, tuned_defaults → simulator
 | file | lines | what it is for |
 |---|---|---|
 | `hourly_rotation.py` | 780 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
-| `rotation_view.py` | 865 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
+| `rotation_view.py` | 868 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
 | `config.py` | 321 | the widgets' starting values and the menu lists. No logic |
 | `market_data.py` | 401 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe, last hours or between dates |
-| `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
-| `indicators_extra.py` | 186 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
+| `indicators.py` | 214 | the classic indicators, plus the numpy ATR/EMA core |
+| `indicators_extra.py` | 199 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
 | `strategies.py` | 1,069 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
 | `strategies_ls.py` | 537 | from candles to **position changes** `(when, price, +1\|0\|-1)` — long, flat, short |
 | `pnl.py` | 562 | from signals to trades: commissions, maker fills, leverage, carry cost, windowed benchmark, and `batch_estesi`, the batches of the standard comparison |
@@ -34,7 +34,7 @@ config, panels, tuned_defaults → simulator
 | `rotation.py` | 214 | cross-sectional rotation: it chooses *which* asset, not *when* |
 | `panels.py` | 1494 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
 | `tuned_defaults.py` | 61 | **generated** by `scripts/tune_defaults.py`: measured starting values, per interval |
-| `simulator.py` | 838 | the Streamlit page, two views, plus the batch backtest reached from «ATR Bands» |
+| `simulator.py` | 883 | the Streamlit page, two views, plus the batch backtest reached from «ATR Bands» |
 | `live_bot.py` | 472 | the headless bot that places real orders |
 | `decomposer.py` | 1,667 | a second Streamlit page, from TradingVision: what one pair's candles look like, before any model |
 | `candle_features.py` | 313 | TradingVision's 29 candidate columns, copied unchanged: the decomposer's indicator section reads them |
@@ -69,8 +69,11 @@ deciding on it is deciding on a close that will change.
 `simulate_candles` forty times faster: **if it is changed, it must be reverified against `ta`**,
 because a silent divergence here moves every signal.
 
-**`indicators_extra.py`** — just `ExtraCache`: it computes one family of indicators at a time and
-keeps it, so a panel asking for three does not recompute the candles three times.
+**`indicators_extra.py`** — `ExtraCache`: it computes one family of indicators at a time and
+keeps it, so a panel asking for three does not recompute the candles three times. And `atr_ta`,
+`ta`'s ATR returning NaN on a series shorter than its window instead of raising `IndexError` from
+its seed: every ATR the page reads goes through it, and `ExtraCache.adx` (two windows) and
+`keltner` (the ATR's window) carry the same guard (`tests/test_short_history.py`).
 
 **`strategies.py`** — `simulate_candles` (the engine) and thirteen strategies:
 `buy_sell_limits_simulation`, `buy_sell_limits_close_simulation`,
