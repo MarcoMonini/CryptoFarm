@@ -38,6 +38,7 @@ import subprocess
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -308,8 +309,19 @@ def _composto(netti_pct: np.ndarray) -> float:
     return float((np.prod(1 + np.asarray(netti_pct, dtype=float) / 100) - 1) * 100) if len(netti_pct) else 0.0
 
 
-def esegui(cfg: Configurazione, candele: pd.DataFrame, giornaliere: pd.DataFrame | None) -> Risultato:
-    """The whole batch backtest of one configuration on the given candles."""
+def esegui(
+    cfg: Configurazione,
+    candele: pd.DataFrame,
+    giornaliere: pd.DataFrame | None,
+    libro: Callable[[pd.DataFrame, tb.Segnali, np.ndarray | None], pd.DataFrame] | None = None,
+) -> Risultato:
+    """The whole batch backtest of one configuration on the given candles.
+
+    `libro(frame, seg, regime)` replaces the trade book of each variant (`regime` is G for `atr_g`,
+    None for `atr`) with any rule a lab wants measured on the same batches: it returns rows with
+    `barra_entrata`, `barra_uscita`, `prezzo_entrata`, `prezzo_uscita` and `motivo_uscita`, and the
+    fees, batches and controls are this module's. A "stop" exit pays the taker fee.
+    """
     if candele is None or candele.empty:
         raise ValueError(f"no candles for {cfg.simbolo} {cfg.intervallo}")
     completo = add_technical_indicator(
@@ -341,16 +353,19 @@ def esegui(cfg: Configurazione, candele: pd.DataFrame, giornaliere: pd.DataFrame
     libri, curve, posizioni = {}, {}, {}
     for variante in VARIANTI:
         regime = gate if variante == "atr_g" else None
-        t = tb.costruisci(
-            frame,
-            seg=seg,
-            regime=regime,
-            esecuzione=cfg.esecuzione,
-            stop=cfg.stop,
-            stop_atr=cfg.stop_atr,
-            stop_percent=cfg.stop_percent,
-            **cfg.argomenti,
-        ).trades
+        if libro is not None:
+            t = libro(frame, seg, regime).reset_index(drop=True)
+        else:
+            t = tb.costruisci(
+                frame,
+                seg=seg,
+                regime=regime,
+                esecuzione=cfg.esecuzione,
+                stop=cfg.stop,
+                stop_atr=cfg.stop_atr,
+                stop_percent=cfg.stop_percent,
+                **cfg.argomenti,
+            ).trades
         t["netto_%"] = _netti(t, commissioni)
         t["gate_all_entrata"] = gate[t["barra_entrata"].to_numpy(dtype=np.int64)] if len(t) else []
         libri[variante] = t

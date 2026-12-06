@@ -1,4 +1,4 @@
-# `tests/` — 52 files, 1,544 cases (1,541 passed, 3 skipped with the store and without models)
+# `tests/` — 53 files, 1,551 cases (1,548 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -87,6 +87,13 @@ day's close ·
 `test_atr_exit_lab.py` (10) — the bench's self-check, and everything §6 fixed before the run: the
 frozen baseline, the periods, the worst-10% threshold, the 45 cells, the warm-up, the taker fee
 folded into the exit price, and the windows that tile a period without ever ending inside a trade
+
+`test_atr_trend_lab.py` (6) — the trend-capture lab (`scripts/atr_trend_lab.py`). With every
+switch off its bar engine is the library's trade book on candles with the gate, and the batch
+backtest's `libro` hook with that engine gives the same summary as without it. On hand-built
+candles: the stop resting at the last bar's level fills inside the bar at the level (or at the open
+on a gap), with the slip applied; the pullback buys the last bar's KAMA only while the flag is on;
+the ride holds past the upper band until the flag turns off.
 
 `test_atr_stop.py` (27) — the defensive stop of «ATR Bands». The page's strategy and the trade book
 agree trade for trade with the stop on, on all three executions and both modes. On hand-built
