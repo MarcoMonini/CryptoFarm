@@ -247,6 +247,50 @@ def test_save_and_read_back(tmp_path, corsa: bb.Risultato) -> None:
     assert bb.elenca_run(tmp_path) == [cartella]
 
 
+def test_the_summary_reads_every_trade_and_every_batch(corsa: bb.Risultato) -> None:
+    s = corsa.sintesi.set_index(["durata_mesi", "variante"])
+    for (mesi, variante), r in s.iterrows():
+        t = corsa.trade[corsa.trade["variante"] == variante]
+        b = corsa.batch[(corsa.batch["durata_mesi"] == mesi) & (corsa.batch["variante"] == variante)]
+        assert r["win_rate_%"] == pytest.approx((t["netto_%"] > 0).mean() * 100)
+        assert r["lordo_medio_%"] == pytest.approx(t["lordo_%"].mean())
+        assert r["lordo_mediano_%"] == pytest.approx(t["lordo_%"].median())
+        assert (r["win_rate_batch_min_%"], r["win_rate_batch_max_%"]) == (b["win_rate_%"].min(), b["win_rate_%"].max())
+    colonne = bb.tabella_sintesi(corsa.sintesi.drop(columns=["lordo_medio_%"])).columns  # a run saved before
+    assert "mean gross per trade %" in colonne
+
+
+def test_the_curve_carries_the_candles_and_the_levels(corsa: bb.Risultato) -> None:
+    c = corsa.curve
+    candele = _candele().loc[c.index]
+    assert np.allclose(c[["open", "high", "low", "close"]], candele[["Open", "High", "Low", "Close"]])
+    assert (c["banda_giu"] < c["kama"]).all() and (c["kama"] < c["banda_su"]).all()
+    atr = (c["banda_su"] - c["kama"]) / corsa.configurazione.atr_multiplier
+    assert np.allclose(c["stop"], c["kama"] - corsa.configurazione.stop_atr * atr)
+    assert c["turtle"].dtype == bool and c["turtle"].any() and not c["turtle"].all()
+
+
+def test_the_batch_chart_draws_candles_levels_and_why_each_trade_closed(corsa: bb.Risultato) -> None:
+    from cryptofarm.trading.batch_view import figura_batch, trade_del_batch
+
+    numero = int(corsa.batch["numero"][corsa.batch["n_trade"] > 0].iloc[0])
+    nomi = {traccia.name for traccia in figura_batch(corsa, 3, numero).data}
+    assert {"Defensive stop (KAMA − k·ATR)", "Entry · ATR Bands + G", "G open", "Turtle on"} <= nomi
+    assert "Capital · ATR Bands" not in nomi
+    assert "Capital · ATR Bands" in {t.name for t in figura_batch(corsa, 3, numero, ("atr", "atr_g")).data}
+    assert any(t.type == "candlestick" for t in figura_batch(corsa, 3, numero).data)
+    t = trade_del_batch(corsa, 3, numero, "atr")
+    riga = corsa.batch[(corsa.batch["durata_mesi"] == 3) & (corsa.batch["numero"] == numero)].iloc[0]
+    assert len(t) == riga["n_trade"]
+    vecchia = bb.Risultato(
+        **{
+            **corsa.__dict__,
+            "curve": corsa.curve[["close", "equity_atr", "equity_atr_g", "gate", "pos_atr", "pos_atr_g"]],
+        }
+    )
+    assert "Close" in {t.name for t in figura_batch(vecchia, 3, numero).data}  # a run saved before the candles
+
+
 def test_atr_bands_defaults_to_the_previous_bar_band() -> None:
     import inspect
 
@@ -308,8 +352,13 @@ def test_the_page_opens_the_batch_view_from_atr_bands_and_runs(monkeypatch, tmp_
     assert da.value == pd.Timestamp("2017-08-17").date()  # the whole store by default
     next(b for b in prova.button if b.label == "RUN BATCH BACKTEST").click().run()
     assert not prova.exception, prova.exception
-    etichette = {m.label for m in prova.metric}
-    assert {"3-month batches", "6-month batches", "Won · ATR", "Won · ATR + G"} <= etichette
+    etichette = [m.label for m in prova.metric]
+    attese = {"Strategy, whole run", "Trade win rate", "Mean gross per trade", "Median gross per trade"}
+    assert attese | {"Batch win rate · 3 months", "3-month batches won", "6-month batches won"} <= set(etichette)
+    assert etichette.count("Strategy, whole run") == 1  # only «ATR Bands + G» until the switch is on
+    next(t for t in prova.toggle if t.key == "bt_senza_g").set_value(True).run()
+    assert not prova.exception, prova.exception
+    assert [m.label for m in prova.metric].count("Strategy, whole run") == 2
     # heatmaps (3 and 6), excess bars (3 and 6), whole run, one batch, G (3 and 6)
     assert len(prova.get("plotly_chart")) >= 8
     next(b for b in prova.button if b.label == "Save this run").click().run()

@@ -2,14 +2,16 @@
 
 Opened from the single-asset view: pick «ATR Bands» in the strategy box and switch on «Batch backtest
 vs buy & hold». It reads the **local candle store** (`data/klines.py`) — never the exchange — and
-shows `trading/batch_backtest.py`'s result: heatmaps of every batch scanned at 3 and 6 months, the
-equity of each batch against holding the asset, with and without the bear-market gate G, what G
-blocked, and every table. It can also open a run saved by `scripts/atr_batch_backtest.py`.
+shows `trading/batch_backtest.py`'s result: the summary as large numbers (trade win rate, gross per
+trade, the worst and best batch), heatmaps of every batch at 3 and 6 months, each batch on the asset's
+candles with its levels, trades, G and the Turtle hold, what G blocked, and every table. «ATR Bands +
+G» is shown alone unless the switch at the top adds the variant without the gate. It can also open a
+run saved by `scripts/atr_batch_backtest.py`.
 
 The run starts only with the «RUN BATCH BACKTEST» button and is kept in the session: changing the
 heatmap's metric or the batch on display does not recompute anything. The computation is cached
 (`max_entries`, `ttl`) because its arguments come from widgets, and kept to two entries: one 15m
-run over the whole store carries about 16 MB of per-bar curves.
+run over the whole store carries about 29 MB of per-bar curves and candles.
 """
 
 from __future__ import annotations
@@ -116,8 +118,10 @@ def _nomi_periodi(mesi: int) -> list[str]:
     return [f"{(i - 1) * mesi + 1:02d}" for i in range(1, per_anno + 1)]
 
 
-def figura_heatmap(batch: pd.DataFrame, mesi: int, metrica: str) -> go.Figure:
-    """Every batch of one length as a year × period grid, one panel per variant.
+def figura_heatmap(
+    batch: pd.DataFrame, mesi: int, metrica: str, varianti_mostrate: tuple[str, ...] = ("atr_g",)
+) -> go.Figure:
+    """Every batch of one length as a year × period grid, one panel per variant shown.
 
     A cell marked `»` is an extended batch: it ran past its nominal end until its trade closed.
     """
@@ -130,7 +134,7 @@ def figura_heatmap(batch: pd.DataFrame, mesi: int, metrica: str) -> go.Figure:
         varianti = ["atr_g"]
         titoli = ["ATR Bands + G minus ATR Bands"]
     else:
-        varianti = list(bb.VARIANTI)
+        varianti = list(varianti_mostrate)
         titoli = [bb.VARIANTI[v] for v in varianti]
     colonne = _nomi_periodi(mesi)
     anni = sorted(b["anno"].unique()) if len(b) else []
@@ -186,8 +190,8 @@ def figura_heatmap(batch: pd.DataFrame, mesi: int, metrica: str) -> go.Figure:
     return fig
 
 
-def figura_eccessi(batch: pd.DataFrame, mesi: int) -> go.Figure:
-    """Excess over buy & hold, batch after batch, both variants, against buy & hold's own return."""
+def figura_eccessi(batch: pd.DataFrame, mesi: int, varianti: tuple[str, ...] = ("atr_g",)) -> go.Figure:
+    """Excess over buy & hold, batch after batch, for the variants shown, against buy & hold's own return."""
     b = batch[batch["durata_mesi"] == mesi]
     fig = go.Figure()
     base = b[b["variante"] == "atr"]
@@ -200,7 +204,7 @@ def figura_eccessi(batch: pd.DataFrame, mesi: int) -> go.Figure:
             line={"color": COLORI["buy_hold"], "dash": "dot", "width": 1.4},
         )
     )
-    for variante in bb.VARIANTI:
+    for variante in varianti:
         parte = b[b["variante"] == variante]
         fig.add_trace(
             go.Bar(
@@ -213,6 +217,7 @@ def figura_eccessi(batch: pd.DataFrame, mesi: int) -> go.Figure:
     fig.add_hline(y=0, line_color="#888", line_width=1)
     fig.update_layout(
         title=f"Excess over buy & hold, {mesi}-month batches (above zero = batch won)",
+        showlegend=True,
         template="plotly_dark",
         barmode="group",
         height=360,
@@ -239,96 +244,189 @@ def _curve_batch(ris: bb.Risultato, inizio: pd.Timestamp, fine: pd.Timestamp) ->
     )
 
 
-def figura_batch(ris: bb.Risultato, mesi: int, numero: int, con_trade: bool = True) -> go.Figure:
-    """One batch: capital of both variants against buy & hold, rebased to 100, G closed shaded."""
+def _ricampiona(tratto: pd.DataFrame, punti: int = PUNTI_GRAFICO) -> pd.DataFrame:
+    """Groups of k bars as one candle (first open, highest high, lowest low, last of the rest):
+    a 6-month batch at 15m is 17,500 candles, too many for the browser."""
+    if len(tratto) <= punti:
+        return tratto
+    k = math.ceil(len(tratto) / punti)
+    regole = {c: {"open": "first", "high": "max", "low": "min"}.get(c, "last") for c in tratto.columns}
+    unite = tratto.groupby(np.arange(len(tratto)) // k).agg(regole)
+    unite.index = tratto.index[::k]
+    return unite
+
+
+USCITE = {  # exit reason → how its marker looks
+    "obiettivo": ("Exit at the band", "triangle-down"),
+    "stop": ("Defensive stop", "x"),
+    "aperta_alla_fine": ("Still open at the end", "circle-open"),
+}
+
+
+def trade_del_batch(ris: bb.Risultato, mesi: int, numero: int, variante: str) -> pd.DataFrame:
+    """The trades of one variant that entered inside one batch."""
+    riga = ris.batch[(ris.batch["durata_mesi"] == mesi) & (ris.batch["numero"] == numero)].iloc[0]
+    t = ris.trade
+    colonna = f"batch_{mesi}m"
+    if not len(t) or colonna not in t:
+        return t.iloc[0:0]
+    return t[(t["variante"] == variante) & (t[colonna] == riga["etichetta"])]
+
+
+def figura_batch(
+    ris: bb.Risultato, mesi: int, numero: int, varianti: tuple[str, ...] = ("atr_g",), con_trade: bool = True
+) -> go.Figure:
+    """One batch: the asset's candles with KAMA, the bands and the stop level, every trade marked by
+    why it closed; the capital against buy & hold; and the strips of G, the Turtle hold and the position."""
     righe = ris.batch[(ris.batch["durata_mesi"] == mesi) & (ris.batch["numero"] == numero)]
     base = righe[righe["variante"] == "atr"].iloc[0]
-    curve = _curve_batch(ris, pd.Timestamp(base["inizio"]), pd.Timestamp(base["fine"]))
-    disegno = _campiona(curve)
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.8, 0.2], vertical_spacing=0.04)
-    for chiave, tratto, spessore in (("buy_hold", "dot", 1.8), ("atr", None, 2.4), ("atr_g", None, 2.4)):
+    inizio, fine = pd.Timestamp(base["inizio"]), pd.Timestamp(base["fine"])
+    tratto = ris.curve.loc[inizio:fine]
+    curve = _curve_batch(ris, inizio, fine)
+    disegno = _ricampiona(tratto.assign(**{f"cap_{c}": curve[c] for c in ("buy_hold", "atr", "atr_g")}))
+    principale = varianti[-1]
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, row_heights=[0.56, 0.28, 0.16], vertical_spacing=0.03)
+    if "open" in disegno:  # a run saved before the candles were kept has the close only
         fig.add_trace(
-            go.Scatter(
+            go.Candlestick(
                 x=disegno.index,
-                y=disegno[chiave],
-                name=NOMI[chiave],
-                mode="lines",
-                line={"color": COLORI[chiave], "dash": tratto, "width": spessore},
+                open=disegno["open"],
+                high=disegno["high"],
+                low=disegno["low"],
+                close=disegno["close"],
+                name=ris.configurazione.simbolo,
+                increasing_line_color=panels.RIALZO,
+                decreasing_line_color=panels.RIBASSO,
+                showlegend=False,
             ),
             row=1,
             col=1,
         )
-    if con_trade and len(ris.trade):
-        for variante, simbolo_in, simbolo_out in (
-            ("atr", "triangle-up", "triangle-down"),
-            ("atr_g", "triangle-up-open", "triangle-down-open"),
+        for colonna, nome, colore, tratteggio, spessore in (
+            ("kama", "KAMA", panels.ARANCIO_SCURO, None, 2.0),
+            ("banda_su", "Upper band", panels.ARANCIO_CHIARO, "dash", 1.2),
+            ("banda_giu", "Lower band", panels.ARANCIO_CHIARO, "dash", 1.2),
+            ("stop", "Defensive stop (KAMA − k·ATR)", panels.ARANCIO_SCURO, "dot", 1.2),
         ):
-            t = ris.trade[ris.trade["variante"] == variante]
-            t = t[(t["tempo_entrata"] > curve.index[0]) & (t["tempo_entrata"] <= curve.index[-1])]
-            for colonna, simbolo, nome in (
-                ("tempo_entrata", simbolo_in, "entries"),
-                ("tempo_uscita", simbolo_out, "exits"),
-            ):
-                quando = pd.DatetimeIndex(t[colonna])
-                quando = quando[quando.isin(curve.index)]
+            if disegno[colonna].notna().any():
                 fig.add_trace(
                     go.Scatter(
-                        x=quando,
-                        y=curve.loc[quando, variante],
-                        name=f"{bb.VARIANTI[variante]} {nome}",
-                        mode="markers",
-                        marker={"symbol": simbolo, "size": 7, "color": COLORI[variante]},
-                        visible="legendonly" if variante == "atr_g" else True,
+                        x=disegno.index,
+                        y=disegno[colonna],
+                        name=nome,
+                        mode="lines",
+                        line={"color": colore, "dash": tratteggio, "width": spessore},
                     ),
                     row=1,
                     col=1,
                 )
-    for variante, scarto in (("atr", 1.0), ("atr_g", 0.0)):
+    else:
+        fig.add_trace(
+            go.Scatter(x=disegno.index, y=disegno["close"], name="Close", line={"color": panels.BLU_CHIARO}),
+            row=1,
+            col=1,
+        )
+    if con_trade:
+        for variante in varianti:
+            t = trade_del_batch(ris, mesi, numero, variante)
+            nascosto = None if variante == principale else "legendonly"
+            fig.add_trace(
+                go.Scatter(
+                    x=t["tempo_entrata"],
+                    y=t["prezzo_entrata"],
+                    name=f"Entry · {bb.VARIANTI[variante]}",
+                    mode="markers",
+                    marker={"symbol": "triangle-up", "size": 11, "color": panels.RIALZO, "line": {"width": 1}},
+                    visible=nascosto,
+                ),
+                row=1,
+                col=1,
+            )
+            for motivo, (nome, simbolo) in USCITE.items():
+                u = t[t["motivo_uscita"] == motivo]
+                if len(u):
+                    fig.add_trace(
+                        go.Scatter(
+                            x=u["tempo_uscita"],
+                            y=u["prezzo_uscita"],
+                            name=f"{nome} · {bb.VARIANTI[variante]}",
+                            mode="markers",
+                            marker={"symbol": simbolo, "size": 11, "color": panels.RIBASSO, "line": {"width": 1}},
+                            customdata=u["netto_%"],
+                            hovertemplate=f"{nome}: %{{y:,.2f}}, net %{{customdata:+.2f}}%<extra></extra>",
+                            visible=nascosto,
+                        ),
+                        row=1,
+                        col=1,
+                    )
+    for chiave in ("buy_hold", *varianti):
         fig.add_trace(
             go.Scatter(
                 x=disegno.index,
-                y=disegno[f"pos_{variante}"] * 0.8 + scarto,
-                name=f"In position · {bb.VARIANTI[variante]}",
+                y=disegno[f"cap_{chiave}"],
+                name=f"Capital · {NOMI[chiave]}",
                 mode="lines",
-                line={"color": COLORI[variante], "width": 1, "shape": "hv"},
-                showlegend=False,
+                line={"color": COLORI[chiave], "dash": "dot" if chiave == "buy_hold" else None, "width": 2},
             ),
             row=2,
             col=1,
         )
+    strisce = [("gate", "G open"), ("turtle", "Turtle on"), (f"pos_{principale}", "In position")]
+    for k, (colonna, nome) in enumerate(strisce):
+        if colonna not in disegno:
+            continue
+        livello = len(strisce) - 1 - k
+        fig.add_trace(
+            go.Scatter(
+                x=disegno.index,
+                y=disegno[colonna].astype(float) * 0.7 + livello,
+                name=nome,
+                mode="lines",
+                line={"color": (panels.BLU, panels.ACQUA, COLORI[principale])[k], "width": 1.2, "shape": "hv"},
+                fill=None,
+                showlegend=False,
+            ),
+            row=3,
+            col=1,
+        )
     for a, b in _tratti_chiusi(curve["gate"]):
-        fig.add_vrect(x0=a, x1=b, fillcolor=panels.RIBASSO, opacity=0.08, line_width=0, row="all", col=1)
+        fig.add_vrect(x0=a, x1=b, fillcolor=panels.RIBASSO, opacity=0.07, line_width=0, row="all", col=1)
     estesa = " — extended until its trade closed" if bool(base["esteso"]) else ""
     fig.update_layout(
-        title=f"{base['etichetta']} ({mesi} months){estesa} · capital rebased to 100 · shaded: G closed",
+        title=f"{base['etichetta']} ({mesi} months){estesa} · shaded: G closed",
         template="plotly_dark",
-        height=520,
+        height=820,
         hovermode="x unified",
+        xaxis_rangeslider_visible=False,
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
-        margin={"t": 80, "b": 20},
+        margin={"t": 90, "b": 20},
     )
-    fig.update_yaxes(title="Capital (start = 100)", row=1, col=1)
-    fig.update_yaxes(tickvals=[0.4, 1.4], ticktext=["ATR+G", "ATR"], range=[-0.1, 1.9], row=2, col=1)
+    fig.update_yaxes(title="Price", row=1, col=1)
+    fig.update_yaxes(title="Capital (start = 100)", row=2, col=1)
+    fig.update_yaxes(tickvals=[2.35, 1.35, 0.35], ticktext=[n for _, n in strisce], range=[-0.15, 2.9], row=3, col=1)
     return fig
 
 
-def figura_tutti(ris: bb.Risultato, mesi: int, colonne: int = 6) -> go.Figure:
+def figura_tutti(ris: bb.Risultato, mesi: int, varianti: tuple[str, ...] = ("atr_g",), colonne: int = 6) -> go.Figure:
     """Small multiples: every batch of one length, the three curves rebased to 100."""
     base = ris.batch[(ris.batch["durata_mesi"] == mesi) & (ris.batch["variante"] == "atr")].reset_index(drop=True)
+    principale = ris.batch[(ris.batch["durata_mesi"] == mesi) & (ris.batch["variante"] == varianti[-1])]
+    eccessi = principale["eccesso_pt"].to_numpy()
     n = len(base)
     righe = max(1, math.ceil(n / colonne))
     fig = make_subplots(
         rows=righe,
         cols=colonne,
         subplot_titles=[
-            f"{r['etichetta']}{' »' if r['esteso'] else ''}  {r['eccesso_pt']:+.0f}pt" for r in base.to_dict("records")
+            f"{r['etichetta']}{' »' if r['esteso'] else ''}  {e:+.0f}pt"
+            for r, e in zip(base.to_dict("records"), eccessi)
         ],
         vertical_spacing=min(0.08, 0.6 / righe),
         horizontal_spacing=0.03,
     )
     for k, r in enumerate(base.to_dict("records")):
         curve = _campiona(_curve_batch(ris, pd.Timestamp(r["inizio"]), pd.Timestamp(r["fine"])), 250)
-        for chiave, tratto in (("buy_hold", "dot"), ("atr", None), ("atr_g", None)):
+        for chiave, tratto in (("buy_hold", "dot"), *((v, None) for v in varianti)):
             fig.add_trace(
                 go.Scatter(
                     x=curve.index,
@@ -346,7 +444,8 @@ def figura_tutti(ris: bb.Risultato, mesi: int, colonne: int = 6) -> go.Figure:
     fig.update_xaxes(showticklabels=False)
     fig.update_annotations(font_size=10)
     fig.update_layout(
-        title=f"Every {mesi}-month batch: capital rebased to 100 (title: ATR excess over buy & hold, » = extended)",
+        title=f"Every {mesi}-month batch: capital rebased to 100 "
+        f"(title: {bb.VARIANTI[varianti[-1]]} excess over buy & hold, » = extended)",
         template="plotly_dark",
         height=max(300, 170 * righe + 80),
         legend={"orientation": "h", "yanchor": "top", "y": -0.02},
@@ -582,14 +681,100 @@ def barra_laterale(simbolo_predefinito: str, intervallo_predefinito: str) -> dic
 # --- page ---------------------------------------------------------------------------------------
 
 
-def riepilogo(ris: bb.Risultato) -> None:
+def _pct(valore, segno: bool = True, decimali: int = 1) -> str:
+    if valore is None or (isinstance(valore, float) and math.isnan(valore)):
+        return "—"
+    return f"{valore:+,.{decimali}f}%" if segno else f"{valore:,.{decimali}f}%"
+
+
+def _metriche_variante(s: pd.DataFrame, variante: str, durate: list[int]) -> None:
+    """The big numbers of one variant: the whole run, its trades, then each batch length."""
+    presenti = [m for m in durate if (m, variante) in s.index]
+    if not presenti:
+        return
+    r = s.loc[(presenti[0], variante)]  # run and trades do not depend on the batch length
+    st.markdown(f"#### {bb.VARIANTI[variante]}")
+    c = st.columns(5)
+    c[0].metric(
+        "Strategy, whole run",
+        _pct(r["strategia_composta_%"], decimali=0),
+        f"buy & hold {_pct(r['buy_hold_composto_%'], decimali=0)}",
+        delta_color="off",
+    )
+    c[1].metric(
+        "Max drawdown",
+        _pct(r["dd_max_%"], segno=False),
+        f"buy & hold {_pct(r.get('dd_buy_hold_%'), segno=False)}",
+        delta_color="off",
+    )
+    c[2].metric(
+        "Exposure", _pct(r["esposizione_%"], segno=False, decimali=0), "of the bars in a trade", delta_color="off"
+    )
+    c[3].metric(
+        "When pctl",
+        "—" if math.isnan(r["percentile_quando"]) else f"{r['percentile_quando']:.0f}",
+        "50 = chance",
+        delta_color="off",
+    )
+    c[4].metric(
+        "Trades", f"{int(r['n_trade']):,}", f"{_pct(r.get('netto_medio_%'), decimali=2)} net each", delta_color="off"
+    )
+    c = st.columns(5)
+    c[0].metric("Trade win rate", _pct(r["win_rate_%"], segno=False), "all trades, net > 0", delta_color="off")
+    c[1].metric("Mean gross per trade", _pct(r.get("lordo_medio_%"), decimali=2), "before fees", delta_color="off")
+    c[2].metric("Median gross per trade", _pct(r.get("lordo_mediano_%"), decimali=2), "before fees", delta_color="off")
+    for k, mesi in enumerate(presenti[:2]):
+        m = s.loc[(mesi, variante)]
+        c[3 + k].metric(
+            f"Batch win rate · {mesi} months",
+            f"{_pct(m.get('win_rate_batch_min_%'), segno=False, decimali=0)} – "
+            f"{_pct(m.get('win_rate_batch_max_%'), segno=False, decimali=0)}",
+            "worst – best batch",
+            delta_color="off",
+        )
+    for mesi in presenti:
+        m = s.loc[(mesi, variante)]
+        c = st.columns(5)
+        c[0].metric(
+            f"{mesi}-month batches won",
+            _pct(m["vinti_%"], segno=False, decimali=0),
+            f"{int(m['batch'])} batches, median excess {m['eccesso_mediano_pt']:+.1f} pt",
+            delta_color="off",
+        )
+        c[1].metric(
+            "Won in falling batches",
+            _pct(m["vinti_in_ribasso_%"], segno=False, decimali=0),
+            f"{int(m['batch_ribasso'])} batches",
+            delta_color="off",
+        )
+        c[2].metric(
+            "Won in rising batches",
+            _pct(m["vinti_in_rialzo_%"], segno=False, decimali=0),
+            f"{int(m['batch_rialzo'])} batches",
+            delta_color="off",
+        )
+        c[3].metric(
+            "Up / down capture",
+            f"{m['cattura_rialzi']:.2f} / {m['cattura_ribassi']:.2f}",
+            "mean return over buy & hold's",
+            delta_color="off",
+        )
+        c[4].metric(
+            "Lower drawdown than buy & hold",
+            _pct(m["dd_inferiore_%"], segno=False, decimali=0),
+            f"of the {mesi}-month batches",
+            delta_color="off",
+        )
+
+
+def riepilogo(ris: bb.Risultato, varianti: tuple[str, ...] = ("atr_g",)) -> None:
     cfg, meta = ris.configurazione, ris.meta
     st.subheader(f"Batch backtest — {cfg.simbolo} {cfg.intervallo}")
     st.caption(
         f"{meta['run_da'][:16]} → {meta['run_a'][:16]} · {meta['barre']:,} bars · «ATR Bands» "
         f"{ETICHETTE_ESECUZIONE[cfg.esecuzione].lower()}, KAMA {cfg.kama_window} ({cfg.kama_pow1}/{cfg.kama_pow2}), "
-        f"ATR {cfg.atr_window} × {cfg.atr_multiplier} · G: {cfg.gate_riferimento} daily close above its "
-        f"{cfg.gate_media}-day mean · Turtle hold {'on' if cfg.turtle else 'off'} · "
+        f"ATR {cfg.atr_window} × {cfg.atr_multiplier} · stop {bb.descrivi_stop(cfg)} · G: {cfg.gate_riferimento} "
+        f"daily close above its {cfg.gate_media}-day mean · Turtle hold {'on' if cfg.turtle else 'off'} · "
         f"{_commissioni(meta)}" + (f" · saved in `{ris.cartella}`" if ris.cartella else "")
     )
     if not meta.get("gate_disponibile", True):
@@ -597,46 +782,20 @@ def riepilogo(ris: bb.Risultato) -> None:
             f"No {cfg.gate_riferimento} daily candles in the store: G never opens, so «ATR Bands + G» never trades."
         )
     s = ris.sintesi.set_index(["durata_mesi", "variante"])
-    for mesi in cfg.durate:
-        if (mesi, "atr") not in s.index:
-            continue
-        colonne = st.columns(5)
-        atr, gate = s.loc[(mesi, "atr")], s.loc[(mesi, "atr_g")]
-        colonne[0].metric(
-            f"{mesi}-month batches", f"{int(atr['batch'])}", f"{int(atr['batch_estesi'])} extended", delta_color="off"
-        )
-        colonne[1].metric(
-            "Won · ATR",
-            f"{atr['vinti_%']:.0f}%",
-            f"median excess {atr['eccesso_mediano_pt']:+.1f} pt",
-            delta_color="off",
-        )
-        colonne[2].metric(
-            "Won · ATR + G",
-            f"{gate['vinti_%']:.0f}%",
-            f"median excess {gate['eccesso_mediano_pt']:+.1f} pt",
-            delta_color="off",
-        )
-        colonne[3].metric(
-            "Won in falling batches",
-            f"{atr['vinti_in_ribasso_%']:.0f}% / {gate['vinti_in_ribasso_%']:.0f}%",
-            f"{int(atr['batch_ribasso'])} batches · ATR / ATR+G",
-            delta_color="off",
-        )
-        colonne[4].metric(
-            "Won in rising batches",
-            f"{atr['vinti_in_rialzo_%']:.0f}% / {gate['vinti_in_rialzo_%']:.0f}%",
-            f"{int(atr['batch_rialzo'])} batches · ATR / ATR+G",
-            delta_color="off",
-        )
-    st.dataframe(bb.tabella_sintesi(ris.sintesi).round(2), hide_index=True, use_container_width=True)
+    for variante in reversed(varianti):  # the main variant first
+        _metriche_variante(s, variante, list(cfg.durate))
     st.caption(
-        "A batch is **won** when strategy − buy & hold > 0, so a flat batch (0%) while holding loses is won. "
-        "Up/down capture: the strategy's mean return in rising (falling) batches over buy & hold's. "
-        "*when pctl*: the percentile of the holds against the same holds shifted at random over the whole "
-        "run — exposure, trade count and durations kept — so 50 is chance. "
-        "Compounded strategy and buy & hold are the same for every batch length: the batches chain."
+        "**Gains are always reinvested**: every trade goes all in with the whole account, so a trade that "
+        "takes 100 to 120 leaves the next one 120 to trade with. A batch's return is that compounding inside "
+        "the batch, starting from 100, and the whole run is the batches chained — the same number at 3 and "
+        "6 months. A batch is **won** when strategy − buy & hold > 0, so a flat batch while holding loses is "
+        "won. *Batch win rate*: the trade win rate of each batch, worst and best among the batches with a "
+        "trade. *Gross per trade*: exit over entry price, before fees. *When pctl*: the holds against the same "
+        "holds shifted at random over the run — exposure, trade count and durations kept — so 50 is chance."
     )
+    with st.expander("Full summary table", expanded=False):
+        tabella = ris.sintesi[ris.sintesi["variante"].isin(varianti)]
+        st.dataframe(bb.tabella_sintesi(tabella).round(2), hide_index=True, use_container_width=True)
 
 
 def pagina(
@@ -688,38 +847,62 @@ def pagina(
 
 def mostra(ris: bb.Risultato) -> None:
     """Everything a run has: summary, heatmaps, the batch charts, G, the tables."""
-    riepilogo(ris)
+    senza_g = st.toggle(
+        "Show «ATR Bands» without G too",
+        value=False,
+        key=CHIAVE + "senza_g",
+        help="Off: only «ATR Bands + G», the strategy as it runs on the page. On: the variant without the gate "
+        "beside it, in the summary, the heatmaps, the excess charts and the batch.",
+    )
+    varianti = ("atr", "atr_g") if senza_g else ("atr_g",)
+    riepilogo(ris, varianti)
     durate = list(ris.configurazione.durate)
 
     st.subheader("Every batch")
     etichetta = st.radio("Heatmap metric", list(METRICHE), horizontal=True, key=CHIAVE + "metrica")
-    colonne = st.columns(len(durate)) if len(durate) <= 2 else [st.container() for _ in durate]
+    colonne = st.columns(len(durate)) if len(durate) <= 2 and not senza_g else [st.container() for _ in durate]
     for contenitore, mesi in zip(colonne, durate):
-        contenitore.plotly_chart(figura_heatmap(ris.batch, mesi, METRICHE[etichetta]), use_container_width=True)
+        contenitore.plotly_chart(
+            figura_heatmap(ris.batch, mesi, METRICHE[etichetta], varianti), use_container_width=True
+        )
     st.caption(
         "» marks a batch extended past its nominal end until its open trade closed; hover a cell for the exact dates."
     )
     for mesi in durate:
-        st.plotly_chart(figura_eccessi(ris.batch, mesi), use_container_width=True)
+        st.plotly_chart(figura_eccessi(ris.batch, mesi, varianti), use_container_width=True)
     st.plotly_chart(figura_intera(ris), use_container_width=True)
 
     st.subheader("One batch")
     col1, col2, col3 = st.columns([1, 2, 1])
     mesi = col1.selectbox("Batch length", durate, format_func=lambda m: f"{m} months", key=CHIAVE + "mesi_dettaglio")
     elenco = ris.batch[(ris.batch["durata_mesi"] == mesi) & (ris.batch["variante"] == "atr")]
-    numero = col2.selectbox(
-        "Batch",
-        list(elenco["numero"]),
-        index=len(elenco) - 1,
-        format_func=lambda k: _descrivi(elenco, k),
-        key=f"{CHIAVE}batch_{mesi}",
+    numero = int(
+        col2.selectbox(
+            "Batch",
+            list(elenco["numero"]),
+            index=len(elenco) - 1,
+            format_func=lambda k: _descrivi(elenco, k),
+            key=f"{CHIAVE}batch_{mesi}",
+        )
     )
     con_trade = col3.checkbox("Show trades", value=True, key=CHIAVE + "trade")
-    st.plotly_chart(figura_batch(ris, mesi, int(numero), con_trade), use_container_width=True)
     dettaglio = ris.batch[(ris.batch["durata_mesi"] == mesi) & (ris.batch["numero"] == numero)]
-    st.dataframe(_tabella_dettaglio(dettaglio), hide_index=True, use_container_width=True)
+    for variante in reversed(varianti):
+        _metriche_batch(ris, dettaglio[dettaglio["variante"] == variante].iloc[0], mesi, numero, variante)
+    st.plotly_chart(figura_batch(ris, mesi, numero, varianti, con_trade), use_container_width=True)
+    st.caption(
+        "Candles, KAMA, the bands and the defensive stop level (KAMA − k·ATR) are the run's own. Entries ▲, "
+        "exits ▼ at the band, ✕ at the defensive stop, ○ still open at the end — hover one for its net. "
+        "Below: G open (entries admitted), the Turtle on (no sale at the upper band) and the position."
+    )
+    with st.expander(f"Trades of this batch · {bb.VARIANTI[varianti[-1]]}", expanded=False):
+        st.dataframe(
+            _tabella_trade(trade_del_batch(ris, mesi, numero, varianti[-1])), hide_index=True, use_container_width=True
+        )
+    if senza_g:
+        st.dataframe(_tabella_dettaglio(dettaglio), hide_index=True, use_container_width=True)
     if st.checkbox(f"Show every {mesi}-month batch side by side", value=False, key=CHIAVE + "tutti"):
-        st.plotly_chart(figura_tutti(ris, mesi), use_container_width=True)
+        st.plotly_chart(figura_tutti(ris, mesi, varianti), use_container_width=True)
 
     st.subheader("What G blocks")
     for mesi in durate:
@@ -752,6 +935,61 @@ def mostra(ris: bb.Risultato) -> None:
     col1.download_button("batches.csv", ris.batch.to_csv(index=False), "batches.csv", use_container_width=True)
     col2.download_button("summary.csv", ris.sintesi.to_csv(index=False), "summary.csv", use_container_width=True)
     col3.download_button("trades.csv", ris.trade.to_csv(index=False), "trades.csv", use_container_width=True)
+
+
+def _metriche_batch(ris: bb.Risultato, r: pd.Series, mesi: int, numero: int, variante: str) -> None:
+    """One batch of one variant as big numbers: return, trades, win rate, drawdown, per trade."""
+    t = trade_del_batch(ris, mesi, numero, variante)
+    lordi = t["lordo_%"] if "lordo_%" in t else pd.Series(dtype=float)
+    stop = int((t["motivo_uscita"] == "stop").sum()) if len(t) else 0
+    st.markdown(f"**{bb.VARIANTI[variante]}** · {r['etichetta']}")
+    c = st.columns(6)
+    c[0].metric("Strategy", _pct(r["strategia_%"]), f"buy & hold {_pct(r['buy_hold_%'])}", delta_color="off")
+    c[1].metric(
+        "Excess",
+        f"{r['eccesso_pt']:+.1f} pt",
+        "won" if r["vinto"] else "lost",
+        delta_color="normal" if r["vinto"] else "inverse",
+    )
+    c[2].metric("Trades", f"{int(r['n_trade'])}", f"{stop} closed by the stop", delta_color="off")
+    c[3].metric(
+        "Win rate",
+        _pct(r["win_rate_%"], segno=False, decimali=0),
+        _fattore(r["profit_factor"]),
+        delta_color="off",
+    )
+    c[4].metric(
+        "Max drawdown",
+        _pct(r["dd_strategia_%"], segno=False),
+        f"buy & hold {_pct(r['dd_buy_hold_%'], segno=False)}",
+        delta_color="off",
+    )
+    c[5].metric(
+        "Gross / net per trade",
+        f"{_pct(lordi.mean() if len(lordi) else None, decimali=2)}",
+        f"net {_pct(r['netto_medio_%'], decimali=2)} · exposure {r['esposizione_%']:.0f}%",
+        delta_color="off",
+    )
+
+
+def _fattore(pf: float) -> str:
+    if math.isnan(pf):
+        return "no closed trade"
+    return "no losing trade" if math.isinf(pf) else f"profit factor {pf:.2f}"
+
+
+def _tabella_trade(t: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "entry": t["tempo_entrata"],
+            "entry price": t["prezzo_entrata"],
+            "exit": t["tempo_uscita"],
+            "exit price": t["prezzo_uscita"],
+            "why it closed": t["motivo_uscita"].map({k: v[0] for k, v in USCITE.items()}),
+            "gross %": t["lordo_%"],
+            "net %": t["netto_%"],
+        }
+    ).round(2)
 
 
 def _commissioni(meta: dict) -> str:

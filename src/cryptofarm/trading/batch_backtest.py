@@ -157,7 +157,8 @@ class Risultato:
     - `batch`: one row per (batch length, variant, batch) — the heatmaps and the equity charts;
     - `sintesi`: one row per (batch length, variant) — the comparison of 3 against 6 months;
     - `trade`: every trade of both variants, with the batch it belongs to for each length;
-    - `curve`: per bar, the close, both equity curves, the gate and the positions — the charts.
+    - `curve`: per bar, the candle, KAMA, the bands, the stop level, both equity curves, the gate, the
+      Turtle flag and the positions — the charts.
     """
 
     configurazione: Configurazione
@@ -430,12 +431,23 @@ def esegui(
     trade = pd.concat(pieni, ignore_index=True) if pieni else libri["atr"].assign(variante=pd.Series(dtype=str))
     if len(trade):
         trade = trade[["variante"] + [c for c in trade.columns if c != "variante"]]
+    # The single-batch chart draws candles, bands, the stop level and the Turtle hold from these.
+    kama = frame["KAMA"].to_numpy(dtype=float)
+    livello_stop = kama - cfg.stop_atr * frame["ATR"].to_numpy(dtype=float) if cfg.stop == "atr" else np.nan
     tabella_curve = pd.DataFrame(
         {
+            "open": frame["Open"].to_numpy(dtype=float),
+            "high": frame["High"].to_numpy(dtype=float),
+            "low": frame["Low"].to_numpy(dtype=float),
             "close": chiusure,
+            "kama": kama,
+            "banda_su": frame["Upper_Band"].to_numpy(dtype=float),
+            "banda_giu": frame["Lower_Band"].to_numpy(dtype=float),
+            "stop": livello_stop,
             "equity_atr": curve["atr"],
             "equity_atr_g": curve["atr_g"],
             "gate": gate,
+            "turtle": tieni if tieni is not None else np.zeros(n, dtype=bool),
             "pos_atr": posizioni["atr"].astype(np.int8),
             "pos_atr_g": posizioni["atr_g"].astype(np.int8),
         },
@@ -547,6 +559,8 @@ def _sintesi(
 
         t = libri[variante]
         netti = t["netto_%"].to_numpy(dtype=float)
+        lordi = t["lordo_%"].to_numpy(dtype=float) if "lordo_%" in t else np.array([])
+        wr_batch = b["win_rate_%"].dropna()  # a batch without trades has no win rate
         riga = {
             "durata_mesi": int(mesi),
             "variante": variante,
@@ -567,6 +581,11 @@ def _sintesi(
             "dd_buy_hold_%": drawdown(chiusure),
             "n_trade": len(t),
             "win_rate_%": float((netti > 0).mean() * 100) if len(netti) else float("nan"),
+            "win_rate_batch_min_%": float(wr_batch.min()) if len(wr_batch) else float("nan"),
+            "win_rate_batch_max_%": float(wr_batch.max()) if len(wr_batch) else float("nan"),
+            "lordo_medio_%": float(lordi.mean()) if len(lordi) else float("nan"),
+            "lordo_mediano_%": float(np.median(lordi)) if len(lordi) else float("nan"),
+            "netto_medio_%": float(netti.mean()) if len(netti) else float("nan"),
             "esposizione_%": float(posizioni[variante].mean() * 100),
             "percentile_quando": percentile_quando(chiusure, posizioni[variante], cfg.controlli, cfg.seme),
             "batch_estesi": int(b["esteso"].sum()),
@@ -669,6 +688,11 @@ COLONNE_SINTESI = {
     "buy_hold_composto_%": "buy & hold %",
     "dd_max_%": "max DD %",
     "n_trade": "trades",
+    "win_rate_%": "trade win rate %",
+    "win_rate_batch_min_%": "worst batch win rate %",
+    "win_rate_batch_max_%": "best batch win rate %",
+    "lordo_medio_%": "mean gross per trade %",
+    "lordo_mediano_%": "median gross per trade %",
     "esposizione_%": "exposure %",
     "percentile_quando": "when pctl",
     "batch_estesi": "extended",
@@ -679,7 +703,8 @@ def tabella_sintesi(sintesi: pd.DataFrame) -> pd.DataFrame:
     """The summary with readable column names, one row per (length, variant)."""
     t = sintesi.copy()
     t.insert(0, "run", [f"{m} months · {VARIANTI[v]}" for m, v in zip(t["durata_mesi"], t["variante"])])
-    return t[["run", *COLONNE_SINTESI]].rename(columns=COLONNE_SINTESI)
+    # `reindex`: a run saved before a column existed reads back without it, and shows it empty.
+    return t.reindex(columns=["run", *COLONNE_SINTESI]).rename(columns=COLONNE_SINTESI)
 
 
 def markdown(tabella: pd.DataFrame, decimali: int = 2) -> str:
