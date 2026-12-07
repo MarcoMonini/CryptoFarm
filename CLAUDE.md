@@ -122,6 +122,13 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   violations). Criterion declared before the run and **not passed**: BTC +33.1% over nine years and
   ETH +121%, but the median batch with a trade loses (−1.7%), 6 of 15 symbols are positive, and the
   stop closes half the shorts. No funding yet. In the batch view as «Side».
+- `.claude/docs/atr-regimes.md` — **why the short is not the long's mirror, and G as a crossover
+  (2026-12-07).** The 15m band rule has almost no edge of its own; a trade earns the daily drift it
+  holds through. BTC's bear regime has an arithmetic drift of −2.8 bp a day (t −0.3): its fall on the
+  chart is variance, which a short pays too, and after a 20-day closing low the drift is nil or
+  positive. Declared before the run and measured: no SMA/EMA crossover (50/100, 50/200, 100/200)
+  replaces G on the long side (each beats G's total on 0-1 of 15 symbols), and no short variant passes,
+  the short only in the down-trend Turtle included (BTC +73.9%, second half −1.3%, 7 of 15 positive).
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -297,6 +304,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.atr_trend_lab --variants          # ride / pullback / G override while a flag is on
 .venv312/bin/python -m scripts.atr_batch_backtest --side short   # the mirrored short, entries only while G is closed
 .venv312/bin/python -m scripts.atr_short_lab                     # the short's criterion, every trade audited, 15 symbols
+.venv312/bin/python -m scripts.atr_regime_lab                    # G as an SMA/EMA crossover, long and short, 15 symbols
+.venv312/bin/python -m scripts.atr_regime_lab --diagnosi         # each daily regime's arithmetic and log drift
 
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
@@ -306,7 +315,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (55 files, 1,601 cases: 1,598 passed and 3 skipped with the store and
+Tests: `.venv312/bin/python -m pytest` (55 files, 1,605 cases: 1,602 passed and 3 skipped with the store and
 without models, 2026-12-07; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 

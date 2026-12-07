@@ -1,4 +1,4 @@
-# `tests/` — 55 files, 1,601 cases (1,598 passed, 3 skipped with the store and without models)
+# `tests/` — 55 files, 1,605 cases (1,602 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -92,14 +92,14 @@ day's close ·
 frozen baseline, the periods, the worst-10% threshold, the 45 cells, the warm-up, the taker fee
 folded into the exit price, and the windows that tile a period without ever ending inside a trade
 
-`test_atr_filters.py` (27) — «ATR Bands»' daily filters, G and the Turtle hold. The page's strategy and
+`test_atr_filters.py` (30) — «ATR Bands»' daily filters, G and the Turtle hold. The page's strategy and
 the trade book agree trade for trade with both on, in all three executions, with and without the
 stop. No entry where G is closed, no target exit where the Turtle is on. The flag turns on at the
 20-day high, holds through a dip and turns off at the 10-day low. A day's flag is read from the next
 day's first bar. The batch backtest's `turtle=True` is the lab's ride. On by default on the page and in the batch
 backtest, off in the library. The
 page reads the daily candles it is given. Without them G is closed and the page says so, and the
-chart's filter panel appears only when a switch is on.
+chart's filter panel appears only when a switch is on. G as a crossover of two daily means is read by hand, one value a day, from the next day; entries only in the Turtle are a subset of the gated ones, on both sides.
 
 `test_atr_trend_lab.py` (6) — the trend-capture lab (`scripts/atr_trend_lab.py`). With every
 switch off its bar engine is the library's trade book on candles with the gate, and the batch

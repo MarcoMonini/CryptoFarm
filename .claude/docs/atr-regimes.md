@@ -157,3 +157,66 @@ each half, and in the median batch excess over buy & hold at 3 and 6 months, **a
 compounded total on at least **10 of 15** symbols. Otherwise G stays.
 
 Nothing else is tuned. If no variant passes, the parameters are not moved to make one pass.
+
+## 4. Results (2026-12-07, `python -m scripts.atr_regime_lab`)
+
+From 2018-03-05 to 2026-12-03, every variant on the same batches; matched-exposure percentile with 200
+shifts on BTC and ETH. The predictions of §2.5 held: **no crossover replaces G on the long side, and
+no variant of the short passes.**
+
+### 4.1 Long: G stays
+
+| BTCUSDT, long | total | 2018-03→2020 | 2021→ | median excess 3 m / 6 m | max DD | pctl |
+|---|---|---|---|---|---|---|
+| **G** (close > SMA100) | **+2,445%** | +228% | +278% | −0.6 / +4.2 pt | **31.5%** | 98.0 |
+| SMA 50/100 | +1,031% | +180% | +97% | +2.3 / −0.4 | 39.6% | 97.5 |
+| SMA 50/200 | +388% | +49% | +59% | +2.6 / −2.0 | 44.2% | 94.5 |
+| SMA 100/200 | +243% | +75% | −4% | +2.5 / −16.1 | 54.1% | 87.5 |
+| EMA 50/100 | +1,055% | +137% | +137% | +2.1 / +1.2 | 37.8% | 96.5 |
+| EMA 50/200 | +877% | +65% | +188% | +2.5 / −2.8 | 48.9% | 96.5 |
+| EMA 100/200 | +437% | −6% | +178% | +0.1 / −2.9 | 52.8% | 94.0 |
+
+ETH: G +6,571%, the best crossover (EMA 50/100) +4,759%. Across the 15 symbols, G's total is beaten by
+SMA 50/100 and EMA 50/100 on **0 of 15** and by every other crossover on **1 of 15**. Every crossover
+also has a deeper drawdown on BTC. The slower the pair, the worse: 50/100 keeps about three quarters
+of G's log return on BTC, 100/200 under 40%. The crossovers do win the median 3-month batch excess on BTC.
+That is the one place a slower regime helps: it stays in through the short dips that G's close leaves.
+They lose it at 6 months, and they lose the total.
+
+### 4.2 Short: nothing passes
+
+| BTCUSDT, short | total | 2018-03→2020 | 2021→ | median batch with a trade 3 m / 6 m | pctl | symbols > 0 |
+|---|---|---|---|---|---|---|
+| **G** closed | +58.4% | +55.4% | +1.9% | −1.29 / −1.73% | 97.5 | 6 / 15 |
+| SMA 50/100 | +23.5% | +93.1% | −36.0% | −1.02 / −1.55% | 94.5 | 5 / 15 |
+| SMA 50/200 | +19.2% | +53.7% | −22.4% | −2.76 / −2.93% | 91.0 | 5 / 15 |
+| SMA 100/200 | −2.9% | +38.8% | −30.1% | −1.06 / −3.40% | 87.0 | 4 / 15 |
+| EMA 50/100 | +9.0% | +18.9% | −8.4% | +1.66 / −3.11% | 94.0 | 6 / 15 |
+| EMA 50/200 | −2.9% | +9.4% | −11.2% | −1.29 / +0.14% | 89.0 | 7 / 15 |
+| EMA 100/200 | −1.2% | +9.4% | −9.7% | −1.08 / −0.07% | 84.5 | 5 / 15 |
+| G closed + down-trend Turtle | **+73.9%** | +76.1% | **−1.3%** | −2.26 / −3.38% | 97.5 | 7 / 15 |
+
+- **No variant meets condition 3** (the median batch with a trade above zero at 3 *and* 6 months),
+  and no variant is positive on 8 of 15 symbols. Every crossover is negative in the 2021-2026 half
+  on BTC. G is the only regime whose second half is not negative, at +1.9%.
+- **The short only in the down-trend Turtle** has the best BTC total, +73.9%, with a smaller drawdown
+  (45.7% against 55.6%). It gets there with 145 trades: it trades a quarter as often, so it pays
+  fewer stops. Its second half is still negative, its typical batch loses more, and on ETH it is no
+  better than G (+67.9% against +67.7%). It moves the same few deep bear batches around. It does not
+  find a new source of return, which is what §2.3 says it cannot find: after a 20-day closing low the
+  drift is nil or positive.
+- **ETH's second half is negative for every variant** (−12% to −44%), and over the whole run 8 to 11
+  of the 15 symbols lose with every variant. Since 2021 the bear stretches of this market have been short and have ended in rallies.
+
+### 4.3 What this settles
+
+- **G stays the close against its 100-day SMA.** It is the fastest of the regimes tried, and here
+  speed is what matters: BTC's drift arrives in bursts, and a regime that switches late gives up the
+  start of every rise and keeps the start of every fall.
+- **The short does not become a strategy by choosing its regime better.** The flaw is not in the
+  switch. With every regime tried, the short sits on stretches whose arithmetic drift is close to
+  zero, and a short cannot earn a drift that is not there (§2.3). What is left for a short in this
+  market is the few deep bear phases, 2018 and 2022. A rule that only trades there is a bet on the
+  next one, not an edge measured over many.
+- **Not done, deliberately**: a different stop, band multiplier or Turtle windows for the short.
+  Each would be fitted to the same handful of bear phases.
