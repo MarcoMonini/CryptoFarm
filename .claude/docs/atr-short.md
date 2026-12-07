@@ -118,11 +118,11 @@ LINK +4.7%, LTC +183%), 9 negative, five of them worse than −40%. The short **
 | still open at the end | 1 | | +11.44% | | |
 | held by the Turtle (any exit) | 102 | 44.1% | +1.56% | +282% | 435.5 |
 
-- **The stop closes half the shorts.** On the long side the 6-ATR stop is the crash exit and rare; on
-  the short it sits 3 ATR above the entry, and the rallies inside a bear market reach it as often as
-  the price reaches the lower band 6 ATR below. The band rule is not symmetric in a market whose
-  rallies are faster than its declines are slow. This is the reading, not a proposal: moving the stop
-  is tuning on the same store (§3).
+- **The stop closes half the shorts — and half the longs.** The first reading here called this a
+  short-side asymmetry. It is not one: with the Turtle the long closes 48.5% of its trades at the stop
+  and the short 50.3%. What differs is what a stop costs, −0.03% a trade on the long (mostly the trailing
+  exit of a Turtle-held run) against −1.00% on the short. The cause is in `atr-regimes.md` §2: BTC's
+  bear regime has no arithmetic drift, so there is no run for the stop to trail.
 - **The worst trade is a gap through the stop**: 2019-10-26, −16.5% in five bars, the +40% day.
   A short's loss has no floor and the stop fills at the next open.
 - **The Turtle helps**: the 102 shorts it held past the lower band compounded +282%.
