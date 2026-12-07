@@ -396,8 +396,14 @@ def gate_orso(
     giornaliere: pd.DataFrame,
     media: int = 100,
     isteresi: int = 1,
+    veloce: int | None = None,
+    tipo: str = "sma",
 ) -> np.ndarray:
     """True where a new position may be opened: BTC's daily close above its `media`-day mean.
+
+    With `veloce` it is a crossover instead: the `veloce`-day mean above the `media`-day one, both SMA
+    or both EMA (`tipo`, `ewm(span, adjust=False)`), closed until `media` closes exist
+    (`.claude/docs/atr-regimes.md` §3).
 
     The bear switch of `hourly_rotation.regime`, read at each bar's open on the **last closed** daily bar through
     `mtf.align_to_lower`, which is the only place that arithmetic is allowed to be written. Its own
@@ -409,8 +415,17 @@ def gate_orso(
     is the flap guard of §3.1 — at 1 it is the plain rule.
     """
     chiuse = giornaliere["Close"]
-    sma = chiuse.rolling(media).mean()
-    sopra = (chiuse > sma) & sma.notna()
+    if veloce is None:
+        sma = chiuse.rolling(media).mean()
+        sopra = (chiuse > sma) & sma.notna()
+    else:
+        if tipo not in ("sma", "ema"):
+            raise ValueError(f"tipo must be 'sma' or 'ema', not {tipo!r}")
+
+        def mean(w: int) -> pd.Series:
+            return chiuse.rolling(w).mean() if tipo == "sma" else chiuse.ewm(span=w, adjust=False).mean()
+
+        sopra = (mean(veloce) > mean(media)) & (chiuse.rolling(media).count() >= media)
     if isteresi > 1:
         sopra = sopra.rolling(isteresi).sum() >= isteresi
     # Read at the short bar's **open**. The band executions fill inside the bar, before its close

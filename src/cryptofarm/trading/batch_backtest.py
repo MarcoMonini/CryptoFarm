@@ -104,6 +104,12 @@ class Configurazione:
     atr_multiplier: float = 3.0
     gate_media: int = 100
     gate_riferimento: str = "BTCUSDT"
+    # G as a crossover (`.claude/docs/atr-regimes.md`): the `gate_veloce`-day mean above the
+    # `gate_media`-day one, both `gate_tipo`. None = the close against its `gate_media`-day SMA.
+    gate_veloce: int | None = None
+    gate_tipo: str = "sma"
+    # Entries only while the side's Turtle flag is on as well as G (the down-trend one for the short).
+    solo_in_turtle: bool = False
     # The defensive stop with its disarm (`strategies._StopDifensivo`), on by default since 2026-12-04
     # (user). `None` is off; its exits fill at the next open and pay the taker fee.
     stop: str | None = "atr"
@@ -127,6 +133,12 @@ class Configurazione:
             # The short is the long rule on the reflected price, and a percentage of the reflection is
             # not a percentage of the price: the % stop would not be the mirror.
             raise ValueError("the short side offers the ATR stop only")
+        if self.gate_tipo not in ("sma", "ema"):
+            raise ValueError(f"gate_tipo must be 'sma' or 'ema', not {self.gate_tipo!r}")
+        if self.gate_veloce is not None and not 0 < self.gate_veloce < self.gate_media:
+            raise ValueError("gate_veloce must be shorter than gate_media")
+        if self.solo_in_turtle and not self.turtle:
+            raise ValueError("solo_in_turtle needs the Turtle on")
         if self.esecuzione not in ATR_BANDS_EXECUTIONS:
             raise ValueError(f"esecuzione must be one of {ATR_BANDS_EXECUTIONS}, not {self.esecuzione!r}")
         if self.stop is not None and self.stop not in ATR_BANDS_STOPS:
@@ -276,6 +288,16 @@ def descrivi_stop(cfg: Configurazione) -> str:
         )
     livello = f"KAMA − {cfg.stop_atr:g}·ATR" if cfg.stop == "atr" else f"entry − {cfg.stop_percent:g}%"
     return f"a close under {livello}, sold at the next open, entries disarmed until a high reaches KAMA"
+
+
+def descrivi_gate(cfg: Configurazione) -> str:
+    """What G reads, in words: the close against its mean, or a crossover of two means."""
+    if cfg.gate_veloce is None:
+        testo = f"{cfg.gate_riferimento} daily close above its {cfg.gate_media}-day mean"
+    else:
+        tipo = cfg.gate_tipo.upper()
+        testo = f"{cfg.gate_riferimento} daily {tipo} {cfg.gate_veloce} above its {tipo} {cfg.gate_media}"
+    return testo + (", and the side's Turtle on" if cfg.solo_in_turtle else "")
 
 
 def descrivi_turtle(cfg: Configurazione) -> str:
@@ -452,7 +474,11 @@ def esegui(
     indice = frame.index
     reale = candele.loc[indice]
     chiusure = reale["Close"].to_numpy(dtype=float)
-    gate = gate_orso(indice, giornaliere, media=cfg.gate_media) if gate_disponibile else np.zeros(n, dtype=bool)
+    gate = (
+        gate_orso(indice, giornaliere, media=cfg.gate_media, veloce=cfg.gate_veloce, tipo=cfg.gate_tipo)
+        if gate_disponibile
+        else np.zeros(n, dtype=bool)
+    )
     # The variant's entry filter: G open for the long, G closed for the short. Without the daily
     # reference neither can decide, and neither trades.
     filtro = (~gate if corto else gate) if gate_disponibile else np.zeros(n, dtype=bool)
@@ -462,6 +488,8 @@ def esegui(
         # real 20-day low, its 10-day low the real 10-day high.
         riferimento = riflessa(giornaliere, 2 * float(giornaliere["High"].max())) if corto else giornaliere
         tieni = bandiera_turtle(indice, riferimento)
+        if cfg.solo_in_turtle:
+            filtro = filtro & tieni
 
     seg = tb.segnali(frame, esecuzione=cfg.esecuzione, **cfg.argomenti)
     ammessa = seg.entrata.copy()
@@ -907,7 +935,7 @@ def rapporto(ris: Risultato) -> str:
         "- fees per leg: {entrata}% entry, {uscita}% exit at the target, {aperta_alla_fine}% on a stop or a trade "
         "still open at the end".format(**meta["commissioni_percento"]),
         f"- first bar a trade may open on: {meta['primo_trade_possibile']}",
-        f"- gate G: {cfg.gate_riferimento} daily close above its {cfg.gate_media}-day mean"
+        f"- gate G: {descrivi_gate(cfg)}"
         + ("" if meta["gate_disponibile"] else " — **daily reference not in the store: G never opens**"),
         f"- a batch holding an open trade is extended until it closes; won = strategy − {rif} > 0",
         "",

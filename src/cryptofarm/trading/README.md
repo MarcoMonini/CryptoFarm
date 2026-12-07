@@ -43,9 +43,9 @@ config, panels, tuned_defaults → simulator
 | `zone_signals.py` | 202 | the report's Top 10 zones as signals: tail edges from the pair's 2017-2020 store history, which candles fire. The simulator's «Zone Signals» marks them |
 | `swing_structure.py` | 395 | the close's swing hierarchy with no window, every pivot dated from its live confirmation, and Wyckoff's last point of support on it as position changes: the simulator's «Swing Structure (Wyckoff LPS)» |
 | `trade_book.py` | 398 | every «ATR Bands» trade with the bars it lived through: the signal layer, the baseline trace (with the bear-market gate), and one row per trade with ATR₀, the bands at entry and MAE/MFE in ATR₀ units (`atr-bands-exits.md`) |
-| `batch_backtest.py` | 959 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; long or **short** (every rule mirrored on the reflected price, entries only while G is closed, the passive short as the batch benchmark); save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
-| `batch_view.py` | 1174 | the page view of the batch backtest, opened from «ATR Bands»: local store or a saved run, the summary as large numbers, heatmaps of every batch, excess bars, the whole run, each batch on its candles with KAMA, bands, stop level, trades by exit reason, G and Turtle strips, small multiples, what G blocks, tables; the variant without G behind a switch, off; a «Side» selector for the short, with the passive short as benchmark |
-| `exit_conditions.py` | 458 | the eleven candidate defensive exits and the bear-market gate, as a registry a bench can sweep. Three order kinds, each with its own fee: market at the next open, stop below, limit above |
+| `batch_backtest.py` | 997 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; long or **short** (every rule mirrored on the reflected price, entries only while G is closed, the passive short as the batch benchmark); save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
+| `batch_view.py` | 1175 | the page view of the batch backtest, opened from «ATR Bands»: local store or a saved run, the summary as large numbers, heatmaps of every batch, excess bars, the whole run, each batch on its candles with KAMA, bands, stop level, trades by exit reason, G and Turtle strips, small multiples, what G blocks, tables; the variant without G behind a switch, off; a «Side» selector for the short, with the passive short as benchmark |
+| `exit_conditions.py` | 473 | the eleven candidate defensive exits and the bear-market gate (the close against its mean, or a crossover of two means), as a registry a bench can sweep. Three order kinds, each with its own fee: market at the next open, stop below, limit above |
 
 ## The functions
 
@@ -202,7 +202,7 @@ underneath. On this store they match the report's table to the third digit. Its 
 `tests/test_decomposer.py`. It is independent of `simulator.py` and of `ml/features.py`.
 
 **`batch_backtest.py`** — `Configurazione` (symbol, interval, dates, batch lengths, execution, the
-frozen baseline KAMA 96 / ATR 32 × 3, G's mean and reference, fee override, control size, warm-up),
+frozen baseline KAMA 96 / ATR 32 × 3, G's mean and reference, G as a crossover (`gate_veloce`, `gate_tipo`), entries only in the Turtle (`solo_in_turtle`), fee override, control size, warm-up),
 `carica_dati` (the asset and G's daily reference from the store, whole history), `esegui` (indicators
 once over the whole history; the run starts on the first bar where every indicator, G's mean
 included, exists; both variants' trade books; per-bar equity; the shared extended batches; one row per

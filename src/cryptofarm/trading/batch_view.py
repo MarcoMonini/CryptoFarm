@@ -882,8 +882,8 @@ def riepilogo(ris: bb.Risultato, varianti: tuple[str, ...] = ("atr_g",)) -> None
     st.caption(
         f"{meta['run_da'][:16]} → {meta['run_a'][:16]} · {meta['barre']:,} bars · «ATR Bands» "
         f"{ETICHETTE_ESECUZIONE[cfg.esecuzione].lower()}, KAMA {cfg.kama_window} ({cfg.kama_pow1}/{cfg.kama_pow2}), "
-        f"ATR {cfg.atr_window} × {cfg.atr_multiplier} · stop {bb.descrivi_stop(cfg)} · G: {cfg.gate_riferimento} "
-        f"daily close above its {cfg.gate_media}-day mean{' (the short enters while it is not)' if corto else ''} · "
+        f"ATR {cfg.atr_window} × {cfg.atr_multiplier} · stop {bb.descrivi_stop(cfg)} · G: {bb.descrivi_gate(cfg)}"
+        f"{' (the short enters while it is not)' if corto else ''} · "
         f"Turtle hold {bb.descrivi_turtle(cfg) if corto else ('on' if cfg.turtle else 'off')} · "
         f"{_commissioni(meta)}" + (f" · saved in `{ris.cartella}`" if ris.cartella else "")
     )

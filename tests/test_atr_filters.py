@@ -174,3 +174,38 @@ def test_the_chart_shows_the_filters_only_when_switched_on() -> None:
         nomi[acceso] = {traccia.name for traccia in fig.data}
     filtri = {"G open: entries admitted", "Turtle on: no sale at the band"}
     assert filtri <= nomi[True] and not filtri & nomi[False]
+
+
+@pytest.mark.parametrize("tipo", ["sma", "ema"])
+def test_the_crossover_gate_reads_the_closed_day(tipo: str) -> None:
+    """G as a crossover (atr-regimes.md §3): fast mean above slow, by hand, visible the next day."""
+    rng = np.random.default_rng(3)
+    chiuse = pd.Series(
+        100 * np.exp(np.cumsum(rng.normal(0, 0.03, 300))), index=pd.date_range("2024-01-01", periods=300, freq="1D")
+    )
+    giornaliere = pd.DataFrame({"Close": chiuse})
+
+    def media(w: int) -> pd.Series:
+        return chiuse.rolling(w).mean() if tipo == "sma" else chiuse.ewm(span=w, adjust=False).mean()
+
+    atteso = ((media(20) > media(50)) & (np.arange(300) >= 49)).to_numpy()
+    indice = pd.date_range("2024-01-01", periods=300 * 24, freq="1h")
+    letto = gate_orso(indice, giornaliere, media=50, veloce=20, tipo=tipo).reshape(300, 24)
+    assert (letto == letto[:, :1]).all()  # one value per day
+    assert np.array_equal(letto[1:, 0], atteso[:-1]) and not letto[0].any()
+    assert atteso.any() and not atteso[49:].all()
+
+
+def test_entries_only_in_the_turtle_are_a_subset() -> None:
+    candele = _candele_lunghe(giorni=400)
+    giornaliere = resample_klines(candele, "1d")
+    for verso in bb.VERSI:
+        tutti = bb.esegui(bb.Configurazione(controlli=0, verso=verso), candele, giornaliere)
+        solo = bb.esegui(bb.Configurazione(controlli=0, verso=verso, solo_in_turtle=True), candele, giornaliere)
+        t = solo.trade[solo.trade["variante"] == "atr_g"]
+        assert len(t) and solo.curve["turtle"].to_numpy()[t["barra_entrata"]].all()
+        assert len(t) < (tutti.trade["variante"] == "atr_g").sum()
+    with pytest.raises(ValueError):
+        bb.Configurazione(solo_in_turtle=True, turtle=False)
+    with pytest.raises(ValueError):
+        bb.Configurazione(gate_veloce=200, gate_media=100)
