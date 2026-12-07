@@ -170,6 +170,14 @@ the sidebar:
   recomputes nothing. **Save this run** writes it under `reports/batch_backtest/`, exactly as the
   command line does.
 
+**Side** (2026-12-07): *Long — the main strategy* (default) or *Short — every rule mirrored*
+(`.claude/docs/atr-short.md`): short at the upper band, cover at the lower, a stop on a close above
+`KAMA + k·ATR`, the down-trend Turtle, entries only while G is closed. On the short the batch
+benchmark is the **passive short** (short at the batch's first close, covered at its last, −100% at
+most), buy & hold stays in the tables and on the whole-run chart, the single batch draws short entries
+▼ and covers ▲, and the strips read G closed and the down-trend Turtle. `--side short` on the command
+line.
+
 What it shows:
 
 A switch at the top, **«Show «ATR Bands» without G too»**, is **off** by default (user, 2026-12-06):

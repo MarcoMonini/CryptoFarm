@@ -73,3 +73,70 @@ moved to make it pass here, which is what the in-sample / out-of-sample measurem
 say does not transfer.
 
 Then funding, in a second step, on whatever is left.
+
+## 4. Results (2026-12-07, `python -m scripts.atr_short_lab`)
+
+Store to 2026-12-03 (BTCUSDT has a 30-day hole in November 2026). Fees as the long, no funding.
+
+**The trades are what the rules say.** Two independent checks:
+
+- `tests/test_atr_short.py` runs a second simulator written from §1 on the real price, with no
+  reflection, and every trade of the run matches it — entry and exit bar, both prices, the reason —
+  for both variants, with stops, targets, the Turtle and G all exercised;
+- `scripts.atr_short_lab.audit` checks every trade of the real run against its candles: the entry
+  fills inside its bar at the previous upper band or the open on a gap up, a stop covers at the open
+  after a close above `KAMA + 6·ATR`, a target at the previous lower band, no cover at the band while
+  the Turtle is on, no «+ G closed» short with G open, no overlap, the net matches the short's
+  formula. **23,588 trades over 15 symbols, zero violations.**
+
+### 4.1 The criterion: **not passed**
+
+| BTCUSDT 15m, short + G closed | value | |
+|---|---|---|
+| 1. whole run, compounded | **+33.1%** (buy & hold +556%) | pass |
+| 2. halves | 2017-2020 +30.6%, 2021-2026 **+1.9%** | pass |
+| 3. median batch with a trade | 3 m **−1.70%**, 6 m **−1.73%** | **fail** |
+| 4. when percentile | 97.5 | pass |
+| max drawdown · trades · exposure | 55.6% · 549 · 26.0% | |
+
+ETHUSDT confirms criterion 1 (+121.0%) and the percentile (98.0), but the second half is −36.1%.
+**Condition 3 fails, so the short does not pass as declared.** The typical batch with a trade loses;
+the run is positive because a few deep bear batches carry it. By year: 2018 +63.7% and 2022 +45.7%,
+the two bear markets; 2020 −34.9%, 2023 −15.1%, 2024 −22.7%, 2025 −11.3%, the years G flipped and the
+market went on up.
+
+Across the store (reported, not judged): **6 of 15 symbols positive** (BTC, ETH, ADA +273%, DOT +284%,
+LINK +4.7%, LTC +183%), 9 negative, five of them worse than −40%. The short **without** G loses on 14 of
+15 (BTC −84.7%), so the regime is what makes the rule tradeable at all.
+
+### 4.2 What decides it
+
+| BTC, short + G closed | trades | win rate | mean net | compounded | median bars |
+|---|---|---|---|---|---|
+| cover at the lower band | 272 | 85.7% | +1.21% | +2,466% | 59 |
+| defensive stop | 276 | 14.9% | −1.00% | −95.4% | 70.5 |
+| still open at the end | 1 | | +11.44% | | |
+| held by the Turtle (any exit) | 102 | 44.1% | +1.56% | +282% | 435.5 |
+
+- **The stop closes half the shorts.** On the long side the 6-ATR stop is the crash exit and rare; on
+  the short it sits 3 ATR above the entry, and the rallies inside a bear market reach it as often as
+  the price reaches the lower band 6 ATR below. The band rule is not symmetric in a market whose
+  rallies are faster than its declines are slow. This is the reading, not a proposal: moving the stop
+  is tuning on the same store (§3).
+- **The worst trade is a gap through the stop**: 2019-10-26, −16.5% in five bars, the +40% day.
+  A short's loss has no floor and the stop fills at the next open.
+- **The Turtle helps**: the 102 shorts it held past the lower band compounded +282%.
+- **The percentile does not say "profitable" here.** The short alone also sits at 90.5 while losing
+  84.7%: the control shifts the holds over a nine-year bull run, so any short placed in falling stretches
+  beats shorts placed at random. It says the timing is better than random, not that it makes money.
+- **The passive short is wiped out** (−100%) in every batch where the price doubled, so its chained
+  total is −100% and only the per-batch comparison is informative. Won against it: 54% of 3-month
+  batches, 95% of the rising ones, 11% of the falling ones.
+
+### 4.3 Where it stands
+
+A short that is profitable over nine years on BTC and ETH and loses on most of the other thirteen,
+whose typical batch loses, and which has not paid funding yet: **not a candidate as declared**. What
+is left to decide is the user's: whether it is worth measuring the combined book (the short only
+matters as a complement to the long in G-closed stretches, where the long is flat), or funding first,
+which can only make it worse.

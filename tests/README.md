@@ -1,4 +1,4 @@
-# `tests/` — 54 files, 1,590 cases (1,587 passed, 3 skipped with the store and without models)
+# `tests/` — 55 files, 1,601 cases (1,598 passed, 3 skipped with the store and without models)
 
 > The numbers in brackets are the cases **collected** by pytest, not the functions written: where
 > there is `parametrize` the two diverge a lot (`test_panels.py` has 25 functions and 559 cases).
@@ -120,6 +120,15 @@ stopped trade's excursion ends at the stop's open; a trade open at the end pays 
 
 `test_atr_param_grid.py` (1) — the parameter grid's `--selfcheck` on synthetic candles: every cell
 of a symbol starts on one bar and sees the same buy & hold, and the report reads.
+
+`test_atr_short.py` (10) — «ATR Bands» short (`.claude/docs/atr-short.md`). The reflection mirrors
+the indicators (KAMA reflects, the ATR does not change, the reflected lower band is the real upper
+band). A second simulator written from the rule table on the real price, with no reflection, matches
+every trade of the run bar for bar and price for price, for both variants, with stops, targets, the
+down-trend Turtle and G closed all exercised. A short's net, its equity marked at the close and the
+compounding by hand; each batch compounds its shorts and its benchmark is the passive short (−100% at
+most). The curve is the real price with the stop above KAMA; the short offers the ATR stop only and
+never trades without the daily reference. The batch chart and the page run the short side.
 
 `test_batch_backtest.py` (29) — the windows first. Flat batches close on the calendar quarters and
 halves, at the last bar before the boundary. A trade open at a boundary extends the batch to its

@@ -115,6 +115,13 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   and the matched-exposure percentile rises. The pullback re-entry and a G override lose. A
   **candidate**: chosen on the same store, the other symbols are the test. In the page as two
   switches, G and Turtle, **on by default** (user, 2026-12-06; §6).
+- `.claude/docs/atr-short.md` — **«ATR Bands» short: the mirror, measured alone (2026-12-07).**
+  Every rule inverted — short at the upper band, cover at the lower, stop on a close above
+  `KAMA + 6·ATR`, the down-trend Turtle, entries only while G is **closed** — built as the long rule
+  on the reflected price and checked against an independent simulator (23,588 trades audited, zero
+  violations). Criterion declared before the run and **not passed**: BTC +33.1% over nine years and
+  ETH +121%, but the median batch with a trade loses (−1.7%), 6 of 15 symbols are positive, and the
+  stop closes half the shorts. No funding yet. In the batch view as «Side».
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -191,7 +198,7 @@ src/cryptofarm/
     ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
     ├── trade_book.py      every «ATR Bands» trade with its bars: signals, the baseline trace with the gate, T
     ├── exit_conditions.py  the eleven candidate defensive exits and the bear-market gate, as a registry
-    ├── batch_backtest.py  «ATR Bands» vs buy & hold in 3/6-month batches over the store, with and without G
+    ├── batch_backtest.py  «ATR Bands» vs buy & hold in 3/6-month batches over the store, with and without G; long or short
     ├── batch_view.py      the page view of it, opened from «ATR Bands» (heatmaps, equity per batch, G)
     ├── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
     └── rotation_view.py    the page's «Hourly rotation» view: charts per asset with every trade, summary, sidebar
@@ -288,6 +295,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.atr_trend_lab --early             # the stop at the close vs resting at the level, 6/9 ATR
 .venv312/bin/python -m scripts.atr_trend_lab --missed --flags    # where the rises went; daily trend flags
 .venv312/bin/python -m scripts.atr_trend_lab --variants          # ride / pullback / G override while a flag is on
+.venv312/bin/python -m scripts.atr_batch_backtest --side short   # the mirrored short, entries only while G is closed
+.venv312/bin/python -m scripts.atr_short_lab                     # the short's criterion, every trade audited, 15 symbols
 
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
@@ -297,8 +306,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (54 files, 1,590 cases: 1,587 passed and 3 skipped with the store and
-without models, 2026-12-06; the skips need a trained model or the candle store). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (55 files, 1,601 cases: 1,598 passed and 3 skipped with the store and
+without models, 2026-12-07; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark
