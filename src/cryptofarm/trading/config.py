@@ -330,6 +330,11 @@ ATR_STOP_PERCENT = Param(5.0, 0.5, 50.0, 0.5)
 # chosen on the same store. The daily candles of `ATR_FILTER_REFERENCE` are fetched only when one is on.
 ATR_BANDS_G = True
 ATR_BANDS_TURTLE = True
+# «ATR Bands»' tested baseline: KAMA 24 h and ATR 8 h at 15m, frozen by the user on 2026-12-03 and the one
+# every «ATR Bands» measurement since ran on (`.claude/docs/atr-bands-exits.md` §1). The page starts from
+# it at 15m instead of `tuned_defaults` (user, 2026-12-07), and the batch backtest's defaults read it, so
+# page and backtest cannot drift apart. No other interval was measured with it: they keep the tuned values.
+ATR_BANDS_BASE = {"15m": {"EMA_SHORT": 96, "KAMA_POW1": 2, "KAMA_POW2": 30, "ATR_WINDOW": 32, "ATR_MULTIPLIER": 3.0}}
 ATR_FILTER_REFERENCE = "BTCUSDT"
 ATR_FILTER_WARMUP_DAYS = 150  # daily history before the first candle: G's 100-day mean, with margin
 

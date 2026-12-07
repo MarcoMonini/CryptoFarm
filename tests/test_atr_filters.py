@@ -14,7 +14,7 @@ import pytest
 
 from cryptofarm.data.klines import resample_klines
 from cryptofarm.trading import batch_backtest as bb
-from cryptofarm.trading import config, strategies, trade_book
+from cryptofarm.trading import config, panels, strategies, trade_book
 from cryptofarm.trading.exit_conditions import bandiera_turtle, gate_orso, turtle_giornaliero
 from cryptofarm.trading.simulator import filtri_atr, trading_analysis
 from scripts.atr_trend_lab import Regola, percorso
@@ -209,3 +209,20 @@ def test_entries_only_in_the_turtle_are_a_subset() -> None:
         bb.Configurazione(solo_in_turtle=True, turtle=False)
     with pytest.raises(ValueError):
         bb.Configurazione(gate_veloce=200, gate_media=100)
+
+
+def test_the_page_starts_atr_bands_from_the_tested_baseline_at_15m() -> None:
+    """User, 2026-12-07: the page shows the strategy the batch backtest measures, not the tuned values."""
+    v, cfg = panels.valori_predefiniti(config.ATR_BANDS_STRATEGY, "15m"), bb.Configurazione()
+    assert (
+        (v["EMA_SHORT"], v["KAMA_POW1"], v["KAMA_POW2"], v["ATR_WINDOW"], v["ATR_MULTIPLIER"])
+        == (
+            cfg.kama_window,
+            cfg.kama_pow1,
+            cfg.kama_pow2,
+            cfg.atr_window,
+            cfg.atr_multiplier,
+        )
+        == (96, 2, 30, 32, 3.0)
+    )
+    assert panels.valori_predefiniti(config.ATR_BANDS_STRATEGY, "1h")["EMA_SHORT"] != 96  # untested: tuned values

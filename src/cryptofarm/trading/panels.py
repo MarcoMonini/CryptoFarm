@@ -1337,6 +1337,8 @@ def valori_predefiniti(strategia: str = "", intervallo: str = "", modalita: str 
         valori[nome] = getattr(config, nome)
     if strategia and intervallo:
         valori.update(valori_misurati(strategia, intervallo))
+        if strategia == config.ATR_BANDS_STRATEGY:
+            valori.update(config.ATR_BANDS_BASE.get(intervallo, {}))
     modalita = modalita or str(valori["CONF_MODALITA"])
     if modalita in confluence.STOP_PREDEFINITO:
         valori["CONF_MODALITA"] = modalita

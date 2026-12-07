@@ -52,6 +52,7 @@ import pandas as pd
 
 from cryptofarm import paths
 from cryptofarm.trading import trade_book as tb
+from cryptofarm.trading.config import ATR_BANDS_BASE
 from cryptofarm.trading.exit_conditions import bandiera_turtle, gate_orso
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.pnl import TAKER_FEE_PERCENT, batch_estesi, drawdown
@@ -97,11 +98,11 @@ class Configurazione:
     esecuzione: str = "precedente"
     # The baseline frozen by the user on 2026-12-03: KAMA 24 h and ATR 8 h at 15m, chosen by calendar
     # duration and not fitted (`.claude/docs/atr-bands-exits.md` §1).
-    kama_window: int = 96
-    kama_pow1: int = 2
-    kama_pow2: int = 30
-    atr_window: int = 32
-    atr_multiplier: float = 3.0
+    kama_window: int = ATR_BANDS_BASE["15m"]["EMA_SHORT"]
+    kama_pow1: int = ATR_BANDS_BASE["15m"]["KAMA_POW1"]
+    kama_pow2: int = ATR_BANDS_BASE["15m"]["KAMA_POW2"]
+    atr_window: int = ATR_BANDS_BASE["15m"]["ATR_WINDOW"]
+    atr_multiplier: float = ATR_BANDS_BASE["15m"]["ATR_MULTIPLIER"]
     gate_media: int = 100
     gate_riferimento: str = "BTCUSDT"
     # G as a crossover (`.claude/docs/atr-regimes.md`): the `gate_veloce`-day mean above the

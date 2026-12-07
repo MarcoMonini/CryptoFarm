@@ -641,6 +641,9 @@ if __name__ == "__main__":
     # resterebbero fermi sui valori del precedente e il default misurato non comparirebbe mai.
     st.sidebar.header("Parameters")
     misurati = panels.valori_misurati(strategia, interval)
+    # At 15m «ATR Bands» starts from the tested baseline, not from the tuned values: no "·" on those.
+    base = config.ATR_BANDS_BASE.get(interval, {}) if strategia == config.ATR_BANDS_STRATEGY else {}
+    misurati = {nome: v for nome, v in misurati.items() if nome not in base}
     ancora = panels.ancora_di(interval)
     # La modalita' e' gia' stata scelta sopra, ed e' voluto: decide **quali** parametri contano e
     # con che valore partono -- lo stop a 3 ATR in «cancello» e a 0 in «inversione», dove
@@ -667,6 +670,12 @@ if __name__ == "__main__":
                     **{**campo.widget, "value": type(campo.value)(iniziali[nome])},
                 )
 
+    if base:
+        st.sidebar.caption(
+            f"Starting values at {interval}: the tested «ATR Bands» baseline, KAMA {base['EMA_SHORT']} "
+            f"({base['KAMA_POW1']}/{base['KAMA_POW2']}), ATR {base['ATR_WINDOW']} × {base['ATR_MULTIPLIER']:g} — "
+            "the one the batch backtest measures."
+        )
     if misurati:
         st.sidebar.caption(
             f"· = starting value measured on five assets at {ancora}"
@@ -674,7 +683,7 @@ if __name__ == "__main__":
             + ". It is the value whose **median rank** is highest, not the one from the "
             "best-performing configuration — picking that transfers worse than picking at random."
         )
-    elif ancora:
+    elif ancora and not base:
         st.sidebar.caption(f"No parameter of this strategy discriminated at {ancora}: the hand-written defaults stand.")
 
     if strategia == "Squeeze Breakout":
