@@ -63,6 +63,13 @@ def argomenti(argv: list[str] | None = None) -> argparse.Namespace:
         default=base.turtle,
         help="hold past the upper band while BTC's daily Turtle flag is on (default on; --no-turtle turns it off)",
     )
+    p.add_argument(
+        "--side",
+        default=base.verso,
+        choices=bb.VERSI,
+        help="long (the main strategy) or short (every rule mirrored, entries only while G is closed; "
+        ".claude/docs/atr-short.md)",
+    )
     p.add_argument("--gate-sma", type=int, default=base.gate_media, help="days of the gate's daily mean")
     p.add_argument("--gate-symbol", default=base.gate_riferimento, help="the gate's daily reference")
     p.add_argument("--fee", type=float, default=None, help="fee per leg in %%, overriding the execution's own")
@@ -100,19 +107,24 @@ def configurazione(a: argparse.Namespace, simbolo: str) -> bb.Configurazione:
         controlli=a.controls,
         seme=a.seed,
         riscaldamento=a.warmup,
+        verso=a.side,
     )
 
 
 def stampa(ris: bb.Risultato) -> None:
     cfg, meta = ris.configurazione, ris.meta
-    print(f"\n=== {cfg.simbolo} {cfg.intervallo} · {meta['run_da']} → {meta['run_a']} · execution {cfg.esecuzione}")
+    print(
+        f"\n=== {cfg.simbolo} {cfg.intervallo} · {cfg.verso} · {meta['run_da']} → {meta['run_a']} · "
+        f"execution {cfg.esecuzione}"
+    )
     if not meta["gate_disponibile"]:
         print(f"    ! no {cfg.gate_riferimento} daily candles in the store: G never opens")
-    print(bb.tabella_sintesi(ris.sintesi).round(2).to_string(index=False))
+    print(bb.tabella_sintesi(ris.sintesi, cfg.verso).round(2).to_string(index=False))
     for _, r in ris.sintesi[ris.sintesi["variante"] == "atr"].iterrows():
         print(
-            f"    {int(r['durata_mesi'])} months: G blocked {int(r['bloccati_da_g'])} trades "
-            f"({int(r['bloccati_vincenti'])} winners), compounded net {r['bloccati_netto_%']:.2f}%"
+            f"    {int(r['durata_mesi'])} months: G {'would have blocked' if cfg.verso == 'short' else 'blocked'} "
+            f"{int(r['bloccati_da_g'])} trades ({int(r['bloccati_vincenti'])} winners), compounded net "
+            f"{r['bloccati_netto_%']:.2f}%"
         )
 
 

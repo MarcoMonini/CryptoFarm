@@ -27,6 +27,13 @@ Rules, all agreed with the user (2026-12-03 / 2026-12-04):
 A batch where the strategy stays flat (0%) while holding loses money **is won**: the measure is the
 excess `strategy − buy & hold`, and a batch is won when it is above zero.
 
+**The short side** (`Configurazione.verso = "short"`, `.claude/docs/atr-short.md`): every rule
+mirrored — short at the upper band, cover at the lower, a stop on a close above `KAMA + k·ATR`, the
+down-trend Turtle, entries only while G is **closed**. It is the long rule run on the price reflected
+around a constant (`riflessa`), so the trade book is the long code; the money is computed on the real
+price (`_equity`, `_netti`, `_al_reale`). Its batch benchmark is the **passive short** of the batch,
+`1 − last/first`, in place of buy & hold (`riferimento_%`); buy & hold stays in the tables and charts.
+
 The library has no Streamlit and no network: `esegui` takes candles, `carica_dati` reads the store.
 `scripts/atr_batch_backtest.py` is the command line, `trading/batch_view.py` the page.
 """
@@ -51,6 +58,15 @@ from cryptofarm.trading.pnl import TAKER_FEE_PERCENT, batch_estesi, drawdown
 from cryptofarm.trading.strategies import ATR_BANDS_EXECUTIONS, ATR_BANDS_STOPS
 
 VARIANTI = {"atr": "ATR Bands", "atr_g": "ATR Bands + G"}
+VARIANTI_SHORT = {"atr": "ATR Bands short", "atr_g": "ATR Bands short + G closed"}
+VERSI = ("long", "short")
+RIFERIMENTO = {"long": "buy & hold", "short": "passive short"}
+
+
+def nomi_varianti(verso: str = "long") -> dict[str, str]:
+    return VARIANTI_SHORT if verso == "short" else VARIANTI
+
+
 DURATE_PREDEFINITE = (3, 6)
 WALLET = 100.0
 VERSIONE_FORMATO = 1
@@ -101,8 +117,16 @@ class Configurazione:
     controlli: int = 200  # block shifts of the matched-exposure control, per batch
     seme: int = 0
     riscaldamento: int | None = None  # bars; None = three times the longest indicator window
+    # "short": the mirror of every rule, entries only while G is closed (`.claude/docs/atr-short.md`).
+    verso: str = "long"
 
     def __post_init__(self) -> None:
+        if self.verso not in VERSI:
+            raise ValueError(f"verso must be one of {VERSI}, not {self.verso!r}")
+        if self.verso == "short" and self.stop == "percentuale":
+            # The short is the long rule on the reflected price, and a percentage of the reflection is
+            # not a percentage of the price: the % stop would not be the mirror.
+            raise ValueError("the short side offers the ATR stop only")
         if self.esecuzione not in ATR_BANDS_EXECUTIONS:
             raise ValueError(f"esecuzione must be one of {ATR_BANDS_EXECUTIONS}, not {self.esecuzione!r}")
         if self.stop is not None and self.stop not in ATR_BANDS_STOPS:
@@ -245,6 +269,11 @@ def _taglia(frame: pd.DataFrame, cfg: Configurazione, gate_da: pd.Timestamp | No
 def descrivi_stop(cfg: Configurazione) -> str:
     if cfg.stop is None:
         return "off"
+    if cfg.verso == "short":
+        return (
+            f"a close above KAMA + {cfg.stop_atr:g}·ATR, covered at the next open, shorts disarmed until a low "
+            "reaches KAMA"
+        )
     livello = f"KAMA − {cfg.stop_atr:g}·ATR" if cfg.stop == "atr" else f"entry − {cfg.stop_percent:g}%"
     return f"a close under {livello}, sold at the next open, entries disarmed until a high reaches KAMA"
 
@@ -252,17 +281,28 @@ def descrivi_stop(cfg: Configurazione) -> str:
 def descrivi_turtle(cfg: Configurazione) -> str:
     if not cfg.turtle:
         return "off"
+    if cfg.verso == "short":
+        return (
+            f"no cover at the lower band while {cfg.gate_riferimento}'s daily down-trend flag "
+            "(20-day low on / 10-day high off) is on"
+        )
     return (
         f"no sale at the upper band while {cfg.gate_riferimento}'s daily Turtle flag "
         "(20-day high / 10-day low) is on"
     )
 
 
-def _equity(chiusure: np.ndarray, trades: pd.DataFrame, commissioni: tuple[float, float, float]) -> np.ndarray:
+def _equity(
+    chiusure: np.ndarray, trades: pd.DataFrame, commissioni: tuple[float, float, float], corto: bool = False
+) -> np.ndarray:
     """Account value at every bar's close, from WALLET, all in on every trade.
 
     On the entry bar the position is marked at that bar's close; on the exit bar the account is cash.
     A trade still open at the end is marked to the last close and pays the exit fee of an open trade.
+
+    A short sells the whole account `C` at the entry `E`: marked at a close `c` it is worth
+    `C · (2 − f_in − c/E)`, and covered at `X` it leaves `C · (2 − f_in − X/E · (1 + f_out))`. An
+    account cannot go below zero: there it is gone, and nothing is traded after.
     """
     f_in, f_out, f_aperta = (c / 100.0 for c in commissioni)
     n = len(chiusure)
@@ -271,10 +311,15 @@ def _equity(chiusure: np.ndarray, trades: pd.DataFrame, commissioni: tuple[float
     for riga in trades.itertuples(index=False):
         b, x = int(riga.barra_entrata), int(riga.barra_uscita)
         equity[cursore:b] = contante
-        quantita = contante * (1 - f_in) / float(riga.prezzo_entrata)
-        equity[b:x] = quantita * chiusure[b:x]
+        entrata, uscita_prezzo = float(riga.prezzo_entrata), float(riga.prezzo_uscita)
         uscita = f_aperta if riga.motivo_uscita in ("aperta_alla_fine", "stop") else f_out
-        contante = quantita * float(riga.prezzo_uscita) * (1 - uscita)
+        if corto:
+            equity[b:x] = np.maximum(contante * (2 - f_in - chiusure[b:x] / entrata), 0.0)
+            contante = max(contante * (2 - f_in - uscita_prezzo / entrata * (1 + uscita)), 0.0)
+        else:
+            quantita = contante * (1 - f_in) / entrata
+            equity[b:x] = quantita * chiusure[b:x]
+            contante = quantita * uscita_prezzo * (1 - uscita)
         equity[x] = contante
         cursore = x + 1
     equity[cursore:] = contante
@@ -313,11 +358,57 @@ def percentile_quando(chiusure: np.ndarray, posizione: np.ndarray, controlli: in
     return float((spostati < vero).mean() * 100)
 
 
-def _netti(trades: pd.DataFrame, commissioni: tuple[float, float, float]) -> np.ndarray:
+def _netti(trades: pd.DataFrame, commissioni: tuple[float, float, float], corto: bool = False) -> np.ndarray:
+    """Net % of each trade, fees in: the same number `_equity` compounds."""
     f_in, f_out, f_aperta = (c / 100.0 for c in commissioni)
     uscita = np.where(np.isin(trades["motivo_uscita"].to_numpy(), ("aperta_alla_fine", "stop")), f_aperta, f_out)
     rapporto = trades["prezzo_uscita"].to_numpy(dtype=float) / trades["prezzo_entrata"].to_numpy(dtype=float)
+    if corto:
+        return (1 - f_in - rapporto * (1 + uscita)) * 100
     return (rapporto * (1 - f_in) * (1 - uscita) - 1) * 100
+
+
+def riflessa(candele: pd.DataFrame, specchio: float) -> pd.DataFrame:
+    """The candles reflected around `specchio / 2`: `P' = specchio − P`, high and low swapped.
+
+    The long rule on these is the short rule on the real price: KAMA reflects (its recursion is an
+    affine average), the ATR does not change (true ranges are differences), so the reflected lower
+    band is the real upper band, and a low of `P'` reaching it is a high of `P` reaching the real one.
+    With `specchio` twice the highest high the reflected price stays above zero.
+    """
+    r = candele.copy()
+    r["Open"], r["Close"] = specchio - candele["Open"], specchio - candele["Close"]
+    r["High"], r["Low"] = specchio - candele["Low"], specchio - candele["High"]
+    return r
+
+
+def _al_reale(t: pd.DataFrame, specchio: float) -> pd.DataFrame:
+    """A trade book built on the reflected price, read back on the real one, as shorts."""
+    t = t.copy()
+    e_r = t["prezzo_entrata"].to_numpy(dtype=float)
+    entrata = specchio - e_r
+    uscita = specchio - t["prezzo_uscita"].to_numpy(dtype=float)
+    # The reflected lowest low is the real highest high: the short's adverse excursion, and vice versa.
+    peggiore = specchio - e_r * (1 + t["mae_%"].to_numpy(dtype=float) / 100)
+    migliore = specchio - e_r * (1 + t["mfe_%"].to_numpy(dtype=float) / 100)
+    atr0 = t["atr0"].to_numpy(dtype=float)
+    t["prezzo_entrata"], t["prezzo_uscita"] = entrata, uscita
+    t["lordo_%"] = (1 - uscita / entrata) * 100
+    t["mae_%"] = (1 - peggiore / entrata) * 100
+    t["mfe_%"] = (1 - migliore / entrata) * 100
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t["mae_atr0"] = np.where(atr0 > 0, t["mae_%"] / 100 * entrata / atr0, np.nan)
+        t["mfe_atr0"] = np.where(atr0 > 0, t["mfe_%"] / 100 * entrata / atr0, np.nan)
+    t["kama0"] = specchio - t["kama0"]
+    t["inferiore0"], t["superiore0"] = specchio - t["superiore0"], specchio - t["inferiore0"]
+    return t
+
+
+def _riferimento(prezzi: np.ndarray, corto: bool) -> np.ndarray:
+    """The batch benchmark as a curve from 1: holding the asset, or shorting it passively (at zero
+    once the price has doubled)."""
+    rapporto = prezzi / prezzi[0]
+    return np.maximum(2 - rapporto, 0.0) if corto else rapporto
 
 
 def _composto(netti_pct: np.ndarray) -> float:
@@ -339,8 +430,11 @@ def esegui(
     """
     if candele is None or candele.empty:
         raise ValueError(f"no candles for {cfg.simbolo} {cfg.intervallo}")
+    corto = cfg.verso == "short"
+    # The short is the long rule on the reflected price (`riflessa`); the money reads the real one.
+    specchio = 2 * float(candele["High"].max()) if corto else None
     completo = add_technical_indicator(
-        candele,
+        riflessa(candele, specchio) if corto else candele,
         con_psar=False,
         ema_window=cfg.kama_window,
         atr_window=cfg.atr_window,
@@ -356,9 +450,18 @@ def esegui(
         raise ValueError("not enough candles in the chosen period once the indicators' warm-up is taken out")
     primo = 1
     indice = frame.index
-    chiusure = frame["Close"].to_numpy(dtype=float)
+    reale = candele.loc[indice]
+    chiusure = reale["Close"].to_numpy(dtype=float)
     gate = gate_orso(indice, giornaliere, media=cfg.gate_media) if gate_disponibile else np.zeros(n, dtype=bool)
-    tieni = bandiera_turtle(indice, giornaliere) if cfg.turtle and gate_disponibile else None
+    # The variant's entry filter: G open for the long, G closed for the short. Without the daily
+    # reference neither can decide, and neither trades.
+    filtro = (~gate if corto else gate) if gate_disponibile else np.zeros(n, dtype=bool)
+    tieni = None
+    if cfg.turtle and gate_disponibile:
+        # The down-trend flag is the Turtle on the reflected daily close: its 20-day high is the
+        # real 20-day low, its 10-day low the real 10-day high.
+        riferimento = riflessa(giornaliere, 2 * float(giornaliere["High"].max())) if corto else giornaliere
+        tieni = bandiera_turtle(indice, riferimento)
 
     seg = tb.segnali(frame, esecuzione=cfg.esecuzione, **cfg.argomenti)
     ammessa = seg.entrata.copy()
@@ -368,7 +471,7 @@ def esegui(
     commissioni = cfg.commissioni
     libri, curve, posizioni = {}, {}, {}
     for variante in VARIANTI:
-        regime = gate if variante == "atr_g" else None
+        regime = filtro if variante == "atr_g" else None
         if libro is not None:
             t = libro(frame, seg, regime).reset_index(drop=True)
         else:
@@ -383,10 +486,13 @@ def esegui(
                 tieni=tieni,
                 **cfg.argomenti,
             ).trades
-        t["netto_%"] = _netti(t, commissioni)
-        t["gate_all_entrata"] = gate[t["barra_entrata"].to_numpy(dtype=np.int64)] if len(t) else []
+        if corto:
+            t = _al_reale(t, specchio)
+        t["netto_%"] = _netti(t, commissioni, corto)
+        # Whether the variant's filter admitted the entry: G open for the long, G closed for the short.
+        t["gate_all_entrata"] = filtro[t["barra_entrata"].to_numpy(dtype=np.int64)] if len(t) else []
         libri[variante] = t
-        curve[variante] = _equity(chiusure, t, commissioni)
+        curve[variante] = _equity(chiusure, t, commissioni, corto)
         posizioni[variante] = _posizione(n, t)
 
     coppie = {
@@ -417,7 +523,7 @@ def esegui(
                         curve[variante],
                         posizioni[variante],
                         chiusure,
-                        gate,
+                        filtro,
                         indice,
                     )
                 )
@@ -431,18 +537,23 @@ def esegui(
     trade = pd.concat(pieni, ignore_index=True) if pieni else libri["atr"].assign(variante=pd.Series(dtype=str))
     if len(trade):
         trade = trade[["variante"] + [c for c in trade.columns if c != "variante"]]
-    # The single-batch chart draws candles, bands, the stop level and the Turtle hold from these.
+    # The single-batch chart draws candles, bands, the stop level and the Turtle hold from these, all
+    # on the real price: the short's stop sits above KAMA.
+    atr = frame["ATR"].to_numpy(dtype=float)
     kama = frame["KAMA"].to_numpy(dtype=float)
-    livello_stop = kama - cfg.stop_atr * frame["ATR"].to_numpy(dtype=float) if cfg.stop == "atr" else np.nan
+    banda_su, banda_giu = frame["Upper_Band"].to_numpy(dtype=float), frame["Lower_Band"].to_numpy(dtype=float)
+    if corto:
+        kama, banda_su, banda_giu = specchio - kama, specchio - banda_giu, specchio - banda_su
+    livello_stop = kama + (1 if corto else -1) * cfg.stop_atr * atr if cfg.stop == "atr" else np.nan
     tabella_curve = pd.DataFrame(
         {
-            "open": frame["Open"].to_numpy(dtype=float),
-            "high": frame["High"].to_numpy(dtype=float),
-            "low": frame["Low"].to_numpy(dtype=float),
+            "open": reale["Open"].to_numpy(dtype=float),
+            "high": reale["High"].to_numpy(dtype=float),
+            "low": reale["Low"].to_numpy(dtype=float),
             "close": chiusure,
             "kama": kama,
-            "banda_su": frame["Upper_Band"].to_numpy(dtype=float),
-            "banda_giu": frame["Lower_Band"].to_numpy(dtype=float),
+            "banda_su": banda_su,
+            "banda_giu": banda_giu,
             "stop": livello_stop,
             "equity_atr": curve["atr"],
             "equity_atr_g": curve["atr_g"],
@@ -453,7 +564,7 @@ def esegui(
         },
         index=indice,
     )
-    sintesi = _sintesi(cfg, batch, libri, curve, posizioni, chiusure)
+    sintesi = _sintesi(cfg, batch, libri, curve, posizioni, chiusure, indice)
     meta = {
         "versione_formato": VERSIONE_FORMATO,
         "creato": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -463,6 +574,8 @@ def esegui(
         "run_da": str(indice[0]),
         "run_a": str(indice[-1]),
         "barre": n,
+        "verso": cfg.verso,
+        "specchio": specchio,
         "primo_trade_possibile": str(indice[primo]),
         "gate_disponibile": bool(gate_disponibile),
         "gate_primo_aperto": str(indice[int(np.argmax(gate))]) if gate.any() else None,
@@ -498,6 +611,9 @@ def _riga_batch(
     vinti, persi = netti[netti > 0].sum(), -netti[netti < 0].sum()
     strategia = (tratto[-1] / tratto[0] - 1) * 100
     buy_hold = (prezzi[-1] / prezzi[0] - 1) * 100
+    corto = cfg.verso == "short"
+    curva_rif = _riferimento(prezzi, corto)
+    riferimento = (curva_rif[-1] - 1) * 100
     riga = {
         "durata_mesi": mesi,
         "variante": variante,
@@ -513,17 +629,22 @@ def _riga_batch(
         "barre": e - s,
         "strategia_%": strategia,
         "buy_hold_%": buy_hold,
-        "eccesso_pt": strategia - buy_hold,
-        "vinto": bool(strategia - buy_hold > 0),
+        "riferimento_%": riferimento,
+        "eccesso_pt": strategia - riferimento,
+        "vinto": bool(strategia - riferimento > 0),
         "dd_strategia_%": drawdown(tratto),
         "dd_buy_hold_%": drawdown(prezzi),
+        "dd_riferimento_%": drawdown(curva_rif),
         "n_trade": len(dentro),
         "win_rate_%": float((netti > 0).mean() * 100) if len(netti) else float("nan"),
         "profit_factor": float(vinti / persi) if persi > 0 else (float("inf") if vinti > 0 else float("nan")),
         "netto_medio_%": float(netti.mean()) if len(netti) else float("nan"),
         "esposizione_%": float(posizione[s + 1 : e + 1].mean() * 100),
         "gate_aperto_%": float(gate[s + 1 : e + 1].mean() * 100),
-        "percentile_quando": percentile_quando(prezzi, posizione[s : e + 1], cfg.controlli, cfg.seme + numero),
+        # The short earns the inverted price's log return: the control shifts its holds on that.
+        "percentile_quando": percentile_quando(
+            1 / prezzi if corto else prezzi, posizione[s : e + 1], cfg.controlli, cfg.seme + numero
+        ),
         "aperto_alla_fine": bool((dentro["motivo_uscita"] == "aperta_alla_fine").any()),
     }
     # What G blocks: the strategy's own trades whose entry fell while the gate was closed. On the
@@ -547,14 +668,21 @@ def _sintesi(
     curve: dict[str, np.ndarray],
     posizioni: dict[str, np.ndarray],
     chiusure: np.ndarray,
+    indice: pd.DatetimeIndex,
 ) -> pd.DataFrame:
-    """One row per (batch length, variant): the readings that do not depend on the start date."""
+    """One row per (batch length, variant): the readings that do not depend on the start date.
+
+    Rising and falling batches are the market's (buy & hold's sign) for both sides; captures, excess and
+    the lower-drawdown share are against the side's benchmark, buy & hold or the passive short.
+    """
+    corto = cfg.verso == "short"
+    rendimento = 1 / chiusure if corto else chiusure  # what a hold of this side earns, as a price
     righe = []
     for (mesi, variante), b in batch.groupby(["durata_mesi", "variante"], sort=True):
         su, giu = b[b["buy_hold_%"] > 0], b[b["buy_hold_%"] <= 0]
 
         def _cattura(parte: pd.DataFrame) -> float:
-            media = parte["buy_hold_%"].mean()
+            media = parte["riferimento_%"].mean()
             return float(parte["strategia_%"].mean() / media) if len(parte) and media else float("nan")
 
         t = libri[variante]
@@ -574,11 +702,13 @@ def _sintesi(
             "eccesso_medio_pt": float(b["eccesso_pt"].mean()),
             "cattura_rialzi": _cattura(su),
             "cattura_ribassi": _cattura(giu),
-            "dd_inferiore_%": float((b["dd_strategia_%"] < b["dd_buy_hold_%"]).mean() * 100),
+            "dd_inferiore_%": float((b["dd_strategia_%"] < b["dd_riferimento_%"]).mean() * 100),
             "strategia_composta_%": float((np.prod(1 + b["strategia_%"] / 100) - 1) * 100),
             "buy_hold_composto_%": float((np.prod(1 + b["buy_hold_%"] / 100) - 1) * 100),
+            "riferimento_composto_%": float((np.prod(1 + b["riferimento_%"] / 100) - 1) * 100),
             "dd_max_%": drawdown(curve[variante]),
             "dd_buy_hold_%": drawdown(chiusure),
+            "dd_riferimento_%": drawdown(_riferimento_concatenato(chiusure, indice, b, corto)),
             "n_trade": len(t),
             "win_rate_%": float((netti > 0).mean() * 100) if len(netti) else float("nan"),
             "win_rate_batch_min_%": float(wr_batch.min()) if len(wr_batch) else float("nan"),
@@ -587,7 +717,7 @@ def _sintesi(
             "lordo_mediano_%": float(np.median(lordi)) if len(lordi) else float("nan"),
             "netto_medio_%": float(netti.mean()) if len(netti) else float("nan"),
             "esposizione_%": float(posizioni[variante].mean() * 100),
-            "percentile_quando": percentile_quando(chiusure, posizioni[variante], cfg.controlli, cfg.seme),
+            "percentile_quando": percentile_quando(rendimento, posizioni[variante], cfg.controlli, cfg.seme),
             "batch_estesi": int(b["esteso"].sum()),
             "giorni_mediani": float(b["giorni"].median()),
         }
@@ -603,6 +733,23 @@ def _sintesi(
             )
         righe.append(riga)
     return pd.DataFrame(righe)
+
+
+def _riferimento_concatenato(
+    chiusure: np.ndarray, indice: pd.DatetimeIndex, batch: pd.DataFrame, corto: bool
+) -> np.ndarray:
+    """The benchmark over the run with each batch restarted from where the last one ended: for the
+    long it is the close itself; the passive short is reopened at every batch's first close."""
+    if not corto:
+        return chiusure
+    curva = np.ones(len(chiusure))
+    livello = 1.0
+    for s, e in zip(
+        indice.get_indexer(pd.DatetimeIndex(batch["inizio"])), indice.get_indexer(pd.DatetimeIndex(batch["fine"]))
+    ):
+        curva[s : e + 1] = livello * _riferimento(chiusure[s : e + 1], True)
+        livello = curva[e]
+    return curva
 
 
 def _commit() -> str | None:
@@ -624,7 +771,8 @@ def nome_run(cfg: Configurazione, meta: dict) -> str:
     da = pd.Timestamp(meta["run_da"]).strftime("%Y%m%d")
     a = pd.Timestamp(meta["run_a"]).strftime("%Y%m%d")
     adesso = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    return f"{cfg.simbolo}_{cfg.intervallo}_{cfg.esecuzione}_{da}-{a}_{adesso}"
+    lato = "_short" if cfg.verso == "short" else ""
+    return f"{cfg.simbolo}_{cfg.intervallo}{lato}_{cfg.esecuzione}_{da}-{a}_{adesso}"
 
 
 def salva(ris: Risultato, cartella: Path | None = None) -> Path:
@@ -657,6 +805,15 @@ def carica(cartella: Path) -> Risultato:
     trade = pd.read_csv(cartella / FILE_TRADE, parse_dates=["tempo_entrata", "tempo_uscita"])
     sintesi = pd.read_csv(cartella / FILE_SINTESI)
     curve = pd.read_parquet(cartella / FILE_CURVE)
+    # A run saved before the short side existed is a long run, and its benchmark was buy & hold.
+    for tabella, rif, bh in (
+        (batch, "riferimento_%", "buy_hold_%"),
+        (batch, "dd_riferimento_%", "dd_buy_hold_%"),
+        (sintesi, "riferimento_composto_%", "buy_hold_composto_%"),
+        (sintesi, "dd_riferimento_%", "dd_buy_hold_%"),
+    ):
+        if rif not in tabella and bh in tabella:
+            tabella[rif] = tabella[bh]
     return Risultato(cfg, letto["meta"], batch, sintesi, trade, curve, cartella=cartella)
 
 
@@ -686,6 +843,7 @@ COLONNE_SINTESI = {
     "dd_inferiore_%": "lower DD %",
     "strategia_composta_%": "strategy %",
     "buy_hold_composto_%": "buy & hold %",
+    "riferimento_composto_%": "benchmark %",
     "dd_max_%": "max DD %",
     "n_trade": "trades",
     "win_rate_%": "trade win rate %",
@@ -699,10 +857,12 @@ COLONNE_SINTESI = {
 }
 
 
-def tabella_sintesi(sintesi: pd.DataFrame) -> pd.DataFrame:
-    """The summary with readable column names, one row per (length, variant)."""
+def tabella_sintesi(sintesi: pd.DataFrame, verso: str = "long") -> pd.DataFrame:
+    """The summary with readable column names, one row per (length, variant). The benchmark is buy &
+    hold for the long and the passive short for the short."""
     t = sintesi.copy()
-    t.insert(0, "run", [f"{m} months · {VARIANTI[v]}" for m, v in zip(t["durata_mesi"], t["variante"])])
+    nomi = nomi_varianti(verso)
+    t.insert(0, "run", [f"{m} months · {nomi[v]}" for m, v in zip(t["durata_mesi"], t["variante"])])
     # `reindex`: a run saved before a column existed reads back without it, and shows it empty.
     return t.reindex(columns=["run", *COLONNE_SINTESI]).rename(columns=COLONNE_SINTESI)
 
@@ -726,14 +886,21 @@ def markdown(tabella: pd.DataFrame, decimali: int = 2) -> str:
 def rapporto(ris: Risultato) -> str:
     """A Markdown report of the run: what it ran on, the summary, G, and every batch."""
     cfg, meta = ris.configurazione, ris.meta
+    nomi, rif = nomi_varianti(cfg.verso), RIFERIMENTO[cfg.verso]
+    lato = (
+        "«ATR Bands» short, every rule mirrored: short at the upper band, cover at the lower, entries only "
+        "while G is closed (`.claude/docs/atr-short.md`)"
+        if cfg.verso == "short"
+        else "«ATR Bands»"
+    )
     righe = [
-        f"# Batch backtest — {cfg.simbolo} {cfg.intervallo}",
+        f"# Batch backtest — {cfg.simbolo} {cfg.intervallo}" + (" — short" if cfg.verso == "short" else ""),
         "",
         f"Run {meta['run_da']} → {meta['run_a']} ({meta['barre']:,} bars), created {meta['creato']}"
         + (f", commit `{meta['commit']}`" if meta.get("commit") else "")
         + ".",
         "",
-        f"- strategy: «ATR Bands», execution `{cfg.esecuzione}`, KAMA {cfg.kama_window} "
+        f"- strategy: {lato}, execution `{cfg.esecuzione}`, KAMA {cfg.kama_window} "
         f"({cfg.kama_pow1}/{cfg.kama_pow2}), ATR {cfg.atr_window} × {cfg.atr_multiplier}",
         f"- defensive stop: {descrivi_stop(cfg)}",
         f"- Turtle trend hold: {descrivi_turtle(cfg)}",
@@ -742,19 +909,20 @@ def rapporto(ris: Risultato) -> str:
         f"- first bar a trade may open on: {meta['primo_trade_possibile']}",
         f"- gate G: {cfg.gate_riferimento} daily close above its {cfg.gate_media}-day mean"
         + ("" if meta["gate_disponibile"] else " — **daily reference not in the store: G never opens**"),
-        "- a batch holding an open trade is extended until it closes; won = strategy − buy & hold > 0",
+        f"- a batch holding an open trade is extended until it closes; won = strategy − {rif} > 0",
         "",
         "## Summary",
         "",
-        markdown(tabella_sintesi(ris.sintesi)),
+        markdown(tabella_sintesi(ris.sintesi, cfg.verso)),
         "",
         "## What G blocks",
         "",
     ]
     for _, r in ris.sintesi[ris.sintesi["variante"] == "atr"].iterrows():
         righe.append(
-            f"- {int(r['durata_mesi'])} months: {int(r['bloccati_da_g'])} trades of the strategy opened while G "
-            f"was closed, {int(r['bloccati_vincenti'])} of them winners, compounded net "
+            f"- {int(r['durata_mesi'])} months: {int(r['bloccati_da_g'])} trades of «{nomi['atr']}» opened while G "
+            f"was {'open' if cfg.verso == 'short' else 'closed'}, {int(r['bloccati_vincenti'])} of them winners, "
+            "compounded net "
             f"**{r['bloccati_netto_%']:.2f}%**"
         )
     righe.append("")
@@ -762,32 +930,38 @@ def rapporto(ris: Risultato) -> str:
         parte = ris.batch[ris.batch["durata_mesi"] == mesi]
         if parte.empty:
             continue
-        righe += [f"## Batches of {mesi} months", "", markdown(tabella_batch(parte)), ""]
+        righe += [f"## Batches of {mesi} months", "", markdown(tabella_batch(parte, cfg.verso)), ""]
     return "\n".join(righe)
 
 
-def tabella_batch(batch: pd.DataFrame) -> pd.DataFrame:
-    """One row per batch of one length, both variants side by side, readable column names."""
+def tabella_batch(batch: pd.DataFrame, verso: str = "long") -> pd.DataFrame:
+    """One row per batch of one length, both variants side by side, readable column names. Excess is
+    over the side's benchmark: buy & hold for the long, the passive short for the short."""
     base = batch[batch["variante"] == "atr"].set_index("numero")
     gate = batch[batch["variante"] == "atr_g"].set_index("numero")
-    return pd.DataFrame(
-        {
-            "batch": base["etichetta"],
-            "from": base["inizio"],
-            "to": base["fine"],
-            "extended": base["esteso"].map({True: "yes", False: ""}),
-            "buy & hold %": base["buy_hold_%"],
-            "ATR %": base["strategia_%"],
-            "ATR excess pt": base["eccesso_pt"],
-            "ATR trades": base["n_trade"],
-            "ATR+G %": gate["strategia_%"],
-            "ATR+G excess pt": gate["eccesso_pt"],
-            "ATR+G trades": gate["n_trade"],
-            "G open %": base["gate_aperto_%"],
-            "blocked by G": base["bloccati_da_g"],
-            "blocked net %": base["bloccati_netto_%"],
-        }
-    ).reset_index(drop=True)
+    corto = verso == "short"
+    a, g = ("short", "short+G closed") if corto else ("ATR", "ATR+G")
+    colonne = {
+        "batch": base["etichetta"],
+        "from": base["inizio"],
+        "to": base["fine"],
+        "extended": base["esteso"].map({True: "yes", False: ""}),
+        "buy & hold %": base["buy_hold_%"],
+    }
+    if corto:
+        colonne["passive short %"] = base["riferimento_%"]
+    colonne |= {
+        f"{a} %": base["strategia_%"],
+        f"{a} excess pt": base["eccesso_pt"],
+        f"{a} trades": base["n_trade"],
+        f"{g} %": gate["strategia_%"],
+        f"{g} excess pt": gate["eccesso_pt"],
+        f"{g} trades": gate["n_trade"],
+        ("G closed %" if corto else "G open %"): base["gate_aperto_%"],
+        ("taken with G open" if corto else "blocked by G"): base["bloccati_da_g"],
+        "blocked net %": base["bloccati_netto_%"],
+    }
+    return pd.DataFrame(colonne).reset_index(drop=True)
 
 
 def con(cfg: Configurazione, **modifiche) -> Configurazione:
