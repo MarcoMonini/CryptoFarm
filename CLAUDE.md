@@ -129,6 +129,14 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   positive. Declared before the run and measured: no SMA/EMA crossover (50/100, 50/200, 100/200)
   replaces G on the long side (each beats G's total on 0-1 of 15 symbols), and no short variant passes,
   the short only in the down-trend Turtle included (BTC +73.9%, second half −1.3%, 7 of 15 positive).
+  §5: selling an open long when G closes costs return on 11 of 15 symbols; not adopted.
+- `.claude/docs/live-bot-okx.md` — **the live bot on OKX spot, as a Render background worker: the
+  architecture and the work plan (2026-12-07). Not built.** At OKX spot fees (0.08% maker, 0.10% taker)
+  the batch backtest halves (BTC +2,892% → +1,446%) and the median 6-month batch trails buy & hold, which
+  is the user's first decision. Then: a pure strategy step tested for parity against the trade book, state
+  rebuilt by replay on every start (no disk), plain limit orders at the bands, a market sell on the stop,
+  OKX's UTC daily bar for G and the Turtle, an IP-bound trade-only key on a sub-account, phases from
+  parity to demo trading to live.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -315,7 +323,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (55 files, 1,605 cases: 1,602 passed and 3 skipped with the store and
+Tests: `.venv312/bin/python -m pytest` (55 files, 1,606 cases: 1,603 passed and 3 skipped with the store and
 without models, 2026-12-07; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
@@ -449,6 +457,11 @@ whose passive holdings range from +134% to +4,346%), and for every value of ever
 median of those ranks across five assets is taken. The best value is adopted **only if** it passes
 two checks: it moves the median rank by at least 0.06, and it picks the same value when looking at
 2021-2023 alone. Whatever fails them keeps the hand-written default.
+
+**«ATR Bands» at 15m is the exception** (user, 2026-12-07): the page starts it from
+`config.ATR_BANDS_BASE` — KAMA 96 (2/30), ATR 32 × 3, the baseline every «ATR Bands» measurement ran on —
+and not from `tuned_defaults` (KAMA 10, ATR 5 × 3). `batch_backtest.Configurazione` reads the same dict,
+and a test keeps page and backtest equal. The other intervals keep the tuned values.
 
 **The `panels.ANCORA_MISURATA` map** says which measurement covers which interval: the menu offers
 nine, the grids cover four. It is data and not a computation, because "the closest one" is already

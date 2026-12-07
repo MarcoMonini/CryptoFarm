@@ -220,3 +220,23 @@ They lose it at 6 months, and they lose the total.
   next one, not an edge measured over many.
 - **Not done, deliberately**: a different stop, band multiplier or Turtle windows for the short.
   Each would be fitted to the same handful of bear phases.
+
+## 5. Selling the open trade when G closes (2026-12-07, a quick check)
+
+The user asked what happens if a long still open when G closes is sold at once, instead of running to
+its target or its stop. This was a quick check, not a declared test. The rule: at the first 15m bar
+after a daily close under the 100-day mean, sell at the open, at market (taker). Everything else is
+the default, over the whole store.
+
+| | today | sell when G closes |
+|---|---|---|
+| BTC total · max DD | **+2,892%** · 53.0% | +2,450% · **49.9%** |
+| ETH total · max DD | **+8,124%** · **53.0%** | +5,451% · 56.0% |
+| trades sold by G · their mean net | | BTC 28 · −1.32%, ETH 32 · −0.81% |
+| beats today's total | | **4 of 15** symbols |
+| lowers the max drawdown | | 11 of 15 symbols, by a few points |
+
+**It costs return on 11 of 15 symbols and buys a few points of drawdown.** The trades it closes are at a
+loss when G closes, and left alone they recover more often than they fall further. That is what §2.3
+predicts: the days after G closes carry no negative drift to escape. Not adopted. G keeps gating
+entries only.
