@@ -1,4 +1,4 @@
-# The live bot: «ATR Bands» long, spot, on OKX, as a Render background worker (2026-12-07)
+# The live bot: «ATR Bands» long on OKX, spot or perpetual, as a Render background worker (2026-12-07)
 
 The user's brief: put «ATR Bands» long (spot, ATR + G + Turtle + the 6-ATR stop, the rules of
 `HANDOFF.md` and `atr-trend-capture.md`) into a bot that runs 24/7. The broker is **OKX**, not
@@ -30,15 +30,48 @@ The batch backtest re-run at those fees (BTCUSDT and ETHUSDT 15m, whole store, A
 | ETH median excess, 6-month batches | +2.4 pt | **−3.3 pt** |
 
 At spot fees the strategy halves, and its typical 6-month batch falls behind buy & hold on both assets.
-That is a decision for the user before any bot is built. Two ways to lower the cost: OKX's VIP tiers
-(by 30-day volume or assets), or trading on OKX futures at leverage 1. Futures carry 0.02% / 0.05%
-fees but pay funding, which the long side mostly pays in a bull market. Funding was never measured
-here.
+
+### 2.1 Every OKX fee option (checked 2026-12-07)
+
+| route | maker | taker | source |
+|---|---|---|---|
+| spot, Regular tier | 0.080% | 0.100% | OKX notice, fee groups (2026-08-14) |
+| **USDT perpetual, Regular tier** | **0.020%** | **0.050%** | OKX notice, same family |
+| perpetual, VIP 1 | ~0.016% | ~0.045% | third-party tables only, thresholds disputed |
+| perpetual, VIP 7-9 | negative (a rebate) | ~0.02% | OKX's own tables; volumes far beyond this bot |
+| OKB holding discount | | | third-party only, figures conflict; not counted |
+
+At the base tier OKX's perpetual fees are the same as Binance USD-M (0.02% / 0.05%), and a little
+cheaper in taker than Bybit (~0.055%) and Bitget (~0.06%). **OKX is among the cheapest, not uniquely the
+cheapest.** VIP tiers need 30-day volume or assets this bot will not have. The lever that matters is
+**spot vs perpetual**, not the tier.
+
+### 2.2 The perpetual at leverage 1, with funding
+
+A perpetual long pays funding every 8 hours (OKX's BTC-USDT-SWAP), at the rate of that moment times
+the position's value. Binance's USD-M funding history is in the store (`data/positioning.py`, from
+2021-01). OKX's rate is not the same but moves with it, so it is the proxy. Over **2021-01 → 2026-08**
+(the funding history's span), ATR + G + Turtle + stop, 15m, compounded:
+
+| | BTC | ETH | median of 15 symbols |
+|---|---|---|---|
+| perpetual fees, no funding | +291% | +1,998% | +415% |
+| **perpetual fees + funding** | **+174%** | **+1,694%** | **+339%** |
+| perpetual VIP 1 fees + funding | +183% | +1,751% | +352% |
+| spot fees (no funding on spot) | +160% | +1,280% | +246% |
+| funding paid, summed | 38% of capital | 17% | 19% |
+
+The long sits in the market 32% of the time and still pays a third of BTC's gross to funding: it is long
+exactly in the rising stretches, which is when funding is highest. **Even so, the perpetual with funding
+beats spot on all 15 symbols** over this window. VIP 1 adds a few points. On BTC the two routes are
+close (+174% against +160%); on the median symbol the perpetual is a third better.
+
+Leverage 1 on an isolated-margin long puts liquidation near zero.
 
 ## 3. The shape of the bot
 
 ```
-                 every 15 minutes, a few seconds after the candle closes
+      at each 15m close: compute, then re-place the orders that rest through the next bar
   OKX REST ──► candles (asset 15m, BTC 1D UTC) ──► strategy step ──► orders ──► OKX REST
                                                    (pure, tested)      │
                          balances, open orders ◄───────────────────────┘ reconcile
@@ -83,42 +116,62 @@ Render, nothing to corrupt on a restart.
 
 ### 3.3 Execution: what each rule becomes as an order
 
-At each close, after the step:
+The bot **reads** the market at each 15m close, but the band orders **fill during the bar**, on the
+exchange, the moment the price reaches them. That is the backtest's «Previous bar's band» execution: a
+limit resting at the band computed at the last close, which fills if the next bar's low (or high)
+reaches it. The cycle, at every close (user, 2026-12-07):
 
-| rule | order on OKX spot |
-|---|---|
-| entry at the previous bar's lower band | a **limit buy** at the lower band just computed, resting for the next 15 minutes. At the next close, cancel or amend it to the new band. Size: the whole USDT balance minus a fee margin, rounded down to the instrument's `lotSz` and `tickSz`, and skipped under `minSz` |
-| target at the upper band (Turtle off) | a **limit sell** of the whole base balance at the upper band, re-placed every bar the same way |
-| Turtle on | no sell order resting. The position stays until the stop, or until the Turtle is off and the band is touched |
-| stop: a close under KAMA − 6·ATR | cancel the resting orders, then a **market sell** at once (the "next open" of the backtest), and set the disarm |
-| G closed | no new buy order. An open position is left alone, as in the backtest |
+1. compute the closed bar's KAMA, ATR, bands and stop level, and read G and the Turtle;
+2. if the close is under KAMA − 6·ATR with a position open: cancel the resting orders and **sell at
+   market** (the backtest's "next open"), then set the disarm;
+3. otherwise **cancel the previous bar's unfilled orders and rest the new ones** at the new bands, as
+   **post-only maker** orders. An order that does not fill costs nothing.
 
-Three gaps between the backtest's fill model and a real order book. Each needs a decision or a
-measurement:
+| rule | order | fee |
+|---|---|---|
+| entry: flat, armed, G open | **post-only limit buy** at the new lower band, resting through the next bar. Size: the whole free balance minus a fee margin, rounded down to `lotSz` / `tickSz`, skipped under `minSz` | maker |
+| target: in position, Turtle off | **post-only limit sell** of the whole position at the new upper band, resting through the next bar | maker |
+| Turtle on | **no sell order resting**: the Turtle does not exit, it only suspends the target. Nothing else changes | — |
+| the 6-ATR stop | decided **at the close only**, executed as a **market sell** at once | **taker, the only one** |
+| G closed | no new buy order. An open position runs to its target or its stop | — |
 
-1. **Post-only or plain limit.** When a bar closes below the band it just computed, a buy limit at that
-   band is already marketable. `post_only` rejects it (no trade), while a plain `limit` fills at once
-   as a taker at about the close. The backtest fills it at the band with the maker fee. **Plain limit**
-   keeps the trades the backtest has, at the taker fee on those fills. The bot should log how often it
-   happens.
-2. **Queue position.** The backtest fills when the low reaches the band. A real order at that price
-   waits behind the orders ahead of it. `trade_book.segnali(penetrazione_bp=...)` already measures a
-   fill that needs the price to go through by a margin. Run it at 1-3 bp before going live.
+**The stop is not a resting stop order, deliberately.** A stop-trigger order resting at
+`KAMA − 6·ATR` would fire on a wick inside the bar. That is a different rule, measured and rejected
+(`atr-trend-capture.md`: it fires twice as often and its sign depends on the period). The Turtle has no
+stop of its own: while it is on, the exit is this same 6-ATR stop.
+
+**What a real book changes** (measured 2026-12-07 on the store):
+
+1. **Maker-only loses almost nothing.** A post-only buy is rejected when the price is already below the
+   band at the moment it is placed. In the backtest that is a fill at the bar's open below the band. Over
+   2021-2026 that happened on **0-2 entries per symbol** out of 312-413 trades, and on 0-2 target exits.
+   Post-only it is.
+2. **The queue is the real risk.** The backtest fills on a **touch**: low ≤ band. A real order at the
+   band waits behind the orders already there, and is certain to fill only when the price trades
+   **through** it. With a fill that needs the price to go past the band by a margin
+   (`trade_book.segnali(penetrazione_bp=...)`), ATR + G + Turtle + stop, 15m, whole store:
+
+   | margin | 0 bp | 1 bp | 2 bp | 5 bp | 10 bp |
+   |---|---|---|---|---|---|
+   | BTC total | +2,892% | +2,725% | +2,502% | +2,249% | +1,335% |
+   | ETH total | +8,124% | +7,356% | +6,344% | +5,063% | +3,789% |
+
+   One tick on BTC-USDT is about 0.01 bp, so on BTC a trade-through is a fraction of a basis point and
+   the 1-bp row is already conservative. On a thin altcoin the margin is wider. The demo phase (§5)
+   measures the real fill rate at the band. This is the number to watch.
 3. **Partial fills.** A buy half filled when its bar ends: cancel the rest and hold what was bought.
-   Position is always the real balance, never the intended one.
+   The position is always the real balance, never the intended one.
 
 ### 3.4 Safety
 
 - **A dedicated sub-account** holding only the bot's capital. The bot cannot touch what is not there.
 - **API key with trade permission only, never withdraw.** OKX keys have a key, a secret and a
   passphrase, all three in Render's secret environment variables and nowhere else.
-- **IP binding.** OKX deletes a key with trade permission and **no bound IP after 14 days of
-  inactivity** (OKX API FAQ). Up to 20 IPs per key. A bot that calls every 15 minutes is never
-  inactive, but a bound key is also useless if it leaks. On Render the options are:
-  - the region's shared outbound ranges (free, but shared with every Render service in Frankfurt);
-  - Render dedicated IPs (Pro workspace, about $100 a month for a set of three);
-  - a static-IP proxy (QuotaGuard and similar).
-  This is a decision for the user.
+- **No IP binding** (user, 2026-12-07). OKX deletes a trade key with no bound IP only after 14 days of
+  **inactivity** (OKX API FAQ), and the bot calls it every 15 minutes, 24/7. The cost is that a leaked
+  key works from anywhere: keep withdrawals off and the capital limited to the sub-account. Should it
+  ever be needed, the options on Render are dedicated IPs (Pro workspace, about $100 a month) or a
+  static-IP proxy.
 - **Switches in the environment**: `TRADING_ENABLED` (off means compute and log, no orders),
   `OKX_DEMO` (OKX demo trading: a separate demo key and the `x-simulated-trading: 1` header),
   and a cap on order size.
@@ -161,13 +214,14 @@ requests every 15 minutes is far from any limit.
 
 ## 4. Open decisions for the user
 
-1. **Spot at 0.08% / 0.10%**, which halves the measured result, or a cheaper route (§2).
-2. **Which asset and how much capital.** BTC-USDT alone is the measured primary. One asset per worker
-   keeps the bot simple.
-3. **How to bind the API key's IP** (§3.4).
-4. **Plain limit or post-only** for the entry (§3.3).
-5. **The OKX account's API domain.** EEA accounts are served by a separate OKX entity; check which base
-   URL the account's API keys belong to.
+1. **Spot or the USDT perpetual at leverage 1.** The measurement favours the perpetual even after
+   funding (§2.2). Check first that the account can trade perpetuals: EEA accounts are served by a
+   separate OKX entity, with its own products and its own API base URL.
+2. **Which asset and how much capital.** BTC alone is the measured primary (`BTC-USDT` on spot,
+   `BTC-USDT-SWAP` on the perpetual). One asset per worker keeps the bot simple.
+3. ~~How to bind the API key's IP~~: decided, no binding (user, 2026-12-07; §3.4).
+4. ~~Plain limit or post-only~~: decided, post-only maker on the bands, market only on the stop (user,
+   2026-12-07; §3.3).
 
 ## 5. The work, in order
 

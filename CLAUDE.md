@@ -130,13 +130,15 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   replaces G on the long side (each beats G's total on 0-1 of 15 symbols), and no short variant passes,
   the short only in the down-trend Turtle included (BTC +73.9%, second half −1.3%, 7 of 15 positive).
   §5: selling an open long when G closes costs return on 11 of 15 symbols; not adopted.
-- `.claude/docs/live-bot-okx.md` — **the live bot on OKX spot, as a Render background worker: the
-  architecture and the work plan (2026-12-07). Not built.** At OKX spot fees (0.08% maker, 0.10% taker)
-  the batch backtest halves (BTC +2,892% → +1,446%) and the median 6-month batch trails buy & hold, which
-  is the user's first decision. Then: a pure strategy step tested for parity against the trade book, state
-  rebuilt by replay on every start (no disk), plain limit orders at the bands, a market sell on the stop,
-  OKX's UTC daily bar for G and the Turtle, an IP-bound trade-only key on a sub-account, phases from
-  parity to demo trading to live.
+- `.claude/docs/live-bot-okx.md` — **the live bot on OKX as a Render background worker: the
+  architecture and the work plan (2026-12-07). Not built.** At OKX spot fees (0.08% / 0.10%) the batch
+  backtest halves. The USDT perpetual at leverage 1 (0.02% / 0.05%) still beats spot on all 15 symbols
+  over 2021-2026 **after funding** (Binance's as the proxy: BTC +174% against +160%, median +339% against
+  +246%), though funding takes a third of BTC's gross. Orders: post-only makers resting at the bands
+  through each bar, re-placed at every close; the 6-ATR stop is the only taker, decided at the close.
+  Maker-only loses 0-2 fills per symbol; the queue is the real risk (a 2-bp trade-through takes BTC from
+  +2,892% to +2,502%). A pure strategy step tested for parity against the trade book, state rebuilt by
+  replay (no disk), OKX's UTC daily bar for G and the Turtle, a trade-only key on a sub-account.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
