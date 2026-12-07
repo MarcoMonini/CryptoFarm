@@ -139,6 +139,10 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   Maker-only loses 0-2 fills per symbol; the queue is the real risk (a 2-bp trade-through takes BTC from
   +2,892% to +2,502%). A pure strategy step tested for parity against the trade book, state rebuilt by
   replay (no disk), OKX's UTC daily bar for G and the Turtle, a trade-only key on a sub-account.
+  §6 reads OKX's v5 API against the design: leverage 1 is allowed but the account's Futures mode must be
+  set once on the website; a post-only that would cross is accepted then cancelled; a perpetual market
+  order is a limit at the ±0.5% price band, so the stop must re-send until flat; Cancel All After as a
+  dead-man switch; candle limits are per IP, and Render's IPs are shared; funding history is 3 months.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.

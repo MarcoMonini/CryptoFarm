@@ -106,7 +106,7 @@ Render, nothing to corrupt on a restart.
   candles OKX marks as confirmed (`confirm = 1`). The last row is the one still forming. That is the
   same rule as `market_data.solo_chiuse`.
 - **G and the Turtle read BTC's daily close in UTC.** OKX's plain `1D` bar closes at UTC+8. The UTC
-  daily bar is `1Dutc` (to confirm in the API docs). The wrong one moves every G and Turtle switch by
+  daily bar is `1Dutc` (confirmed in the API docs, §6). The wrong one moves every G and Turtle switch by
   eight hours.
 - **The source changes.** Every measurement here ran on Binance candles; the bot trades on OKX's. The
   two exchanges' bands differ slightly, so their touches differ too. Phase 2 (§5) measures how much
@@ -132,7 +132,7 @@ reaches it. The cycle, at every close (user, 2026-12-07):
 | entry: flat, armed, G open | **post-only limit buy** at the new lower band, resting through the next bar. Size: the whole free balance minus a fee margin, rounded down to `lotSz` / `tickSz`, skipped under `minSz` | maker |
 | target: in position, Turtle off | **post-only limit sell** of the whole position at the new upper band, resting through the next bar | maker |
 | Turtle on | **no sell order resting**: the Turtle does not exit, it only suspends the target. Nothing else changes | — |
-| the 6-ATR stop | decided **at the close only**, executed as a **market sell** at once | **taker, the only one** |
+| the 6-ATR stop | decided **at the close only**, executed as a **reduce-only market sell** at once, re-sent until flat on the perpetual (§6.2) | **taker, the only one** |
 | G closed | no new buy order. An open position runs to its target or its stop | — |
 
 **The stop is not a resting stop order, deliberately.** A stop-trigger order resting at
@@ -215,8 +215,11 @@ requests every 15 minutes is far from any limit.
 ## 4. Open decisions for the user
 
 1. **Spot or the USDT perpetual at leverage 1.** The measurement favours the perpetual even after
-   funding (§2.2). Check first that the account can trade perpetuals: EEA accounts are served by a
-   separate OKX entity, with its own products and its own API base URL.
+   funding (§2.2), and the API supports it at leverage 1 (§6.1). What is left to check is the account:
+   Futures mode set once on the website, KYC level 2, and for an EEA account the permission to trade
+   derivatives.
+5. **An emergency stop resting on the exchange**, for the case where the bot is down during a crash
+   (§6.5).
 2. **Which asset and how much capital.** BTC alone is the measured primary (`BTC-USDT` on spot,
    `BTC-USDT-SWAP` on the perpetual). One asset per worker keeps the bot simple.
 3. ~~How to bind the API key's IP~~: decided, no binding (user, 2026-12-07; §3.4).
@@ -235,3 +238,89 @@ requests every 15 minutes is far from any limit.
 | 5 | live, small capital, sub-account | the user's call, after phase 4 |
 
 Phases 1 and 2 need no key and no money.
+
+## 6. What OKX's API documentation says, read against this design (2026-12-07)
+
+The whole v5 reference (https://www.okx.com/docs-v5/en/, and the EEA copy at my.okx.com) was read for
+the endpoints this bot touches. The live instrument data was queried from the public API the same day.
+The findings, the critical ones first.
+
+### 6.1 The perpetual at leverage 1: possible, with one setting made by hand
+
+- **Leverage 1 is allowed.** `POST /api/v5/account/set-leverage` takes `lever` as a string. The docs
+  show `"1"` in their own examples (a cross position, the position builder's default). BTC-USDT-SWAP's
+  maximum is 100. Leverage 2 is not needed as a fallback.
+- **The account must be in Futures mode.** In Spot mode the only trade mode for SPOT is `cash`, and
+  SWAP is not offered. Cross FUTURES/SWAP needs Futures mode (or the two margin modes).
+  **The first switch to a mode must be made on the website or app**, not by API (*Account mode*,
+  *Set account mode*). Do it once by hand on the bot's sub-account, then check
+  `GET /api/v5/account/config` (`acctLv = 2`) at start-up and refuse to trade otherwise.
+- **The setting is a cap, not the exposure.** With cross margin, `lever = 1` makes the initial margin
+  equal to the notional, so the account cannot open more than its equity. The bot still sizes the
+  position itself: `sz = floor(equity / (price × ctVal) / lotSz) × lotSz` contracts. BTC-USDT-SWAP:
+  `ctVal = 0.01` BTC, `lotSz = minSz = 0.01` contracts (0.0001 BTC), `tickSz = 0.1`.
+- **Net position mode and `reduceOnly` on every sell.** In net mode a sell larger than the position
+  opens a short. `reduceOnly = true` on the target and the stop makes that impossible. It is only
+  available in Futures and Multi-currency margin mode, which is where the bot is.
+- **EEA accounts** use `https://eea.okx.com` for REST and `wss://wseea.okx.com` for WebSocket (demo:
+  `wss://wseeapap.okx.com`). `openapi.okx.com` does not work for them. The EEA reference documents the
+  SWAP endpoints, so the API itself offers perpetuals there. Whether the account may trade them (an
+  appropriateness test, retail limits) is decided in the app, not in the API.
+- **KYC level 2** is required to place orders through the API (error 59113).
+
+### 6.2 Orders
+
+| finding | consequence for the bot |
+|---|---|
+| A post-only order that would take liquidity is **accepted (`sCode = 0`) and then cancelled**, with the reason in `cancelSource`. It is not rejected at placement | the response does not say whether the order is resting. Read its state after placing it |
+| Every place / amend / cancel response is **only an acknowledgement**; the result is the order's state (`live`, `partially_filled`, `filled`, `canceled`) | the bot confirms through `GET /api/v5/trade/order` (or the private `orders` WebSocket channel) before it acts on an order |
+| `clOrdId`: up to 32 alphanumerics, unique among pending orders | give each order an id built from its bar and role (`b20261207T1415`, `t…`, `s…`). A repeated request after a timeout cannot create a second order |
+| Amend changes `newPx` / `newSz`, at most 3 amends in flight per order; whether it keeps queue priority is not stated (a price change normally loses it) | cancel-and-replace or amend makes no difference to priority at a new price. Amend with `cxlOnFail = true` saves a round trip |
+| **Price limits** reject a buy above `buyLmt` and a sell below `sellLmt`. BTC-USDT-SWAP today: about ±0.5% of the index (`floatPxLmtPct = 0.005`) | the band orders sit on the passive side (a buy below the price, a sell above it) and are never affected |
+| A **market order on a perpetual** is placed at the most aggressive price the price limit allows. It is a limit about 0.5% away, not a sweep | **in a crash the stop can stay partly unfilled** while the price runs past the limit. The bot must check the fill and re-send until the position is flat. On spot a market order sweeps the book, and it is cancelled if the estimated price is more than 5% from the best price |
+| `expTime` header on place and amend: a request that arrives late is dropped | set it to a few seconds, so an order delayed by a network problem is never placed on a stale band |
+| **Cancel All After** (`POST /api/v5/trade/cancel-all-after`): cancels every pending order if not renewed within 10-120 s | a dead-man switch. Without it, a bot that dies leaves a buy resting, and **a buy that fills while the bot is down has no stop watching it**. With it, the bot renews the timer every minute |
+
+### 6.3 Market data
+
+- `GET /api/v5/market/candles`: the latest **1,440** candles, at most 300 per request, field order
+  `[ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]`, `ts` = the candle's **open** in Unix ms. The
+  first row is the current, unfinished candle (`confirm = 0`). 1,440 candles at 15m are 15 days, more
+  than the ~300 bars the warm-up needs. `history-candles` goes back years, for phase 2.
+- **`1D` opens at UTC+8; `1Dutc` at UTC+0.** G and the Turtle must read `1Dutc`.
+- The candle endpoints are limited **per IP**: 40 requests per 2 s, and 20 for history. Render's
+  outbound IPs are **shared by every service in the region**, so another tenant hitting OKX could use
+  up the budget. The bot asks once per 15 minutes; on error 50011 it waits and retries.
+- **Funding history is limited to 3 months** (`funding-rate-history`). OKX's funding cannot be
+  backtested over years; Binance's stays the proxy (§2.2). The bot logs every funding payment from its
+  bills (subtypes 173 and 174), which builds OKX's own record from the first day.
+- Funding settles every 8 h on BTC-USDT-SWAP (`fundingTime` → `nextFundingTime`), capped at ±0.375%
+  per period.
+
+### 6.4 Plumbing
+
+- **Clock**: a request more than 30 s from server time is rejected (50102). Check the offset against
+  `GET /api/v5/public/time` at start and hourly.
+- **Rate limits**: placing an order is 60 per 2 s per instrument; positions 10 per 2 s; set-leverage 20
+  per 2 s. The bot sends a handful of requests per bar, far below every limit.
+- **WebSocket** (only if used): a connection with nothing pushed for 30 s is closed, so send `ping`
+  every <30 s. A `notice` event (64008) arrives 60 s before a service upgrade. Port 8443 is retired;
+  use 443.
+- **Errors to handle**: 50001 (service unavailable, retry), 50011 (rate limit, back off), 50102 (clock),
+  51513 (too many amends in flight), 59113 (KYC), 54094 (cool-off: non-reduce-only derivative orders
+  refused).
+- **Demo trading**: the same REST host with the header `x-simulated-trading: 1`, a separate demo key
+  that does not expire, its own WebSocket hosts. Deposits and withdrawals are not available in demo.
+
+### 6.5 What this changes in the design
+
+1. One manual step before anything: the sub-account in **Futures mode**, net position mode, leverage 1,
+   then KYC level 2 confirmed. The bot checks all of it at start-up.
+2. **Every order is confirmed by its state**, never by the response.
+3. **`reduceOnly` on every sell**, so a race can never leave a short.
+4. **The stop re-sends until flat** on the perpetual.
+5. **A dead-man switch** with Cancel All After, renewed every minute.
+6. **A decision for the user**: an emergency stop resting on the exchange. Cancel All After removes
+   resting orders when the bot dies, but an open position stays open with nothing watching it. A
+   trigger order far below the 6-ATR level (for example 15% under the entry) would only act if the bot
+   were down during a crash. It is not part of the measured strategy.
