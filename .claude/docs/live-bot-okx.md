@@ -75,7 +75,8 @@ Leverage 1 on an isolated-margin long puts liquidation near zero.
     1. candles   asset 15m + BTC 1Dutc, in memory ── stale or holed? reload all
     2. account   balance, position, open orders, orders newer than the last one held
     3. checks    on the data of 1 and 2 ── one fails? stop here, retry next cycle
-    4. decide    only on the first cycle after a 15m close: strategy step (§3.1) → orders (§3.3)
+    4. orders    every cycle: the orders that should rest (§3.3) against those that do; fix the gap
+                 at a 15m close also: new bands, and the stop decision
   logs + alerts (Render logs, Telegram)
 ```
 
@@ -174,8 +175,10 @@ that series in memory, so the next cycle reloads it whole.
 The checks between the account and the strategy (is the position the one the strategy expects?) belong
 to the next piece, with the step's state.
 
-**Step 4: decide.** It runs only on the first cycle in which a new 15m candle is confirmed: the
-strategy step (§3.1) on that candle, then the orders of §3.3. On every other cycle nothing is decided.
+**Step 4: orders, every cycle** (user, 2026-12-08). The strategy does not act only at the close: its
+orders fill during the bar, when the price reaches the last closed bar's band. So every cycle computes
+the orders that **should** be resting and compares them with the ones that **are** (§3.3). The first
+cycle after a 15m close also moves the bands and decides the stop.
 
 **Why REST and not a websocket**: REST every 10 seconds already sees a fill within 10 seconds. A
 websocket adds reconnection and resynchronisation logic and buys nothing a 15m strategy needs.
@@ -187,21 +190,44 @@ slightly, so their touches differ too. Phase 2 (§5) measures how much before an
 
 ### 3.3 Execution: what each rule becomes as an order
 
-The bot **reads** the market at each 15m close, but the band orders **fill during the bar**, on the
-exchange, the moment the price reaches them. That is the backtest's «Previous bar's band» execution: a
-limit resting at the band computed at the last close, which fills if the next bar's low (or high)
-reaches it. The cycle, at every close (user, 2026-12-07):
+The band orders **fill during the bar**, on the exchange, the moment the price reaches them. That is
+the backtest's «Previous bar's band» execution: a limit resting at the band computed at the last close,
+which fills if the next bar's low (or high) reaches it.
 
-1. compute the closed bar's KAMA, ATR, bands and stop level, and read G and the Turtle;
-2. if the close is under KAMA − 6·ATR with a position open: cancel the resting orders and **sell at
-   market** (the backtest's "next open"), then set the disarm;
-3. otherwise **cancel the previous bar's unfilled orders and rest the new ones** at the new bands, as
-   **post-only maker** orders. An order that does not fill costs nothing.
+**Every cycle reconciles** (user, 2026-12-08). From the live position (the exchange's), the last closed
+bar's bands, G, the Turtle and the disarm, the cycle computes the orders that should be resting (the
+table below). It compares them with the open orders: one missing is placed, one at the wrong price or
+size is amended, one that should not be there is cancelled. It is the same function on every cycle.
+Between two closes the bands do not move, so inside a bar it acts only when something changed:
+
+- **a buy filled** → the sell at the upper band is placed **in that same cycle, inside the bar**, and
+  resized as a partial fill grows. The part of the buy still unfilled rests until the close, then is
+  cancelled, because from the close on the strategy is in position and wants no buy;
+- **the sell filled** → no new buy until the next bar: the backtest never enters on the bar of an exit;
+- **an order is missing** (OKX cancelled a post-only that would have crossed, or the bot restarted) →
+  it is placed again. A post-only re-sent while the price is already past the band is cancelled again,
+  and the cycle keeps trying: that is the 0-2 lost fills per symbol measured below.
+
+**At a 15m close** two more things happen, and only then:
+
+1. the bands move to the new closed bar, so every resting order is amended to its new price;
+2. the stop is decided: a close under KAMA − 6·ATR with a position open cancels the resting orders and
+   **sells at market** (the backtest's "next open"), then sets the disarm.
+
+An order that does not fill costs nothing.
+
+**One rule differs from the backtest.** The trade book never sells on the bar of the entry; a sell placed
+inside that bar can. Measured (ATR + G + Turtle + stop, 15m, whole store): the entry bar also reaches the
+upper band with the Turtle off on **8 of 573** BTC trades and **4 of 573** ETH trades. Sold there they
+would gross +1.92% on average against the +0.81% the backtest gave them (BTC; ETH +1.91% against
++0.90%). That is an upper bound: on a 15m candle it is unknown whether the high came after the low. The
+parity test (§5, phase 1) must list those bars as known differences, and the store's 5-minute candles
+can say which came first.
 
 | rule | order | fee |
 |---|---|---|
-| entry: flat, armed, G open | **post-only limit buy** at the new lower band, resting through the next bar. Size: the whole free balance minus a fee margin, rounded down to `lotSz` / `tickSz`, skipped under `minSz` | maker |
-| target: in position, Turtle off | **post-only limit sell** of the whole position at the new upper band, resting through the next bar | maker |
+| entry: flat, armed, G open, no exit in this bar | **post-only limit buy** at the last closed bar's lower band. Size: the whole free balance minus a fee margin, rounded down to `lotSz` / `tickSz`, skipped under `minSz` | maker |
+| target: in position, Turtle off | **post-only reduce-only limit sell** of the whole position at the last closed bar's upper band, from the cycle that sees the fill | maker |
 | Turtle on | **no sell order resting**: the Turtle does not exit, it only suspends the target. Nothing else changes | — |
 | the 6-ATR stop | decided **at the close only**, executed as a **reduce-only market sell** at once, re-sent until flat on the perpetual (§6.2) | **taker, the only one** |
 | G closed | no new buy order. An open position runs to its target or its stop | — |
