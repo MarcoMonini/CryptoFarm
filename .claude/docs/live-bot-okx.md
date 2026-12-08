@@ -71,10 +71,11 @@ Leverage 1 on an isolated-margin long puts liquidation near zero.
 ## 3. The shape of the bot
 
 ```
-      at each 15m close: compute, then re-place the orders that rest through the next bar
-  OKX REST ──► candles (asset 15m, BTC 1D UTC) ──► strategy step ──► orders ──► OKX REST
-                                                   (pure, tested)      │
-                         balances, open orders ◄───────────────────────┘ reconcile
+  every 10 seconds, the same cycle (§3.2):
+    1. candles   asset 15m + BTC 1Dutc, in memory ── stale or holed? reload all
+    2. account   balance, position, open orders, orders newer than the last one held
+    3. checks    on the data of 1 and 2 ── one fails? stop here, retry next cycle
+    4. decide    only on the first cycle after a 15m close: strategy step (§3.1) → orders (§3.3)
   logs + alerts (Render logs, Telegram)
 ```
 
@@ -94,25 +95,95 @@ give exactly the trades `trade_book.costruisci` gives, with the same entry bar, 
 reasons. Without that test the bot is a second, untested implementation of the strategy. Writing it
 first costs nothing that touches the exchange.
 
-Because the step is deterministic, the bot needs **no saved state**. On every start it downloads
-enough history (KAMA 96 and ATR 32 need about 300 bars; G needs 100 days and the Turtle 20) and replays
-the step to now. That rebuilds the disarm and every other flag. What the exchange knows (balances,
-open orders) overrides what the replay expects, and any difference is logged and alerted. No disk on
-Render, nothing to corrupt on a restart.
+The bot keeps **no saved state**: what the step needs comes, at every cycle, from the candles and
+from the exchange (§3.2). How the step's state is rebuilt from those two is the next piece of the
+design, not written yet.
 
-### 3.2 Market data
+### 3.2 The cycle: every 10 seconds, as if it were a start (user, 2026-12-08)
 
-- **Candles**: `GET /api/v5/market/candles` (public, no key), `instId=BTC-USDT`, `bar=15m`. Use only
-  candles OKX marks as confirmed (`confirm = 1`). The last row is the one still forming. That is the
-  same rule as `market_data.solo_chiuse`.
-- **G and the Turtle read BTC's daily close in UTC.** OKX's plain `1D` bar closes at UTC+8. The UTC
-  daily bar is `1Dutc` (confirmed in the API docs, §6). The wrong one moves every G and Turtle switch by
+The bot runs one cycle every **10 seconds**, and every cycle behaves like a start. Memory holds the
+candles and the order history only so they are not downloaded again: it is a cache, never a source of
+truth. If what is in memory is missing, old or has a hole, the cycle rebuilds it. A new start, a bot
+that was stuck and a network outage therefore take the same path as a normal cycle.
+
+A cycle costs about six requests. OKX's limits on those endpoints are 10 to 60 requests every 2 seconds,
+so a 10-second cadence is far from any of them. The reason for 10 seconds rather than 60: a fill is seen
+within 10 seconds, and after each 15m close the orders move to the new bands within 10 seconds instead
+of resting for up to a minute at the old ones.
+
+**Step 1: candles.** Two series, both from the public endpoint `GET /api/v5/market/candles` (no key):
+
+| series | what for | held in memory |
+|---|---|---|
+| the traded instrument, `bar=15m` (`BTC-USDT-SWAP` on the perpetual) | KAMA, ATR, bands, the stop level | the last **1,440** rows, the most this endpoint returns (5 requests of 300) |
+| BTC's daily candle in UTC, `instId=BTC-USDT`, `bar=1Dutc` | G and the Turtle | the last **300** rows (1 request) |
+
+- **Normal cycle**: ask each series for its last two rows. The row still forming (`confirm = 0`)
+  replaces the forming row in memory, so both the current 15m candle and the current daily candle are
+  always up to date, even though the strategy reads the daily one only once it closes. A confirmed row
+  newer than the last confirmed one in memory is appended, and the oldest row drops out.
+- **Start, stuck bot, or a hole**: if memory is empty, or the last confirmed row in memory is older than
+  the previous candle of its series, the series is **reloaded whole**, as at the first start
+  (user, 2026-12-08). That is six requests and about a second. There is no second code path that
+  downloads only the missing stretch and stitches it in.
+- **Only confirmed candles decide** (`confirm = 1`). The forming row is kept for the log and for
+  checks, never for a signal. That is the rule of `market_data.solo_chiuse`.
+- **`1Dutc`, not `1D`**: OKX's plain `1D` closes at UTC+8 and would move every G and Turtle switch by
   eight hours.
-- **The source changes.** Every measurement here ran on Binance candles; the bot trades on OKX's. The
-  two exchanges' bands differ slightly, so their touches differ too. Phase 2 (§5) measures how much
-  before any money moves.
-- Polling REST every 15 minutes is enough for a 15m strategy. A websocket adds reconnection logic and
-  buys nothing here.
+
+How much history is enough, measured on BTC (2026-12-08): the bands start from a value that is not the
+backtest's (the backtest computes them from 2017), and the difference fades with the bars.
+
+| history | lower band vs the backtest's, over 300 random dates |
+|---|---|
+| 300 bars of 15m | up to **40 bp** off (median 1.4, 95th percentile 11.7) |
+| 600 bars | up to 0.52 bp |
+| 900 bars | up to 0.008 bp |
+| 1,200 bars or more | identical to three decimals of a bp |
+
+The 1,439 confirmed rows the endpoint gives are therefore enough, with a margin. The daily series needs
+100 closes for G and **at least 60 for the Turtle**: its flag depends on the last switch, not only on
+the 20- and 10-day windows. Started from 30 days it is wrong on 25 days out of 2,966, from 60 never.
+300 rows covers both. This replaces the earlier figure of "about 300 bars" for the bands, which was wrong.
+
+**Step 2: account.** Private endpoints, with the key:
+
+| what | endpoint | when |
+|---|---|---|
+| balance | `GET /api/v5/account/balance` | every cycle |
+| position (the perpetual) | `GET /api/v5/account/positions` | every cycle |
+| open orders | `GET /api/v5/trade/orders-pending` | every cycle |
+| order history | `GET /api/v5/trade/orders-history-archive` | at start: **the last 3 months** (user, 2026-12-08), OKX's maximum, paged 100 at a time |
+| new orders since the last one held | `GET /api/v5/trade/orders-history`, `before=<last ordId in memory>` | every cycle |
+
+On spot there is no position: the asset balance is the position. The history holds completed orders
+only; the ones still resting come from `orders-pending`.
+
+**Step 3: checks.** Every check reads the data of steps 1 and 2. **If one fails, the cycle stops here:**
+no decision, no order, and the next cycle starts again from step 1. A candle check that fails empties
+that series in memory, so the next cycle reloads it whole.
+
+- candles: consecutive confirmed rows are exactly 15 minutes (one day) apart, with no hole;
+- candles: the last confirmed 15m row is the candle that closed most recently by the clock, and the last
+  confirmed daily row is yesterday's (UTC);
+- candles: there are at least 1,200 confirmed 15m rows and 100 daily ones;
+- candles: every row has `Low ≤ Open, Close ≤ High` and positive prices;
+- account: every open order and every order in the history belongs to the configured instrument;
+- account: the request succeeded (`code = "0"`) and the answer is complete, not a page cut short.
+
+The checks between the account and the strategy (is the position the one the strategy expects?) belong
+to the next piece, with the step's state.
+
+**Step 4: decide.** It runs only on the first cycle in which a new 15m candle is confirmed: the
+strategy step (§3.1) on that candle, then the orders of §3.3. On every other cycle nothing is decided.
+
+**Why REST and not a websocket**: REST every 10 seconds already sees a fill within 10 seconds. A
+websocket adds reconnection and resynchronisation logic and buys nothing a 15m strategy needs.
+
+**The source changes.** Every measurement here ran on Binance candles; the bot trades on OKX's. On BTC's
+daily candle that is close to nothing: over 3,219 common days the closes differ by 0.9 bp at the median,
+G switches on the same day on all 3,109 days measured, the Turtle on all but 4. The 15m bands differ
+slightly, so their touches differ too. Phase 2 (§5) measures how much before any money moves.
 
 ### 3.3 Execution: what each rule becomes as an order
 
@@ -168,15 +239,15 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
 - **API key with trade permission only, never withdraw.** OKX keys have a key, a secret and a
   passphrase, all three in Render's secret environment variables and nowhere else.
 - **No IP binding** (user, 2026-12-07). OKX deletes a trade key with no bound IP only after 14 days of
-  **inactivity** (OKX API FAQ), and the bot calls it every 15 minutes, 24/7. The cost is that a leaked
+  **inactivity** (OKX API FAQ), and the bot calls it every 10 seconds, 24/7. The cost is that a leaked
   key works from anywhere: keep withdrawals off and the capital limited to the sub-account. Should it
   ever be needed, the options on Render are dedicated IPs (Pro workspace, about $100 a month) or a
   static-IP proxy.
 - **Switches in the environment**: `TRADING_ENABLED` (off means compute and log, no orders),
   `OKX_DEMO` (OKX demo trading: a separate demo key and the `x-simulated-trading: 1` header),
   and a cap on order size.
-- **On a restart or deploy** the bot replays and reconciles (§3.1). Resting orders stay on the book,
-  where they belong. Render sends SIGTERM before stopping the process: the bot finishes the current
+- **On a restart or deploy** the bot runs its normal cycle, which reloads what memory lacks (§3.2).
+  Resting orders stay on the book, where they belong. Render sends SIGTERM before stopping the process: the bot finishes the current
   step and exits, and leaves its orders in place.
 - **Deploys are manual** for the worker (`autoDeployTrigger: off`). A push to `main` must not restart a
   bot that is placing orders.
@@ -186,7 +257,7 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
 - One structured log line per bar: the candle, KAMA, the bands, the stop level, G, the Turtle, the
   state, the action, and the order ids. Render keeps the logs. A trade can be rebuilt from the log alone.
 - **Alerts** (a Telegram bot is the cheapest) on: a fill, a stop, an order rejected, a difference
-  between replay and exchange, no candle for more than two bars, an exception. A heartbeat once a day.
+  between the strategy and the exchange, no candle for more than two bars, an exception. A heartbeat once a day.
 - A daily line comparing the bot's trades with a backtest replay of the same days.
 
 ### 3.6 On Render
@@ -194,7 +265,7 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
 - **Background worker**, region **frankfurt** (OKX does not serve US residents, and Frankfurt keeps the
   bot next to the existing service). Render has no free background workers. The smallest paid
   instance is listed at about $7 a month (confirm on Render's pricing page). No persistent disk is
-  needed with the replay design.
+  needed: every cycle rebuilds its memory from OKX (§3.2).
 - A new Dockerfile stage `bot`, placed **above** `web`. `web` must stay the last stage (CLAUDE.md,
   *Docker and CI*). It is the `runtime` image with the bot's entry point. A second service in
   `render.yaml`, `type: worker`, with the secrets declared `sync: false`.
@@ -209,8 +280,8 @@ Two choices:
 - OKX's own `python-okx` follows the v5 API one to one.
 
 Either is one dependency. **ccxt** is the default here, because Binance and OKX already appear in this
-project. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends a few
-requests every 15 minutes is far from any limit.
+project. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
+six requests every 10 seconds, few of them orders, is far from any limit.
 
 ## 4. Open decisions for the user
 

@@ -137,8 +137,11 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   +246%), though funding takes a third of BTC's gross. Orders: post-only makers resting at the bands
   through each bar, re-placed at every close; the 6-ATR stop is the only taker, decided at the close.
   Maker-only loses 0-2 fills per symbol; the queue is the real risk (a 2-bp trade-through takes BTC from
-  +2,892% to +2,502%). A pure strategy step tested for parity against the trade book, state rebuilt by
-  replay (no disk), OKX's UTC daily bar for G and the Turtle, a trade-only key on a sub-account.
+  +2,892% to +2,502%). A pure strategy step tested for parity against the trade book. §3.2 (2026-12-08)
+  is the cycle: every 10 seconds, as if it were a start — candles (1,440 rows of 15m, 300 of `1Dutc`;
+  stale or holed means reloaded whole), balance, position, open orders, order history (3 months at
+  start, then only newer orders), checks that stop the cycle on any failure, and a decision only on
+  the first cycle after a 15m close. Memory is a cache, no disk. A trade-only key on a sub-account.
   §6 reads OKX's v5 API against the design: leverage 1 is allowed but the account's Futures mode must be
   set once on the website; a post-only that would cross is accepted then cancelled; a perpetual market
   order is a limit at the ±0.5% price band, so the stop must re-send until flat; Cancel All After as a
