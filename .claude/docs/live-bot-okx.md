@@ -290,10 +290,15 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
   if that ever runs in circles, the bot stops trading and alerts.
 
 **Every cycle, on the account** (step 3 of §3.2):
-- **orders and positions that are not the bot's stop the trading.** Every bot order carries a prefix in
-  its `clOrdId`. An open order without it, or a position that changed without a fill of the bot's (the
-  user closing it by hand in the app, for example), stops all trading until a person looks. Otherwise
-  the bot would see itself flat and buy again at the band;
+- **the bot aligns to the wallet** (user, 2026-12-08). The position on the account is the strategy's
+  position, whoever made it. A manual buy puts the bot **in position**: from that cycle it manages it
+  like its own, with the take profit on the whole position, the Turtle and the 6-ATR stop. A manual sale
+  that empties the position puts it **flat**: it looks for a new entry by the strategy's rules, from the
+  next bar, as after any exit. A partial manual buy or sale only resizes the take profit. Every bot order
+  carries a prefix in its `clOrdId`, so the bot tells its orders from the user's: it amends and cancels
+  **only its own** and never touches a manual order resting on the book. A manual order that fills
+  changes the wallet, and the next cycle aligns to it. The exposure cap still holds: a manual position
+  above `BOT_MAX_NOTIONAL` is managed, never added to;
 - **OKX's status** (`GET /api/v5/system/status`, at most one request every 5 seconds, so once a cycle):
   a maintenance or disruption that is `ongoing` on the trading service, or `scheduled` to start within
   the next bar, stops trading for the cycle. OKX reports `maintType` 1 scheduled, 2 unscheduled,
