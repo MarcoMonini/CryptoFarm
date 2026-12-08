@@ -145,7 +145,8 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   stop move only at a close). Memory is a cache, no disk. §3.4 (2026-12-08) is the safety the user
   kept: account configuration, instrument specification and clock checked at start; exposure cap, lot
   size, plausible price and an action cap before every order; the bot aligns to the wallet (a manual
-  buy puts it in position, a manual sale flat; it touches only its own orders); OKX's status stops
+  buy puts it in position, a manual sale flat; a manual short is left open while G is closed and
+  closed at market while G is open; it touches only its own orders); OKX's status stops
   trading; an order exists only once read back; Cancel All After tagged on the buys only;
   a new instance trades only after 2 minutes, because Render runs the old worker about 60 s alongside
   the new one on a deploy. No emergency stop on the exchange, no watchdog yet (user).

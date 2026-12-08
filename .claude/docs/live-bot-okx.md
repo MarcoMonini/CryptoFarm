@@ -299,6 +299,14 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
   **only its own** and never touches a manual order resting on the book. A manual order that fills
   changes the wallet, and the next cycle aligns to it. The exposure cap still holds: a manual position
   above `BOT_MAX_NOTIONAL` is managed, never added to;
+- **a short on the wallet, decided by G** (user, 2026-12-08). On the perpetual, in net mode, a manual sale
+  larger than the position opens a short; on spot it cannot happen. The strategy is long only, so G
+  decides. **G closed**: the strategy is not trading, so the bot does nothing and the short stays open.
+  **G open**: the strategy would be looking for an entry, so the bot closes the short with a reduce-only
+  market buy (taker), re-sent until flat as the stop is, and from the next bar it is flat and looks for
+  an entry. A short left open while G is closed is closed on the first cycle after G opens. While a short
+  is open the bot places no band order, and the take profit, the Turtle and the 6-ATR stop do not apply
+  to it. G alone decides: a disarmed stop does not keep a short open;
 - **OKX's status** (`GET /api/v5/system/status`, at most one request every 5 seconds, so once a cycle):
   a maintenance or disruption that is `ongoing` on the trading service, or `scheduled` to start within
   the next bar, stops trading for the cycle. OKX reports `maintType` 1 scheduled, 2 unscheduled,
