@@ -142,7 +142,12 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   stale or holed means reloaded whole), balance, position, open orders, order history (3 months at
   start, then only newer orders), checks that stop the cycle on any failure, and the orders
   reconciled every cycle (the take-profit placed inside the bar that fills the entry; bands and the
-  stop move only at a close). Memory is a cache, no disk. A trade-only key on a sub-account.
+  stop move only at a close). Memory is a cache, no disk. §3.4 (2026-12-08) is the safety the user
+  kept: account configuration, instrument specification and clock checked at start; exposure cap, lot
+  size, plausible price and an action cap before every order; foreign orders or positions and OKX's
+  status stop trading; an order exists only once read back; Cancel All After tagged on the buys only;
+  a new instance trades only after 2 minutes, because Render runs the old worker about 60 s alongside
+  the new one on a deploy. No emergency stop on the exchange, no watchdog yet (user).
   §6 reads OKX's v5 API against the design: leverage 1 is allowed but the account's Futures mode must be
   set once on the website; a post-only that would cross is accepted then cancelled; a perpetual market
   order is a limit at the ±0.5% price band, so the stop must re-send until flat; Cancel All After as a

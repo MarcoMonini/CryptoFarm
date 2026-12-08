@@ -222,7 +222,9 @@ upper band with the Turtle off on **8 of 573** BTC trades and **4 of 573** ETH t
 would gross +1.92% on average against the +0.81% the backtest gave them (BTC; ETH +1.91% against
 +0.90%). That is an upper bound: on a 15m candle it is unknown whether the high came after the low. The
 parity test (§5, phase 1) must list those bars as known differences, and the store's 5-minute candles
-can say which came first.
+can say which came first. **Kept in the bot** (user, 2026-12-08): the backtest cannot assume the take
+profit on the entry bar, because it cannot know which extreme came first; a real order that fills there
+is a gain.
 
 | rule | order | fee |
 |---|---|---|
@@ -259,31 +261,83 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
 3. **Partial fills.** A buy half filled when its bar ends: cancel the rest and hold what was bought.
    The position is always the real balance, never the intended one.
 
-### 3.4 Safety
+### 3.4 Safety (user, 2026-12-08)
 
-- **A dedicated sub-account** holding only the bot's capital. The bot cannot touch what is not there.
-- **API key with trade permission only, never withdraw.** OKX keys have a key, a secret and a
-  passphrase, all three in Render's secret environment variables and nowhere else.
-- **No IP binding** (user, 2026-12-07). OKX deletes a trade key with no bound IP only after 14 days of
-  **inactivity** (OKX API FAQ), and the bot calls it every 10 seconds, 24/7. The cost is that a leaked
-  key works from anywhere: keep withdrawals off and the capital limited to the sub-account. Should it
-  ever be needed, the options on Render are dedicated IPs (Pro workspace, about $100 a month) or a
-  static-IP proxy.
-- **Switches in the environment**: `TRADING_ENABLED` (off means compute and log, no orders),
-  `OKX_DEMO` (OKX demo trading: a separate demo key and the `x-simulated-trading: 1` header),
-  and a cap on order size.
-- **On a restart or deploy** the bot runs its normal cycle, which reloads what memory lacks (§3.2).
-  Resting orders stay on the book, where they belong. Render sends SIGTERM before stopping the process: the bot finishes the current
-  step and exits, and leaves its orders in place.
-- **Deploys are manual** for the worker (`autoDeployTrigger: off`). A push to `main` must not restart a
-  bot that is placing orders.
+**Once, on the account** (the user, on OKX's website):
+- **a dedicated sub-account** holding only the bot's capital. The bot cannot touch what is not there;
+- **an API key with trade permission only, never withdraw.** Key, secret and passphrase live in Render's
+  secret environment variables and nowhere else;
+- **no IP binding** (user, 2026-12-07). OKX deletes a trade key with no bound IP only after 14 days of
+  inactivity (OKX API FAQ), and the bot calls it every 10 seconds. The cost is that a leaked key works
+  from anywhere: withdrawals stay off and the capital stays in the sub-account;
+- the account in **Futures mode**, net position mode, isolated margin, leverage 1 (§6.1).
+
+**At every start the bot refuses to trade if any of these fails:**
+- the account's configuration read through the API (`GET /api/v5/account/config`, the leverage) is the
+  one above;
+- the instrument's specification is read from the API, never written in the code: contract value,
+  `lotSz`, `minSz`, `tickSz` (`GET /api/v5/public/instruments`);
+- the bot's clock is within a few seconds of OKX's (`GET /api/v5/public/time`). OKX rejects a request
+  more than 30 seconds off (error 50102).
+
+**Before every order, every cycle.** A check that fails stops that order, not only the cycle:
+- **exposure cap**: no order above `BOT_MAX_NOTIONAL` or above the available balance;
+- **lot size**: the size is rounded down to `lotSz`, the price to `tickSz`, and an order under `minSz`
+  is not sent;
+- **plausible price**: an order more than X% from the last price is not sent. It means bands computed
+  on bad data;
+- **action cap**: at most N orders a minute. The reconciliation re-sends a post-only that OKX cancelled;
+  if that ever runs in circles, the bot stops trading and alerts.
+
+**Every cycle, on the account** (step 3 of §3.2):
+- **orders and positions that are not the bot's stop the trading.** Every bot order carries a prefix in
+  its `clOrdId`. An open order without it, or a position that changed without a fill of the bot's (the
+  user closing it by hand in the app, for example), stops all trading until a person looks. Otherwise
+  the bot would see itself flat and buy again at the band;
+- **OKX's status** (`GET /api/v5/system/status`, at most one request every 5 seconds, so once a cycle):
+  a maintenance or disruption that is `ongoing` on the trading service, or `scheduled` to start within
+  the next bar, stops trading for the cycle. OKX reports `maintType` 1 scheduled, 2 unscheduled,
+  3 system disruption, and `preOpenBegin`, after which cancelling and post-only orders are allowed again;
+- **OKX's answers decide whether an order exists.** A response only says the request was received
+  (§6.2): an order counts as placed, amended or cancelled once the bot has read it back in that state.
+  Errors split into two kinds: transient (rate limit, timeout, clock) are retried at the next cycle;
+  permanent (KYC, insufficient balance, permissions) stop trading and alert.
+
+**When the bot is not there: Cancel All After, on the buys only.** `POST /api/v5/trade/cancel-all-after`
+takes a `tag`: it cancels only the orders carrying that tag if the bot does not renew the timer within
+10-120 seconds. The buys carry the tag, the take profit does not. If the bot dies, no buy can fill with
+nobody to run the stop, and the take profit keeps working on the book. Renewed every cycle.
+
+**One bot at a time.** Render starts the new instance of a worker **before** stopping the old one: during a
+deploy the old instance keeps running for about 60 seconds, then gets SIGTERM, then SIGKILL after the
+shutdown delay (default 30 seconds, `maxShutdownDelaySeconds`, at most 300) (Render docs, *Deploys*,
+checked 2026-12-08). So for about a minute on every deploy two bots would trade the same sub-account.
+- **A new instance trades only after 2 minutes**: it runs its cycles (candles, account, checks) but sends
+  no order until 120 seconds after start, longer than the 60 + 30 seconds of the old one's life. The
+  figure follows Render's defaults: a longer shutdown delay needs a longer wait;
+- **on SIGTERM** the bot sends no further order, finishes the cycle and exits. Its orders stay on the book;
+- **deploys are manual** for the worker (`autoDeployTrigger: off`): a push to `main` must not restart a bot
+  that is placing orders;
+- Render's docs do not say whether a restart after a crash can overlap the old process. The 2-minute wait
+  covers that case too.
+
+**Switches in the environment**: `TRADING_ENABLED` (off: compute and log, no orders), `OKX_DEMO` (OKX demo
+trading: a separate demo key and the `x-simulated-trading: 1` header), `BOT_MAX_NOTIONAL`.
+
+**Not done, decided** (user, 2026-12-08):
+- **no emergency stop resting on the exchange.** Cancel All After already removes the buys of a dead
+  bot. A resting stop would only act on a position opened before the bot died, during a crash, and that
+  is not a fix: the fix is getting the bot back up, which is designed later;
+- **no watchdog and no external ping for now.** Render restarts a process that exits, not one that hangs;
+  how to detect and restart a hung bot comes back with the restart question.
 
 ### 3.5 Observability
 
 - One structured log line per bar: the candle, KAMA, the bands, the stop level, G, the Turtle, the
   state, the action, and the order ids. Render keeps the logs. A trade can be rebuilt from the log alone.
 - **Alerts** (a Telegram bot is the cheapest) on: a fill, a stop, an order rejected, a difference
-  between the strategy and the exchange, no candle for more than two bars, an exception. A heartbeat once a day.
+  between the strategy and the exchange, no candle for more than two bars, an exception. (A daily
+  heartbeat waits with the watchdog, §3.4.)
 - A daily line comparing the bot's trades with a backtest replay of the same days.
 
 ### 3.6 On Render
@@ -315,13 +369,12 @@ six requests every 10 seconds, few of them orders, is far from any limit.
    funding (§2.2), and the API supports it at leverage 1 (§6.1). What is left to check is the account:
    Futures mode set once on the website, KYC level 2, and for an EEA account the permission to trade
    derivatives.
-5. **An emergency stop resting on the exchange**, for the case where the bot is down during a crash
-   (§6.5).
 2. **Which asset and how much capital.** BTC alone is the measured primary (`BTC-USDT` on spot,
    `BTC-USDT-SWAP` on the perpetual). One asset per worker keeps the bot simple.
 3. ~~How to bind the API key's IP~~: decided, no binding (user, 2026-12-07; §3.4).
 4. ~~Plain limit or post-only~~: decided, post-only maker on the bands, market only on the stop (user,
    2026-12-07; §3.3).
+5. ~~An emergency stop resting on the exchange~~: decided, none (user, 2026-12-08; §3.4).
 
 ## 5. The work, in order
 
@@ -376,7 +429,7 @@ The findings, the critical ones first.
 | **Price limits** reject a buy above `buyLmt` and a sell below `sellLmt`. BTC-USDT-SWAP today: about ±0.5% of the index (`floatPxLmtPct = 0.005`) | the band orders sit on the passive side (a buy below the price, a sell above it) and are never affected |
 | A **market order on a perpetual** is placed at the most aggressive price the price limit allows. It is a limit about 0.5% away, not a sweep | **in a crash the stop can stay partly unfilled** while the price runs past the limit. The bot must check the fill and re-send until the position is flat. On spot a market order sweeps the book, and it is cancelled if the estimated price is more than 5% from the best price |
 | `expTime` header on place and amend: a request that arrives late is dropped | set it to a few seconds, so an order delayed by a network problem is never placed on a stale band |
-| **Cancel All After** (`POST /api/v5/trade/cancel-all-after`): cancels every pending order if not renewed within 10-120 s | a dead-man switch. Without it, a bot that dies leaves a buy resting, and **a buy that fills while the bot is down has no stop watching it**. With it, the bot renews the timer every minute |
+| **Cancel All After** (`POST /api/v5/trade/cancel-all-after`): cancels every pending order, or only those carrying its `tag`, if not renewed within 10-120 s (1 request a second) | a dead-man switch. Without it, a bot that dies leaves a buy resting, and **a buy that fills while the bot is down has no stop watching it**. The buys carry the tag and the take profit does not; renewed every cycle (§3.4) |
 
 ### 6.3 Market data
 
@@ -416,8 +469,6 @@ The findings, the critical ones first.
 2. **Every order is confirmed by its state**, never by the response.
 3. **`reduceOnly` on every sell**, so a race can never leave a short.
 4. **The stop re-sends until flat** on the perpetual.
-5. **A dead-man switch** with Cancel All After, renewed every minute.
-6. **A decision for the user**: an emergency stop resting on the exchange. Cancel All After removes
-   resting orders when the bot dies, but an open position stays open with nothing watching it. A
-   trigger order far below the 6-ATR level (for example 15% under the entry) would only act if the bot
-   were down during a crash. It is not part of the measured strategy.
+5. **A dead-man switch** with Cancel All After, on the buys only (its `tag`), renewed every cycle (§3.4).
+6. ~~An emergency stop resting on the exchange~~: decided against (user, 2026-12-08; §3.4). The answer to
+   a dead bot with a position open is restarting the bot, designed later.
