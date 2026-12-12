@@ -109,7 +109,7 @@ class FakeOkx:
 
     def saldo(self, valuta):
         self._chiama("saldo", valuta)
-        return {"totalEq": self.saldo_usdc["eq"], "details": [{"ccy": valuta, **self.saldo_usdc}]}
+        return {"totalEq": self.saldo_usdc["eq"], "details": [{"ccy": "USDC", **self.saldo_usdc}]}
 
     def posizioni(self):
         self._chiama("posizioni")
