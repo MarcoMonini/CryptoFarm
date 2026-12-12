@@ -1,0 +1,4 @@
+# Runs of scripts/atr_batch_backtest.py and of the page: local, a few MB each.
+# Keep a run on record by copying its report.md into the document it decides, or `git add -f`.
+*
+!.gitignore

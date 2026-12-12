@@ -14,7 +14,8 @@ from cryptofarm.ml.trainer import (
     load_signal_model,
 )
 from cryptofarm.paths import MODELS_DIR
-from cryptofarm.trading import config, confluence, panels, rotation_view, swing_structure, zone_signals
+from cryptofarm.trading import batch_view, config, confluence, panels, rotation_view, swing_structure, zone_signals
+from cryptofarm.trading.exit_conditions import bandiera_turtle, gate_orso
 from cryptofarm.trading.indicators import add_technical_indicator
 from cryptofarm.trading.indicators_extra import ExtraCache
 from cryptofarm.trading.market_data import (
@@ -65,6 +66,61 @@ def available_strategies(model) -> list[str]:
     if model is not None:
         return list(config.STRATEGIES)
     return [name for name in config.STRATEGIES if name != config.AI_STRATEGY]
+
+
+# Below this many candles most indicators are still filling their window, and an empty trade list
+# says more about the history than about the strategy: the page says so.
+POCHE_CANDELE = 200
+
+
+def giornaliere_filtri(indice: pd.DatetimeIndex) -> pd.DataFrame | None:
+    """BTC's daily candles from `ATR_FILTER_WARMUP_DAYS` before the first bar to the last one, or None.
+
+    Both ends are whole days, so the cache key changes once a day and not with every fetch. The daily
+    bar still forming is harmless: the filters read a daily bar only from the moment it closes.
+    """
+    da = (indice[0] - pd.Timedelta(days=config.ATR_FILTER_WARMUP_DAYS)).normalize()
+    a = indice[-1].normalize() + pd.Timedelta(days=1)
+    try:
+        giornaliere, _ = get_market_data_between_dates(
+            asset=config.ATR_FILTER_REFERENCE, interval="1d", start_date=str(da), end_date=str(a)
+        )
+    except Exception:  # noqa: BLE001 -- the exchange refusing must not take the page down with it
+        return None
+    return None if giornaliere is None or giornaliere.empty else giornaliere
+
+
+def filtri_atr(df: pd.DataFrame, valori: dict) -> str:
+    """«ATR Bands»' daily filters as one boolean per bar, written into `valori` for the strategy.
+
+    `ATR_INGRESSO` is G (entries admitted), `ATR_TIENI` the Turtle hold (no sale at the band); a filter
+    switched off stays None, which is the plain rule. The daily candles come from
+    `valori["GIORNALIERE_FILTRI"]` when the caller gives them (the tests), else from the exchange. Returns a
+    warning for the page, empty when there is nothing to say. Without the daily candles G is closed (the
+    gate abstains, so no trade opens) and the Turtle is off: the page says so instead of guessing.
+    """
+    usa_g, usa_turtle = bool(valori.get("ATR_BANDS_G")), bool(valori.get("ATR_BANDS_TURTLE"))
+    valori["ATR_INGRESSO"] = valori["ATR_TIENI"] = None
+    if not (usa_g or usa_turtle) or df.empty:
+        return ""
+    giornaliere = valori.get("GIORNALIERE_FILTRI")
+    if giornaliere is None:
+        giornaliere = giornaliere_filtri(pd.DatetimeIndex(df.index))
+    if giornaliere is None or giornaliere.empty:
+        n = len(df)
+        valori["ATR_INGRESSO"] = np.zeros(n, dtype=bool) if usa_g else None
+        valori["ATR_TIENI"] = np.zeros(n, dtype=bool) if usa_turtle else None
+        return (
+            f"No {config.ATR_FILTER_REFERENCE} daily candles from the exchange: "
+            + ("G stays closed, so no trade opens. " if usa_g else "")
+            + ("The Turtle hold stays off." if usa_turtle else "")
+        )
+    indice = pd.DatetimeIndex(df.index)
+    if usa_g:
+        valori["ATR_INGRESSO"] = gate_orso(indice, giornaliere, media=100)
+    if usa_turtle:
+        valori["ATR_TIENI"] = bandiera_turtle(indice, giornaliere)
+    return ""
 
 
 def trading_analysis(
@@ -153,6 +209,9 @@ def trading_analysis(
     # eseguiva niente e nessuno se ne accorgeva, perche' una stringa che non corrisponde a nulla
     # non e' un errore. Ora una voce senza riga nel registro non arriva nemmeno al menu, e un
     # test lo verifica.
+    avviso_filtri = filtri_atr(df, valori) if strategia == config.ATR_BANDS_STRATEGY else ""
+    if avviso_filtri and show:
+        st.warning(avviso_filtri)
     cache = ExtraCache(df)
     voce = panels.STRATEGIE.get(strategia)
     if voce is None:
@@ -333,6 +392,8 @@ def trading_analysis(
         ):
             if punti:
                 spiegazioni = [punto[2] if len(punto) > 2 else "" for punto in punti]
+                if any(spiegazioni):  # the unexplained ones in a mixed list would hover blank
+                    spiegazioni = [t or f"{etichetta} · {punto[1]:,.6g}" for t, punto in zip(spiegazioni, punti)]
                 fig.add_trace(
                     go.Scatter(
                         x=[punto[0] for punto in punti],
@@ -473,6 +534,17 @@ if __name__ == "__main__":
             f"«{config.AI_STRATEGY}» is not listed: no model in `{MODELS_DIR}`. "
             "Train one with `python -m cryptofarm.ml.trainer`."
         )
+    # «ATR Bands» has a second page: the batch backtest against buy & hold over the local store
+    # (`batch_view`, `batch_backtest`). It answers a different question from the chart below — how the
+    # strategy does period after period over years, not on the hours just fetched — and it has its
+    # own data (the local store) and controls, so it replaces the rest of the view while it is on.
+    if strategia == config.ATR_BANDS_STRATEGY and st.sidebar.toggle(
+        "Batch backtest vs buy & hold",
+        key="atr_batch_backtest",
+        help="3- and 6-month batches over the local candle store, with and without the bear-market gate G.",
+    ):
+        batch_view.pagina(text_placeholder, fig_placeholder, symbol, interval)
+        st.stop()
     voce = panels.STRATEGIE.get(strategia)
     if voce is not None and voce.note:
         st.sidebar.caption(voce.note)
@@ -569,6 +641,9 @@ if __name__ == "__main__":
     # resterebbero fermi sui valori del precedente e il default misurato non comparirebbe mai.
     st.sidebar.header("Parameters")
     misurati = panels.valori_misurati(strategia, interval)
+    # At 15m «ATR Bands» starts from the tested baseline, not from the tuned values: no "·" on those.
+    base = config.ATR_BANDS_BASE.get(interval, {}) if strategia == config.ATR_BANDS_STRATEGY else {}
+    misurati = {nome: v for nome, v in misurati.items() if nome not in base}
     ancora = panels.ancora_di(interval)
     # La modalita' e' gia' stata scelta sopra, ed e' voluto: decide **quali** parametri contano e
     # con che valore partono -- lo stop a 3 ATR in «cancello» e a 0 in «inversione», dove
@@ -595,6 +670,12 @@ if __name__ == "__main__":
                     **{**campo.widget, "value": type(campo.value)(iniziali[nome])},
                 )
 
+    if base:
+        st.sidebar.caption(
+            f"Starting values at {interval}: the tested «ATR Bands» baseline, KAMA {base['EMA_SHORT']} "
+            f"({base['KAMA_POW1']}/{base['KAMA_POW2']}), ATR {base['ATR_WINDOW']} × {base['ATR_MULTIPLIER']:g} — "
+            "the one the batch backtest measures."
+        )
     if misurati:
         st.sidebar.caption(
             f"· = starting value measured on five assets at {ancora}"
@@ -602,7 +683,7 @@ if __name__ == "__main__":
             + ". It is the value whose **median rank** is highest, not the one from the "
             "best-performing configuration — picking that transfers worse than picking at random."
         )
-    elif ancora:
+    elif ancora and not base:
         st.sidebar.caption(f"No parameter of this strategy discriminated at {ancora}: the hand-written defaults stand.")
 
     if strategia == "Squeeze Breakout":
@@ -625,6 +706,57 @@ if __name__ == "__main__":
             "price meets that moving band; green bars are assumed to go open→low→high→close, red ones "
             "open→high→low→close. **Previous bar's band**: a limit order resting at the bands of the last "
             "closed bar, filled when the price reaches them, at the open on a gap — what a bot would place."
+        )
+        stops = list(config.ATR_BANDS_STOPS)
+        valori["ATR_BANDS_STOP"] = st.sidebar.selectbox(
+            "Defensive stop",
+            options=stops,
+            index=stops.index(iniziali["ATR_BANDS_STOP"]),
+            format_func=config.ATR_BANDS_STOPS.get,
+            key=f"atr_stop_{interval}",
+        )
+        if valori["ATR_BANDS_STOP"] == "atr":
+            valori["ATR_STOP_MULTIPLIER"] = st.sidebar.number_input(
+                "Stop: ATR under KAMA",
+                key=f"atr_stop_k_{interval}",
+                **config.ATR_STOP_MULTIPLIER._replace(value=float(iniziali["ATR_STOP_MULTIPLIER"])).widget,
+            )
+        elif valori["ATR_BANDS_STOP"] == "percentuale":
+            valori["ATR_STOP_PERCENT"] = st.sidebar.number_input(
+                "Stop: % under the entry",
+                key=f"atr_stop_p_{interval}",
+                **config.ATR_STOP_PERCENT._replace(value=float(iniziali["ATR_STOP_PERCENT"])).widget,
+            )
+        st.sidebar.caption(
+            "**Defensive stop**: a close under the level sells at the **next open** (a market order, taker), "
+            "and no new entry is taken until a bar's high reaches KAMA again. The disarm is what works: the "
+            "same stop without it buys the next band touch and is stopped again. Measured on BTC 2021-2023 "
+            "with the gate G: KAMA − 6·ATR took the total from +57% to +68% and the drawdown from 38% to 25%; "
+            "no fixed % from 3 to 6 did better. The page charges every leg the same fee, so the stop's "
+            "taker cost is not in the numbers below."
+        )
+        valori["ATR_BANDS_G"] = st.sidebar.toggle(
+            "Bear-market gate G",
+            value=bool(iniziali["ATR_BANDS_G"]),
+            key=f"atr_g_{interval}",
+            help="No new entry while BTC's daily close is under its 100-day mean. Open trades are not touched.",
+        )
+        valori["ATR_BANDS_TURTLE"] = st.sidebar.toggle(
+            "Turtle trend hold",
+            value=bool(iniziali["ATR_BANDS_TURTLE"]),
+            key=f"atr_turtle_{interval}",
+            help="While BTC's daily close is in a Turtle trend the upper band does not sell.",
+        )
+        st.sidebar.caption(
+            "Both read **BTC's daily close**, the last one closed, whatever the asset. **G** blocks new entries "
+            "while BTC is under its 100-day mean. **Turtle** turns on at the highest close of 20 days and off at the "
+            "lowest of 10; while on, the upper band does not sell and the trade rides until the defensive stop or "
+            "the first band touch after it turns off. Entries and the stop are not touched. On BTC 15m since 2017, "
+            "3-month batches, with the stop: ATR +59%, DD 76% · + G +354%, DD 57% · + Turtle +1,164%, DD 72% · "
+            "both +2,892%, DD 53% (buy & hold +556%). Both are on by default; the Turtle was chosen on that same "
+            "history and confirmed on ETH. "
+            f"They need {config.ATR_FILTER_WARMUP_DAYS} days of daily candles before the first one, fetched on "
+            "their own; G is closed and Turtle off until they exist."
         )
     if strategia == "Ichimoku Trend":
         valori["REQUIRE_CLOUD"] = st.sidebar.checkbox(
@@ -765,6 +897,10 @@ if __name__ == "__main__":
     # --- Risultato ----------------------------------------------------------------------------
     if st.session_state["df"] is None:
         text_placeholder.info("Fetch candles to get started.")
+    elif st.session_state["df"].empty:
+        # A date range with no candles on the exchange (before the listing, or From = To) comes back
+        # as an empty frame: nothing to compute, and every indicator would fail on its first bar.
+        text_placeholder.warning("No candles for this symbol and range: pick an earlier start or a wider range.")
     else:
         fig, trades_df, actual_hours = trading_analysis(
             asset=symbol,
@@ -803,6 +939,12 @@ if __name__ == "__main__":
             elif trades_df.empty:
                 st.subheader("Trades")
                 st.info("No trades with these parameters.")
+                candele = len(st.session_state["df"])
+                if candele < POCHE_CANDELE:
+                    st.caption(
+                        f"Only {candele} candles loaded: the indicators give no value until their window has "
+                        "filled, tens to hundreds of bars. Load a longer range."
+                    )
                 if strategia == config.CONFLUENCE_STRATEGY and st.session_state["df"] is not None:
                     st.caption("Why: " + panels.diagnosi_confluenza(st.session_state["df"], valori, interval))
                 if strategia == config.STRUCTURE_STRATEGY:

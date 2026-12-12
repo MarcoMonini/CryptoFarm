@@ -57,7 +57,7 @@ def _live_args(cfg: dict) -> dict:
 @pytest.mark.parametrize("cfg", CONFIGURAZIONI)
 def test_close_execution_fills_at_the_close_of_the_bar_that_reached_the_band(cfg: dict) -> None:
     frame = _frame(cfg)
-    buys, sells = strategies.atr_buy_sell_simulation(frame)
+    buys, sells = strategies.atr_buy_sell_simulation(frame, "chiusura")
     assert len(buys) > 5 and len(sells) > 5
     for when, price in buys:
         assert price == frame.at[when, "Close"]

@@ -38,6 +38,18 @@ from ta.volatility import AverageTrueRange, BollingerBands, KeltnerChannel
 from ta.volume import MFIIndicator, OnBalanceVolumeIndicator
 
 
+def atr_ta(high: pd.Series, low: pd.Series, close: pd.Series, window: int) -> pd.Series:
+    """`ta.AverageTrueRange`, NaN on a series shorter than `window` instead of an IndexError.
+
+    `ta` seeds the ATR at `atr[window - 1]` without checking the length, so a frame shorter than the
+    window brought the whole page down: a date range of a few days on a long interval is enough
+    (2026-12-06). Every ATR the page and the strategies read goes through here.
+    """
+    if len(close) < int(window):
+        return pd.Series(np.nan, index=close.index, name="atr")
+    return AverageTrueRange(high=high, low=low, close=close, window=int(window)).average_true_range()
+
+
 class ExtraCache:
     """Le colonne calcolate una volta per finestra, come nello sweep delle strategie storiche.
 
@@ -56,6 +68,8 @@ class ExtraCache:
 
     # --- trend -------------------------------------------------------------------------------
     def adx(self, window: int) -> np.ndarray:
+        if len(self.candles) < 2 * int(window):  # `ta`'s ADX needs two windows, or it raises
+            return np.full(len(self.candles), np.nan)
         return self._get(
             ("adx", window),
             lambda: ADXIndicator(
@@ -74,11 +88,7 @@ class ExtraCache:
     def atr(self, window: int) -> np.ndarray:
         return self._get(
             ("atr", window),
-            lambda: AverageTrueRange(
-                high=self.candles["High"], low=self.candles["Low"], close=self.candles["Close"], window=window
-            )
-            .average_true_range()
-            .to_numpy(),
+            lambda: atr_ta(self.candles["High"], self.candles["Low"], self.candles["Close"], window).to_numpy(),
         )
 
     def kama(self, window: int, pow1: int = 2, pow2: int = 30) -> np.ndarray:
@@ -113,6 +123,9 @@ class ExtraCache:
 
     def keltner(self, window: int, atr_window: int, multiplier: float) -> tuple[np.ndarray, np.ndarray]:
         def build():
+            if len(self.candles) < int(atr_window):  # its ATR has the same unchecked seed as `atr_ta`'s
+                vuoto = np.full(len(self.candles), np.nan)
+                return vuoto, vuoto.copy()
             channel = KeltnerChannel(
                 high=self.candles["High"],
                 low=self.candles["Low"],

@@ -19,22 +19,22 @@ config, panels, tuned_defaults → simulator
 | file | lines | what it is for |
 |---|---|---|
 | `hourly_rotation.py` | 780 | the hourly rotation (2026-12-02): 8 liquid assets ranked every hour on five technical components, eligibility, a daily regime, a k/m buffer, maker execution. Pure, no Streamlit (`.claude/docs/hourly-rotation.md`) |
-| `rotation_view.py` | 865 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
-| `config.py` | 309 | the widgets' starting values and the menu lists. No logic |
+| `rotation_view.py` | 868 | the page's *Hourly rotation* view: last hours or a date range, sidebar with every parameter, summary, capital vs references, positions timeline, last-hour ranking, one candlestick chart per asset with every buy and sell, trades table |
+| `config.py` | 344 | the widgets' starting values and the menu lists. No logic |
 | `market_data.py` | 401 | point downloads from Binance for the page (the public REST, not the dumps), one symbol or a whole universe, last hours or between dates |
-| `indicators.py` | 212 | the classic indicators, plus the numpy ATR/EMA core |
-| `indicators_extra.py` | 186 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
-| `strategies.py` | 913 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
+| `indicators.py` | 214 | the classic indicators, plus the numpy ATR/EMA core |
+| `indicators_extra.py` | 199 | ADX, Donchian, Bollinger/Keltner, StochRSI, OBV/MFI, Ichimoku, behind a cache |
+| `strategies.py` | 1,178 | from candles with indicators to `(buy_signals, sell_signals)` — long only |
 | `strategies_ls.py` | 537 | from candles to **position changes** `(when, price, +1\|0\|-1)` — long, flat, short |
-| `pnl.py` | 469 | from signals to trades: commissions, maker fills, leverage, carry cost, windowed benchmark |
+| `pnl.py` | 562 | from signals to trades: commissions, maker fills, leverage, carry cost, windowed benchmark, and `batch_estesi`, the batches of the standard comparison |
 | `mtf.py` | 87 | the alignment between intervals: it reads the **closed** long bar, never the current one |
 | `voters.py` | 217 | from position changes to a vote per bar, with memory and decay |
 | `confluence.py` | 1444 | the confluence strategy: seven voters on four planes (an eighth, `modello`, out of the default), dynamic threshold |
 | `portfolio.py` | 308 | one capital across several assets: it opens on the first that speaks |
 | `rotation.py` | 214 | cross-sectional rotation: it chooses *which* asset, not *when* |
-| `panels.py` | 1494 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
+| `panels.py` | 1,550 | the registry: which strategy uses which indicators, which parameters, how they are drawn |
 | `tuned_defaults.py` | 61 | **generated** by `scripts/tune_defaults.py`: measured starting values, per interval |
-| `simulator.py` | 811 | the Streamlit page, two views |
+| `simulator.py` | 960 | the Streamlit page, two views, plus the batch backtest reached from «ATR Bands» |
 | `live_bot.py` | 472 | the headless bot that places real orders |
 | `decomposer.py` | 1,667 | a second Streamlit page, from TradingVision: what one pair's candles look like, before any model |
 | `candle_features.py` | 313 | TradingVision's 29 candidate columns, copied unchanged: the decomposer's indicator section reads them |
@@ -42,6 +42,10 @@ config, panels, tuned_defaults → simulator
 | `project_features.py` | 127 | this project's own indicators (stochastic, StochRSI, MFI, OBV, Bollinger, Donchian, squeeze, ATR bands, Ichimoku, EMA crossovers) as 13 columns in `candle_features`' contract |
 | `zone_signals.py` | 202 | the report's Top 10 zones as signals: tail edges from the pair's 2017-2020 store history, which candles fire. The simulator's «Zone Signals» marks them |
 | `swing_structure.py` | 395 | the close's swing hierarchy with no window, every pivot dated from its live confirmation, and Wyckoff's last point of support on it as position changes: the simulator's «Swing Structure (Wyckoff LPS)» |
+| `trade_book.py` | 398 | every «ATR Bands» trade with the bars it lived through: the signal layer, the baseline trace (with the bear-market gate), and one row per trade with ATR₀, the bands at entry and MAE/MFE in ATR₀ units (`atr-bands-exits.md`) |
+| `batch_backtest.py` | 997 | «ATR Bands» against buy & hold in 3- and 6-month calendar batches over the local store, each extended until its open trade closes, with and without the gate G; long or **short** (every rule mirrored on the reflected price, entries only while G is closed, the passive short as the batch benchmark); save, read back, Markdown report. No Streamlit, no network (`.claude/docs/batch-backtest.md`) |
+| `batch_view.py` | 1175 | the page view of the batch backtest, opened from «ATR Bands»: local store or a saved run, the summary as large numbers, heatmaps of every batch, excess bars, the whole run, each batch on its candles with KAMA, bands, stop level, trades by exit reason, G and Turtle strips, small multiples, what G blocks, tables; the variant without G behind a switch, off; a «Side» selector for the short, with the passive short as benchmark |
+| `exit_conditions.py` | 473 | the eleven candidate defensive exits and the bear-market gate (the close against its mean, or a crossover of two means), as a registry a bench can sweep. Three order kinds, each with its own fee: market at the next open, stop below, limit above |
 
 ## The functions
 
@@ -65,8 +69,11 @@ deciding on it is deciding on a close that will change.
 `simulate_candles` forty times faster: **if it is changed, it must be reverified against `ta`**,
 because a silent divergence here moves every signal.
 
-**`indicators_extra.py`** — just `ExtraCache`: it computes one family of indicators at a time and
-keeps it, so a panel asking for three does not recompute the candles three times.
+**`indicators_extra.py`** — `ExtraCache`: it computes one family of indicators at a time and
+keeps it, so a panel asking for three does not recompute the candles three times. And `atr_ta`,
+`ta`'s ATR returning NaN on a series shorter than its window instead of raising `IndexError` from
+its seed: every ATR the page reads goes through it, and `ExtraCache.adx` (two windows) and
+`keltner` (the ATR's window) carry the same guard (`tests/test_short_history.py`).
 
 **`strategies.py`** — `simulate_candles` (the engine) and thirteen strategies:
 `buy_sell_limits_simulation`, `buy_sell_limits_close_simulation`,
@@ -75,14 +82,20 @@ keeps it, so a panel asking for three does not recompute the candles three times
 `green_candles_simulation`, `supertrend_simulation`, `trend_zone_simulation`, `ai_model_simulation`,
 `open_close_ema_simulation`, plus the helpers `bullish_condition`, `bearish_condition`,
 `identify_trend_zones`, `get_green_red_percentage`, `corpo_medio`.
+**`atr_buy_sell_simulation` («ATR Bands») takes two daily filters since 2026-12-06**, one boolean per
+bar each: `ingresso` (G, entries admitted) and `tieni` (the Turtle hold, no sale at the upper band).
+`None` is the plain rule; the page computes them in `simulator.filtri_atr`.
+
 **`atr_buy_sell_simulation` («ATR Bands») has three executions since 2026-12-03** and no stop loss or
 PSAR any more. Before, it recorded its trades at `Lower_Band[i]`/`Upper_Band[i]`, which are computed
-with the bar's close and so did not exist while the price was at them. `"chiusura"` (default) fills
+with the bar's close and so did not exist while the price was at them. `"chiusura"` fills
 at the close of the bar whose low (high) reached the band; `"banda"` recomputes the band inside the
 bar with the running price as the close (`_LiveBands`, `ta`'s KAMA and Wilder ATR one step at a
 time, checked against the frame) and fills where the price meets it; `"precedente"` rests a limit
 order at the previous closed bar's bands, known in full at the open, and fills at that level or at
-the open on a gap. The page picks one with the «Execution» selector. How far the live band follows the
+the open on a gap — **the default since 2026-12-04**, on the page and in the function, because it is
+the order a bot can place (the golden master and the sweep name `"chiusura"`, which they pinned and
+measured). The page picks one with the «Execution» selector. How far the live band follows the
 price is about `ATR_MULTIPLIER / ATR_WINDOW` plus KAMA's share (one ATR of drop moves the band by 0.52
 ATR at KAMA 100 / ATR 6 / ×3, by 0.12 at KAMA 100 / ATR 30 / ×3): a long KAMA window alone does not make
 the recomputation negligible. The page asks
@@ -111,7 +124,10 @@ alternating signals as limit orders — an entry fills only on a later bar that 
 missed entries drop with their exit, unfilled exits go to market at `TAKER_FEE_PERCENT` — because the
 maker fee without a fill model assumes the taker's certain execution. `finestre_contro_buy_hold`,
 `sintesi_contro_buy_hold` and `calmar` compare with buy & hold window by window instead of over one
-period decided by its start date.
+period decided by its start date. **`batch_estesi`** is the project's standard version of that
+(2026-12-04): calendar batches anchored on 1 January (3 months = quarters, 6 = halves,
+`etichetta_batch` names them), each **extended until the trade open at its end closes**, for one or
+several variants at once, so variants compared side by side share their dates.
 It unpacks the signals with `[:2]`: any strategy can add elements after the two the engine uses, and
 that is how the confluence makes the explanation travel with the signal.
 
@@ -184,6 +200,43 @@ band against every N, the zone's cell outlined, with its numbers and its trades 
 underneath. On this store they match the report's table to the third digit. Its numbers were measured in TradingVision; the study they led to is
 [`reports/zones_study.html`](../../../reports/zones_study.html). Both `_selfcheck`s run in
 `tests/test_decomposer.py`. It is independent of `simulator.py` and of `ml/features.py`.
+
+**`batch_backtest.py`** — `Configurazione` (symbol, interval, dates, batch lengths, execution, the
+frozen baseline KAMA 96 / ATR 32 × 3, G's mean and reference, G as a crossover (`gate_veloce`, `gate_tipo`), entries only in the Turtle (`solo_in_turtle`), fee override, control size, warm-up),
+`carica_dati` (the asset and G's daily reference from the store, whole history), `esegui` (indicators
+once over the whole history; the run starts on the first bar where every indicator, G's mean
+included, exists; both variants' trade books; per-bar equity; the shared extended batches; one row per
+length × variant × batch, and the summary), `percentile_quando` (the matched-exposure control),
+`salva` / `carica` / `elenca_run` (a folder per run: `meta.json`, `summary.csv`, `batches.csv`,
+`trades.csv`, `curves.parquet`, `report.md`), `tabella_sintesi`, `tabella_batch`, `rapporto`,
+`markdown`. The `atr` rows carry what G blocks: the strategy's own trades opened while G was closed,
+and their compounded net.
+
+**`batch_view.py`** — `pagina` (sidebar, run button, session result, save), `mostra`, and the figures:
+`figura_heatmap` (year × period, one panel per variant, five metrics), `figura_eccessi`,
+`figura_intera`, `figura_batch` (candles, levels, exits by reason, capital, G / Turtle / position
+strips), `figura_tutti`, `figura_g`; `trade_del_batch` and the large-number blocks `riepilogo` and
+`_metriche_batch`. It reads the store only, never the
+exchange, and its computation is cached with `ttl`/`max_entries` like every widget-keyed cache here.
+
+**`trade_book.py`** — `riferimenti` (F's columns as numpy arrays), `segnali` (the per-bar entry/exit
+conditions and fills for the three executions, plus `prossima_uscita`, the first target bar from here
+in one reverse scan), `traccia` (the baseline sequence of trades, with `regime` as the gate G),
+`costruisci` (F + S + T), `Gamba` (one stretch of being long: entry bar, price, ATR₀, last bar),
+`classi` and `soglia_grandi` (winners / small losers / large losers, the worst 10% by the user's
+decision). No parquet cache and no per-bar table: the frame builds in 0.7 s over nine years and a
+condition is written on a leg, so neither would guard anything. The parity test against
+`strategies.atr_buy_sell_simulation` is what keeps the trace honest.
+
+**`exit_conditions.py`** — `Condizione` (name, grid, `valuta`, order kind, `livello`), `c1`…`c9b`,
+`CONDIZIONI` and `PER_NOME` (45 cells), `Contesto` (the multiplier and the derived series — the
+efficiency ratio and KAMA's slope, cached per window), `prima_accensione` (the first firing bar and
+the fill its order kind implies, inside the window where it is still *earlier* than the upper band),
+and `gate_orso` — the bear-market gate, read on the last **closed** daily bar through
+`mtf.align_to_lower`. `turtle_giornaliero` (the Turtle flag on daily closes, on at the 20-day high, off at
+the 10-day low) and `bandiera_turtle` (that flag read the same way as the gate) are the Turtle trend
+hold of «ATR Bands» (`.claude/docs/atr-trend-capture.md`). `hourly_rotation.regime` could not be reused: it adds the daily bar's duration
+to an index it assumes is hourly, which on 15m bars reads a daily bar an hour before it closes.
 
 **`swing_structure.py`** — `turns`, `hierarchy`, `climb` (every level of every pivot dated from the bar it
 became final on; rerun on every prefix it revises nothing), `structure`, `lps`, `signals`, `posizioni` (the rule

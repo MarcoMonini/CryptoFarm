@@ -354,3 +354,100 @@ def test_le_bande_atr_operano_in_ogni_esecuzione(pagina: AppTest, esecuzione: st
     assert not pagina.exception
     assert not any("Stop loss" in n.label for n in pagina.number_input)
     assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
+
+
+@pytest.mark.parametrize("stop", list(config.ATR_BANDS_STOPS))
+def test_lo_stop_difensivo_delle_bande_atr(pagina: AppTest, stop: str) -> None:
+    """The defensive stop starts on «KAMA − k·ATR» with k = 6, carries the interval in its key, and the
+    page runs in each mode with the right value field (`.claude/docs/atr-ride-exit.md` §2 E)."""
+    rng = np.random.default_rng(9)
+    percorso = 30_000 * np.exp(np.cumsum(rng.normal(0, 0.01 / np.sqrt(12), 3000 * 12))).reshape(3000, 12)
+    apertura = np.r_[30_000.0, percorso[:-1, -1]]
+    pagina.session_state["df"] = pd.DataFrame(
+        {
+            "Open": apertura,
+            "High": np.maximum(percorso.max(axis=1), apertura),
+            "Low": np.minimum(percorso.min(axis=1), apertura),
+            "Close": percorso[:, -1],
+            "Volume": 1.0,
+        },
+        index=pd.date_range("2025-01-01", periods=3000, freq="15min"),
+    )
+    next(box for box in pagina.selectbox if box.label == "Strategy").set_value("ATR Bands").run()
+    intervallo = next(box for box in pagina.selectbox if box.label == "Candle interval").value
+    selettore = next(box for box in pagina.selectbox if box.label == "Defensive stop")
+    assert selettore.key == f"atr_stop_{intervallo}"
+    assert selettore.value == "atr"
+    assert next(n for n in pagina.number_input if n.label == "Stop: ATR under KAMA").value == 6.0
+    selettore.set_value(stop).run()
+
+    assert not pagina.exception
+    campi = {n.label for n in pagina.number_input}
+    assert ("Stop: ATR under KAMA" in campi) == (stop == "atr")
+    assert ("Stop: % under the entry" in campi) == (stop == "percentuale")
+    assert any(m.label == "Trades" and int(m.value) > 0 for m in pagina.metric)
+
+
+@pytest.mark.parametrize("candele", [0, 20])
+def test_la_pagina_regge_poche_candele_o_nessuna(pagina: AppTest, candele: int) -> None:
+    """A date range with no candles, or fewer than the indicators' windows: a message, never a traceback.
+
+    With 20 daily candles `ta`'s ATR raised from its seed and took every strategy down (2026-12-06).
+    """
+    rng = np.random.default_rng(3)
+    close = 30_000 * np.exp(np.cumsum(rng.normal(0, 0.02, candele)))
+    pagina.session_state["df"] = pd.DataFrame(
+        {"Open": close, "High": close * 1.01, "Low": close * 0.99, "Close": close, "Volume": 1.0},
+        index=pd.date_range("2017-11-05", periods=candele, freq="1D", name="Open time"),
+    )
+    pagina.run()
+    opzioni = next(box for box in pagina.selectbox if box.label == "Strategy").options
+    for strategia in [s for s in opzioni if s != config.AI_STRATEGY]:
+        next(box for box in pagina.selectbox if box.label == "Strategy").set_value(strategia).run()
+        assert not pagina.exception, (strategia, pagina.exception)
+    if candele == 0:
+        assert any("No candles for this symbol and range" in w.value for w in pagina.warning)
+
+
+def _rifiuto(**_kw) -> tuple:
+    raise RuntimeError("exchange refused")
+
+
+@pytest.mark.parametrize("rifiutato", [False, True])
+def test_i_filtri_g_e_turtle_delle_bande_atr(monkeypatch, rifiutato: bool) -> None:
+    """The two switches start **on** (user, 2026-12-06) and carry the interval in their key. With BTC's
+    daily candles (faked in `conftest.py`) the page trades; when the exchange refuses them it says so
+    and opens no trade instead of failing; with both switched off it trades the plain rule."""
+    if rifiutato:
+        monkeypatch.setattr(market_data, "get_market_data_between_dates", _rifiuto)
+    prova = AppTest.from_file(PAGINA, default_timeout=120)
+    prova.run()
+    rng = np.random.default_rng(9)
+    percorso = 30_000 * np.exp(np.cumsum(rng.normal(0, 0.01 / np.sqrt(12), 3000 * 12))).reshape(3000, 12)
+    apertura = np.r_[30_000.0, percorso[:-1, -1]]
+    prova.session_state["df"] = pd.DataFrame(
+        {
+            "Open": apertura,
+            "High": np.maximum(percorso.max(axis=1), apertura),
+            "Low": np.minimum(percorso.min(axis=1), apertura),
+            "Close": percorso[:, -1],
+            "Volume": 1.0,
+        },
+        index=pd.date_range("2025-01-01", periods=3000, freq="15min"),
+    )
+    next(box for box in prova.selectbox if box.label == "Strategy").set_value("ATR Bands").run()
+    intervallo = next(box for box in prova.selectbox if box.label == "Candle interval").value
+    interruttori = {
+        chiave: next(t for t in prova.toggle if t.label == etichetta)
+        for etichetta, chiave in (("Bear-market gate G", "atr_g"), ("Turtle trend hold", "atr_turtle"))
+    }
+    for chiave, interruttore in interruttori.items():
+        assert interruttore.key == f"{chiave}_{intervallo}" and interruttore.value is True
+    assert not prova.exception
+    assert any("G stays closed" in w.value for w in prova.warning) == rifiutato
+    scambi = [m for m in prova.metric if m.label == "Trades"]
+    assert (not scambi) if rifiutato else int(scambi[0].value) > 0
+    for chiave in interruttori:
+        next(t for t in prova.toggle if t.key == f"{chiave}_{intervallo}").set_value(False).run()
+    assert not prova.exception and not prova.warning
+    assert int(next(m for m in prova.metric if m.label == "Trades").value) > 0

@@ -462,6 +462,99 @@ def sintesi_contro_buy_hold(finestre: pd.DataFrame) -> dict:
     }
 
 
+def etichetta_batch(quando: pd.Timestamp, mesi: int) -> tuple[str, int, int]:
+    """Label, year and position within the year of the calendar batch of `mesi` months holding `quando`.
+
+    Batches are anchored on 1 January, so 3 months are the quarters (`2018-Q2`), 6 the halves
+    (`2018-H1`), 12 the years; any other length is labelled by its first month (`2018-05`).
+    """
+    posizione = (quando.month - 1) // mesi + 1
+    if mesi == 3:
+        testo = f"{quando.year}-Q{posizione}"
+    elif mesi == 6:
+        testo = f"{quando.year}-H{posizione}"
+    elif mesi == 12:
+        testo = f"{quando.year}"
+    else:
+        testo = f"{quando.year}-{(posizione - 1) * mesi + 1:02d}"
+    return testo, int(quando.year), int(posizione)
+
+
+def batch_estesi(
+    indice: pd.DatetimeIndex,
+    mesi: int,
+    trade: list[tuple[int, int]] | list[list[tuple[int, int]]],
+    inizio: int = 0,
+) -> list[dict]:
+    """Consecutive calendar batches of `mesi` months, each **extended until its open trade closes**.
+
+    The project's standard comparison against buy & hold (user, 2026-12-03 and 2026-12-04): cut the
+    history into batches anchored on 1 January (3 months = quarters, 6 = halves) and compare the
+    strategy with holding the asset from each batch's start to its end. A batch whose nominal end
+    falls inside a trade is **extended to that trade's exit bar**, and the next batch starts there;
+    a batch that ends flat closes on its nominal date. So no batch drops a trade or marks one to an
+    arbitrary price, and buy & hold is measured over exactly the same, possibly extended, dates.
+
+    `trade` holds `(entry bar, exit bar)` pairs, the exit `-1` for a trade still open at the end —
+    or several such lists, one per variant: the batches are then extended until **every** variant
+    is flat, so variants compared side by side share their dates. Bars are positions in `indice`; a
+    batch `(s, e)` is measured from the close of bar `s` to the close of bar `e`, and consecutive
+    batches share their boundary bar. The nominal end of a batch is the last bar opening before the
+    calendar boundary, whose close is the price at the boundary.
+
+    Returns one dict per batch: `inizio`/`fine` (bars), `fine_nominale` (bar), `esteso`, and the
+    `etichetta`, `anno`, `periodo` of the calendar batch its first bar falls in.
+    """
+    n = len(indice)
+    if n == 0 or inizio >= n - 1:
+        return []
+    liste = trade if trade and isinstance(trade[0], list) else [trade]
+    coppie = [c for lista in liste for c in lista]
+    entrate = np.array([b for b, _ in coppie], dtype=np.int64)
+    uscite = np.array([(n - 1 if x < 0 else x) for _, x in coppie], dtype=np.int64)
+
+    primo = indice[inizio]
+    ancora = pd.Timestamp(year=primo.year, month=1, day=1)
+    confini = pd.date_range(ancora, indice[-1] + pd.DateOffset(months=mesi), freq=f"{mesi}MS")
+    confini = [c for c in confini if primo < c <= indice[-1]]
+
+    def _riga(s: int, e: int, nominale: int) -> dict:
+        quando = indice[min(s + 1, n - 1)]  # bar `s` is the start price; the batch's first bar is the next
+        testo, anno, periodo = etichetta_batch(quando, mesi)
+        return {
+            "inizio": s,
+            "fine": e,
+            "fine_nominale": nominale,
+            "esteso": bool(e > nominale),
+            "etichetta": testo,
+            "anno": anno,
+            "periodo": periodo,
+        }
+
+    batch, s = [], inizio
+    for confine in confini:
+        nominale = int(indice.searchsorted(confine)) - 1
+        if nominale <= s:
+            continue  # swallowed by an earlier extension
+        e = nominale
+        while len(entrate):
+            aperti = (entrate <= e) & (uscite > e)
+            if not aperti.any():
+                break
+            e = int(uscite[aperti].max())
+        if e >= n - 1:
+            # The trade straddling this boundary is still open at the end, or closes on the last
+            # bar: this batch is the last one.
+            batch.append(_riga(s, n - 1, nominale))
+            s = n - 1
+            break
+        batch.append(_riga(s, e, nominale))
+        s = e
+    if s < n - 1:
+        batch.append(_riga(s, n - 1, n - 1))
+    return batch
+
+
 def calmar(equity: np.ndarray, index: pd.DatetimeIndex) -> float:
     """CAGR diviso drawdown massimo: quanto rende per ogni punto di caduta sopportata."""
     cagr, _, _ = annualised(np.asarray(equity, dtype=float), index)

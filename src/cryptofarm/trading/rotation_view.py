@@ -807,6 +807,9 @@ def pagina(text_placeholder, fig_placeholder=None) -> None:
 
     esito = hr.ruota(negoziati, giornaliere, p, riferimento=orarie[hr.RIFERIMENTO])
     indice = esito.equity.index
+    if indice.empty:  # the assets share no hour: nothing to rank, and the window below would index nothing
+        text_placeholder.warning("The assets' candles share no common hour: nothing to rotate.")
+        return
     if finestra.per_date:
         dentro = indice[indice >= finestra.inizio]
         if dentro.empty:

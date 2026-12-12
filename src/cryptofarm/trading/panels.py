@@ -404,6 +404,40 @@ INDICATORI: dict[str, Indicatore] = {
             Traccia("Lower_Band", "Lower band", ARANCIO_CHIARO, tratteggio="dash", larghezza=1.3),
         ),
     ),
+    "stop_difensivo": Indicatore(
+        # The level of «ATR Bands»' defensive stop, KAMA − k·ATR: a close under it sells at the next open
+        # and disarms entries until a high reaches KAMA. Drawn only in the ATR mode: the % mode's level
+        # belongs to each trade's entry price, and with the stop off there is nothing to draw.
+        etichetta="Defensive stop",
+        parametri=(),
+        pannello=None,
+        serie=lambda df, cache, valori: (
+            {"Stop_Band": (df["KAMA"] - float(valori["ATR_STOP_MULTIPLIER"]) * df["ATR"]).where(df["ATR"] > 0)}
+            if valori.get("ATR_BANDS_STOP") == "atr"
+            else {}
+        ),
+        tracce=(Traccia("Stop_Band", "Defensive stop (KAMA − k·ATR)", ARANCIO_SCURO, tratteggio="dot", larghezza=1.3),),
+        condizionale=True,
+    ),
+    "filtri_atr": Indicatore(
+        # When «ATR Bands»' two daily filters are on: G (entries admitted) and the Turtle hold (no sale at
+        # the upper band). A timeline, each filter its own row, drawn only where it is on: without it a
+        # missing entry or a band touch that does not sell cannot be explained from the chart. Shown only
+        # while a switch is on (`indicatori_di`); the arrays come from `simulator.filtri_atr`.
+        etichetta="ATR Bands filters",
+        parametri=(),
+        pannello="Filters: G (1) · Turtle hold (2)",
+        serie=lambda df, cache, valori: {
+            nome: pd.Series(np.where(np.asarray(valori[chiave], dtype=bool), livello, np.nan), index=df.index)
+            for nome, chiave, livello in (("filtro_g", "ATR_INGRESSO", 1.0), ("filtro_turtle", "ATR_TIENI", 2.0))
+            if valori.get(chiave) is not None
+        },
+        tracce=(
+            Traccia("filtro_g", "G open: entries admitted", BLU, larghezza=6.0, condizionale=True),
+            Traccia("filtro_turtle", "Turtle on: no sale at the band", ACQUA, larghezza=6.0, condizionale=True),
+        ),
+        condizionale=True,
+    ),
     "pivot_struttura": Indicatore(
         # The pivots of the traded level where they happened, which is hindsight: the strategy reads each
         # one only from the bar it was confirmed on, often a leg later. Open shapes, so they do not read
@@ -911,7 +945,7 @@ def _solo_lunghe(eventi: list) -> tuple[list, list]:
 
 STRATEGIE: dict[str, Strategia] = {
     "ATR Bands": Strategia(
-        indicatori=("bande_atr",),
+        indicatori=("bande_atr", "stop_difensivo", "filtri_atr"),
         esegui=lambda df, cache, v: strategies.atr_buy_sell_simulation(
             df=df,
             esecuzione=str(v["ATR_BANDS_EXECUTION"]),
@@ -920,11 +954,20 @@ STRATEGIE: dict[str, Strategia] = {
             kama_pow2=int(v["KAMA_POW2"]),
             atr_window=int(v["ATR_WINDOW"]),
             atr_multiplier=float(v["ATR_MULTIPLIER"]),
+            stop=None if v["ATR_BANDS_STOP"] == "nessuno" else str(v["ATR_BANDS_STOP"]),
+            stop_atr=float(v["ATR_STOP_MULTIPLIER"]),
+            stop_percent=float(v["ATR_STOP_PERCENT"]),
+            ingresso=v.get("ATR_INGRESSO"),
+            tieni=v.get("ATR_TIENI"),
         ),
-        note="Buys when the low reaches the lower band, sells when the high reaches the upper one. "
-        "The measurements on record (7 of 10 out-of-sample cells above buy and hold) filled at the band "
-        "price on the bar's close-based band, which no live order could get: they predate the "
-        "2026-12-03 fix and have not been redone.",
+        note="Buys when the low reaches the lower band, sells when the high reaches the upper one. Three rules "
+        "on top, all on by default: the **defensive stop** (a close under KAMA − 6·ATR sells at the next open, "
+        "and no entry until the price is back at KAMA); the **bear-market gate G** (no new entry while BTC's "
+        "daily close is under its 100-day mean); the **Turtle trend hold** (no sale at the upper band while "
+        "BTC's daily close is in a Turtle trend — the trade rides until the stop or the first band touch after "
+        "the trend ends). On BTC 15m since 2017, 3-month batches: +2,892% with a 53% drawdown, against buy & "
+        "hold's +556%. The toggle «Batch backtest vs buy & hold» above measures it batch by batch over the "
+        "local store.",
     ),
     "Close EMA Crossover": Strategia(
         indicatori=("medie",),
@@ -1175,10 +1218,12 @@ CONFLUENZA = "Confluence"
 # "EMA fast" e due "Upper band", cioe' due etichette identiche su linee diverse -- che e'
 # peggio di un'informazione mancante, perche' sembra un errore di lettura di chi guarda.
 PANORAMICA_ESCLUSI = (
+    "stop_difensivo",
     "medie_trend",
     "bande_kama",
     "etichetta_swing",
     "previsione_ingresso",
+    "filtri_atr",
     # The structure's pivots belong to its strategy: in the overview they would be a second set of
     # swing highs and lows next to the window-based ones.
     "pivot_struttura",
@@ -1285,10 +1330,15 @@ def valori_predefiniti(strategia: str = "", intervallo: str = "", modalita: str 
     valori["INTERVALLO"] = config.INTERVALS[config.INTERVAL_INDEX]
     valori["REQUIRE_CLOUD"] = config.REQUIRE_CLOUD
     valori["ATR_BANDS_EXECUTION"] = config.ATR_BANDS_EXECUTION
+    valori["ATR_BANDS_STOP"] = config.ATR_BANDS_STOP
+    valori["ATR_BANDS_G"] = config.ATR_BANDS_G
+    valori["ATR_BANDS_TURTLE"] = config.ATR_BANDS_TURTLE
     for nome in ("SWING_CHOCH", "SWING_ALIGNED", "SWING_SHORT"):
         valori[nome] = getattr(config, nome)
     if strategia and intervallo:
         valori.update(valori_misurati(strategia, intervallo))
+        if strategia == config.ATR_BANDS_STRATEGY:
+            valori.update(config.ATR_BANDS_BASE.get(intervallo, {}))
     modalita = modalita or str(valori["CONF_MODALITA"])
     if modalita in confluence.STOP_PREDEFINITO:
         valori["CONF_MODALITA"] = modalita
@@ -1309,6 +1359,10 @@ def indicatori_di(strategia: str, valori: dict | None = None) -> tuple[str, ...]
         voluti = {c for z in zone_signals.scelti(valori) for c in INDICATORI_ZONA[z]}
         voluti |= {"zona_segnali"} if voluti else set()
         return tuple(c for c in STRATEGIE[strategia].indicatori if c in voluti)
+    if strategia == config.ATR_BANDS_STRATEGY and valori is not None:
+        # The filters' panel only while one of them is on: switched off, it would be an empty row.
+        acceso = valori.get("ATR_BANDS_G") or valori.get("ATR_BANDS_TURTLE")
+        return tuple(c for c in STRATEGIE[strategia].indicatori if acceso or c != "filtri_atr")
     return STRATEGIE[strategia].indicatori
 
 

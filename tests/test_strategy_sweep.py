@@ -193,6 +193,13 @@ def test_sweep_matches_the_page(candles: pd.DataFrame, strategia: str, params: d
             "EMA_LONG": indicators.ema_window3,
             "KAMA_POW1": indicators.kama_pow1,
             "KAMA_POW2": indicators.kama_pow2,
+            # The sweep measures «ATR Bands» on the close execution; the page's default moved to
+            # the previous bar's band on 2026-12-04, so the parity names it.
+            "ATR_BANDS_EXECUTION": "chiusura",
+            # And the plain rule: the page's G and Turtle hold (on by default since 2026-12-06) are
+            # not in the sweep's grids.
+            "ATR_BANDS_G": False,
+            "ATR_BANDS_TURTLE": False,
         },
         strategia=strategia,
         fee_percent=0.1,

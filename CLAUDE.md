@@ -76,6 +76,93 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   that keeps it honest; buy & hold is compared window by window, not over one period decided by its
   start date; and the signal the defective «Trend Zones» measured is back as a strategy, with a
   grid and a pass criterion declared before running. **Not measured on real candles yet.**
+- `.claude/docs/atr-bands-exits.md` — **«ATR Bands»: defensive exits, measured (2026-12-04).**
+  Eleven candidate exits over 45 cells, three periods and two assets. **No exit survives its
+  controls.** What does is the user's **bear-market gate G** — no new entries while BTC is under its
+  daily 100-day mean — which lowers the drawdown and raises the net in **6 of 6** asset × period
+  cells and raises the matched-exposure percentile in all six: the first entry-side rule in this
+  project to clear that control on two assets and three periods, the forward window included. Also
+  the first honest batch numbers for the baseline since the fill was fixed (**profit factor
+  0.96-1.05**, and the three executions are indistinguishable), the MAE distribution by class that
+  is what chooses a stop level, the random-walk null that kills C1 and C3, and five defects found by
+  reading the output rather than the code.
+- `.claude/docs/atr-bands-results.md` — **the results report of that run: every table in one place.**
+  The baseline's three executions, the MAE and holding distributions by class, all 45 exit cells, the
+  continuation map, the null, the multiplicity haircut, the ETH confirmation and the gate on two assets.
+  Look a number up here; read `atr-bands-exits.md` for why it decides something.
+- `.claude/docs/batch-backtest.md` — **the standard comparison against buy & hold (2026-12-04): method
+  and instructions.** The whole store from 2017 cut into 3- and 6-month calendar batches, each
+  **extended until its open trade closes**, «ATR Bands» with and without the gate G against holding
+  over the same dates, what G blocks, and how to run it from the command line and the page. Run on
+  the real store for the first time through the parameter grid below.
+- `.claude/docs/atr-param-grid.md` — **«ATR Bands»: KAMA × ATR window × G's mean (2026-12-04).** 27
+  cells, 15 symbols, 1- and 3-month batches. No cell's rank carries between 2018-2020 and 2021-2026,
+  so the baseline (96 / 32 / G 100) stays; KAMA 288, ATR 8 and G 200 are worse in both halves; G
+  beats the strategy alone in 98.5% of runs. **The rising batches are lost by the upper-band exit**
+  (exposure 43-52% in every run), not by any parameter.
+- `.claude/docs/atr-ride-exit.md` — **«ATR Bands»: after the upper-band sale (2026-12-04).** The
+  ride (hold under a trailing stop), declared and then set aside by the user because it changes every
+  band exit; the user's re-entry on a later close above the band, measured on discovery only: it
+  fires after half of all exits, two in three re-entries lose, the best exit adds little. The outer
+  bands KAMA ± 6·ATR: the breakout entry loses; the crash exit with a disarm until KAMA is now the
+  strategy's **default stop** (§2 E).
+- `.claude/docs/atr-trend-capture.md` — **«ATR Bands»: the stop at the level, and the strong rises
+  (2026-12-06).** A stop resting at the last bar's `KAMA − k·ATR` is rejected at 6 and 9 ATR: it
+  fires twice as often and its sign depends on the period. In the months buy & hold rose 10% or more,
+  37% of the rise is lost behind G and 33% after the upper-band sale, and only 2% waiting for the
+  band. **Holding past the band while a daily trend flag is on** (Turtle 20/10, EMA stack + ADX or
+  28-day momentum, textbook parameters) multiplies the total on BTC and ETH with all three flags,
+  and the matched-exposure percentile rises. The pullback re-entry and a G override lose. A
+  **candidate**: chosen on the same store, the other symbols are the test. In the page as two
+  switches, G and Turtle, **on by default** (user, 2026-12-06; §6).
+- `.claude/docs/atr-short.md` — **«ATR Bands» short: the mirror, measured alone (2026-12-07).**
+  Every rule inverted — short at the upper band, cover at the lower, stop on a close above
+  `KAMA + 6·ATR`, the down-trend Turtle, entries only while G is **closed** — built as the long rule
+  on the reflected price and checked against an independent simulator (23,588 trades audited, zero
+  violations). Criterion declared before the run and **not passed**: BTC +33.1% over nine years and
+  ETH +121%, but the median batch with a trade loses (−1.7%), 6 of 15 symbols are positive, and the
+  stop closes half the shorts. No funding yet. In the batch view as «Side».
+- `.claude/docs/atr-regimes.md` — **why the short is not the long's mirror, and G as a crossover
+  (2026-12-07).** The 15m band rule has almost no edge of its own; a trade earns the daily drift it
+  holds through. BTC's bear regime has an arithmetic drift of −2.8 bp a day (t −0.3): its fall on the
+  chart is variance, which a short pays too, and after a 20-day closing low the drift is nil or
+  positive. Declared before the run and measured: no SMA/EMA crossover (50/100, 50/200, 100/200)
+  replaces G on the long side (each beats G's total on 0-1 of 15 symbols), and no short variant passes,
+  the short only in the down-trend Turtle included (BTC +73.9%, second half −1.3%, 7 of 15 positive).
+  §5: selling an open long when G closes costs return on 11 of 15 symbols; not adopted.
+- `.claude/docs/live-bot-okx.md` — **the live bot on OKX as a Render background worker: the
+  architecture and the work plan (2026-12-07). Not built.** At OKX spot fees (0.08% / 0.10%) the batch
+  backtest halves. The USDT perpetual at leverage 1 (0.02% / 0.05%) still beats spot on all 15 symbols
+  over 2021-2026 **after funding** (Binance's as the proxy: BTC +174% against +160%, median +339% against
+  +246%), though funding takes a third of BTC's gross. Orders: post-only makers resting at the bands
+  through each bar, re-placed at every close; the 6-ATR stop is the only taker, decided at the close.
+  Maker-only loses 0-2 fills per symbol; the queue is the real risk (a 2-bp trade-through takes BTC from
+  +2,892% to +2,502%). A pure strategy step tested for parity against the trade book. §3.2 (2026-12-08)
+  is the cycle: every 10 seconds, as if it were a start — candles (1,440 rows of 15m, 300 of `1Dutc`;
+  stale or holed means reloaded whole), balance, position, open orders, order history (3 months at
+  start, then only newer orders), checks that stop the cycle on any failure, and the orders
+  reconciled every cycle (the take-profit placed inside the bar that fills the entry; bands and the
+  stop move only at a close). Memory is a cache, no disk. §3.4 (2026-12-08) is the safety the user
+  kept: account configuration, instrument specification and clock checked at start; exposure cap, lot
+  size, plausible price and an action cap before every order; the bot aligns to the wallet (a manual
+  buy puts it in position, a manual sale flat; a manual short is left open while G is closed and
+  closed at market while G is open; it touches only its own orders); OKX's status stops
+  trading; an order exists only once read back; Cancel All After tagged on the buys only;
+  a new instance trades only after 2 minutes, because Render runs the old worker about 60 s alongside
+  the new one on a deploy. No emergency stop on the exchange, no watchdog yet (user).
+  §6 reads OKX's v5 API against the design: leverage 1 is allowed but the account's Futures mode must be
+  set once on the website; a post-only that would cross is accepted then cancelled; a perpetual market
+  order is a limit at the ±0.5% price band, so the stop must re-send until flat; Cancel All After as a
+  dead-man switch; candle limits are per IP, and Render's IPs are shared; funding history is 3 months.
+  §3.8 (2026-12-12): **N accounts on one signal** — candles, bands, G, Turtle, arm and the stop decision
+  computed once; balance, orders, checks and gates per account, a failure local to its account. §4: an
+  EEA account may only have the X-Perp (`BTC-USD_UM_XPERP-310404`, USD-settled); the X-Perp voucher
+  (main account, one full-amount position, ≤5×) does not fit the bot. The account has no USDT perpetual, so the
+  X-Perp is the instrument (margin USDC). §3.1: the state rebuilt every cycle (a missed stop executed late, a
+  missed entry never recovered); Cancel All After at 120 s (OKX's maximum). §3.9: **Telegram is an optional
+  module** — unset variables, plain bot; set, notifications and `/status` `/pause` `/resume` `/flat`.
+  §3.10 (decided): the bot as `bot/`, its own package and slim image with `ta` and `python-okx`, no runtime
+  import of `cryptofarm`, so the parity test can stay in this repository.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
@@ -150,6 +237,10 @@ src/cryptofarm/
     ├── project_features.py  this project's indicators as 13 columns for the zones study (scripts/zones_scan.py)
     ├── zone_signals.py   the Top 10 zones as signals; the simulator's «Zone Signals» marks them, no trades
     ├── swing_structure.py  the close's swing hierarchy read live, and Wyckoff's LPS on it: «Swing Structure» in the menu
+    ├── trade_book.py      every «ATR Bands» trade with its bars: signals, the baseline trace with the gate, T
+    ├── exit_conditions.py  the eleven candidate defensive exits and the bear-market gate, as a registry
+    ├── batch_backtest.py  «ATR Bands» vs buy & hold in 3/6-month batches over the store, with and without G; long or short
+    ├── batch_view.py      the page view of it, opened from «ATR Bands» (heatmaps, equity per batch, G)
     ├── hourly_rotation.py  8 liquid assets ranked every hour on five technical components (spec: hourly-rotation.md)
     └── rotation_view.py    the page's «Hourly rotation» view: charts per asset with every trade, summary, sidebar
 scripts/analysis.py       command-line measurements producing the numbers in strategy.md
@@ -226,6 +317,30 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python -m scripts.open_close_lab --selfcheck          # runs without the store
 .venv312/bin/python -m scripts.open_close_lab --all-intervals      # 21 configurations × 4 intervals × 15 symbols
 
+# «ATR Bands»: the defensive exits and the bear-market gate (see .claude/docs/atr-bands-exits.md)
+.venv312/bin/python -m scripts.atr_exit_lab --selfcheck                 # runs without the store
+.venv312/bin/python -m scripts.atr_exit_lab --stage baseline --periodo tutti   # the three executions
+.venv312/bin/python -m scripts.atr_exit_lab --stage screen --periodo scoperta --gate
+.venv312/bin/python -m scripts.atr_exit_lab --stage gate                # G on BTC and ETH, three periods
+.venv312/bin/python -m scripts.atr_exit_lab --scelta "C2b=profondita=12.0"  # declare, then --conferma
+
+# Batch backtest: «ATR Bands» vs buy & hold in 3- and 6-month batches, with and without G
+# (see .claude/docs/batch-backtest.md; the page view: «ATR Bands» → «Batch backtest vs buy & hold»)
+.venv312/bin/python -m scripts.atr_batch_backtest --selfcheck              # runs without the store
+.venv312/bin/python -m scripts.atr_batch_backtest                          # BTCUSDT 15m, whole store, saved in reports/
+.venv312/bin/python -m scripts.atr_batch_backtest --update --symbol BTCUSDT ETHUSDT --interval 1h
+.venv312/bin/python -m scripts.atr_ride_lab --reentry            # re-entry after the band sale, discovery only
+.venv312/bin/python -m scripts.atr_ride_lab --outer              # outer bands KAMA ± M·ATR: breakout, crash + disarm
+.venv312/bin/python -m scripts.atr_ride_lab --stop               # the default stop (6 ATR) against 3-6% under the entry
+.venv312/bin/python -m scripts.atr_param_grid                   # KAMA × ATR × G grid, 15 symbols, 1/3-month batches
+.venv312/bin/python -m scripts.atr_trend_lab --early             # the stop at the close vs resting at the level, 6/9 ATR
+.venv312/bin/python -m scripts.atr_trend_lab --missed --flags    # where the rises went; daily trend flags
+.venv312/bin/python -m scripts.atr_trend_lab --variants          # ride / pullback / G override while a flag is on
+.venv312/bin/python -m scripts.atr_batch_backtest --side short   # the mirrored short, entries only while G is closed
+.venv312/bin/python -m scripts.atr_short_lab                     # the short's criterion, every trade audited, 15 symbols
+.venv312/bin/python -m scripts.atr_regime_lab                    # G as an SMA/EMA crossover, long and short, 15 symbols
+.venv312/bin/python -m scripts.atr_regime_lab --diagnosi         # each daily regime's arithmetic and log drift
+
 # Swing structure: Wyckoff's last point of support on the swing hierarchy, priced over the store (simulator menu)
 .venv312/bin/python -m cryptofarm.trading.swing_structure
 .venv312/bin/python -m cryptofarm.trading.swing_structure --control   # against random placement
@@ -234,8 +349,8 @@ streamlit run src/cryptofarm/trading/decomposer.py
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
 ```
 
-Tests: `.venv312/bin/python -m pytest` (45 files, 1,328 cases: 1,324 passed and 4 skipped in a clean
-clone; the skips need a trained model or the candle store). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (55 files, 1,606 cases: 1,603 passed and 3 skipped with the store and
+without models, 2026-12-07; the skips need a trained model or the candle store). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark
@@ -252,10 +367,26 @@ Two project-wide rules since 2026-12-01 (`.claude/docs/open-close-ema.md`):
   that fill only when a later bar trades through them. A fill on the bar of the opposite signal
   **stands**: the order fills inside the bar, before that close exists. Dropping it removed exactly
   the trades that reverse at once and made the maker execution beat the gross one — a test holds it;
-- **buy & hold is not compared over one period.** One window is decided by its start date.
-  `pnl.finestre_contro_buy_hold` and `sintesi_contro_buy_hold` restart every month or semester and
-  read the windows won and the up/down capture. The matched-exposure random control remains the test
-  of whether the *when* is skill.
+- **a drawdown reduction is not evidence until it beats the random walk.** On a driftless walk no
+  rule can raise the expected gross result, but almost any stop lowers the drawdown and the tail, so
+  part of every saving is the shape of a stop. Measured on «ATR Bands» 15m: C1 at n=32 cuts the
+  drawdown 14.6% on the walk and only 7.1% on the store, i.e. it is **worse than nothing**, and C3's
+  −15.4% in discovery is the walk's −14.1%. `scripts.atr_exit_lab.nullo_random_walk` runs it, and
+  `cammino_senza_deriva` is the generator — log drift −σ²/2, because zero *log* drift makes the price
+  drift up by σ²/2 a bar and flatters any long rule;
+- **a rule that is in the market less needs the matched-exposure control.** Being out lowers a
+  drawdown by itself. `percentile_del_quando` shifts the same positions in block, keeping exposure,
+  trade count and durations, and randomises only the *when*. It is what turned the bear-market gate
+  from "trades less" into a result (`atr-bands-exits.md` §6);
+- **buy & hold is not compared over one period.** One window is decided by its start date. **The
+  standard is the batch backtest** (user, 2026-12-04; `.claude/docs/batch-backtest.md`). It covers
+  the whole store from 2017, in 3- and 6-month calendar batches read side by side. A batch holding
+  an open trade is **extended until that trade closes** (`pnl.batch_estesi`), and buy & hold is
+  measured over the same dates. Indicators run continuously across batches. Won means strategy −
+  buy & hold > 0, so a flat batch in a falling market is won. Rising and falling batches are read
+  apart. Only «ATR Bands» runs through it so far (`trading/batch_backtest.py`).
+  `pnl.finestre_contro_buy_hold` (fixed calendar windows, no extension) is what the older benches
+  still use. The matched-exposure random control remains the test of whether the *when* is skill.
 
 ## The simulator
 
@@ -271,6 +402,29 @@ whoever needs a strategy imports it from the module that contains it.
   `simulate_trading_with_commisions_multiple_buy`. Those in `strategies_ls.py` return position
   changes `(timestamp, price, +1|0|-1)` for `pnl.simulate_positions` instead: that is the format
   needed to express a direct reversal and short selling.
+- «ATR Bands» (`atr_buy_sell_simulation`) defaults to the **«Previous bar's band»** execution since
+  2026-12-04 (`config.ATR_BANDS_EXECUTION`, the function's default): a limit order resting at the last
+  closed bar's bands, the one a bot can place. The golden master and `scripts/strategy_sweep.py` name
+  `"chiusura"` explicitly, because that is what they pinned and measured.
+- «ATR Bands» has a **defensive stop, on by default on the page and in the batch backtest** since
+  2026-12-04 (`config.ATR_BANDS_STOP = "atr"`, `batch_backtest.Configurazione.stop`): a close under
+  `KAMA − 6·ATR` sells at the next open, and **no entry is taken until a high reaches KAMA again**.
+  The disarm is what works, because the same exit without it is worse than no stop. A close p% under
+  the entry is the alternative mode. In the library (`atr_buy_sell_simulation(stop=None)`) it is
+  **off**, so the golden master and the sweeps keep the plain rule. `trade_book.traccia_difesa` is
+  the batch backtest's copy, and `tests/test_atr_stop.py` keeps the two equal
+  (`.claude/docs/atr-ride-exit.md` §2 E).
+- «ATR Bands» has two **daily filters on BTC, on by default on the page and in the batch backtest**
+  (`config.ATR_BANDS_G`, `config.ATR_BANDS_TURTLE`, `Configurazione.turtle`; user, 2026-12-06: the
+  strategy is ATR + G + Turtle with the stop): the gate G (no new entry while BTC is under its
+  100-day mean) and the **Turtle trend hold** (no upper-band sale while BTC's daily close is in a
+  Turtle trend, on at the 20-day high, off at the 10-day low). They reach the strategy as one boolean
+  per bar (`atr_buy_sell_simulation(ingresso=, tieni=)`), so the library fetches nothing. The page
+  downloads BTC's daily candles only when one is on (`simulator.filtri_atr`). Without them it says so,
+  G stays closed and the Turtle off. In the library both are **off** (`None`), so the golden master
+  and the sweeps keep the plain rule. `tests/conftest.py` fakes BTC's daily candles for every test,
+  so no test reaches the exchange. `tests/test_atr_filters.py` keeps strategy, trade book and lab
+  equal (`.claude/docs/atr-trend-capture.md` §5-6).
 - Per-row reads go through numpy arrays extracted before the loop, not `df["Col"].iloc[i]`. That is
   where most of the speed comes from (the whole simulator: 4,295 ms → 125 ms). Keep the style.
 - `indicators._atr_ema` replicates the `ta` 0.11 formulas in numpy line by line (ATR seeded on the
@@ -281,7 +435,10 @@ whoever needs a strategy imports it from the module that contains it.
 ### The two views
 
 The page has a switch at the top of the sidebar (`config.ROTATION_MODES`), and the two entries are
-not two strategies but **two different questions**:
+not two strategies but **two different questions**. A third page hangs off the single-asset view:
+picking «ATR Bands» shows the toggle **«Batch backtest vs buy & hold»** (`trading/batch_view.py`).
+It reads only the local store, runs on its own button and replaces the rest of the view while it is
+on (`.claude/docs/batch-backtest.md` §3.3):
 
 - **Single asset** — `trading_analysis`: loads a symbol from the exchange and runs a strategy from
   the menu on it. It picks *when* to be in.
@@ -326,6 +483,11 @@ whose passive holdings range from +134% to +4,346%), and for every value of ever
 median of those ranks across five assets is taken. The best value is adopted **only if** it passes
 two checks: it moves the median rank by at least 0.06, and it picks the same value when looking at
 2021-2023 alone. Whatever fails them keeps the hand-written default.
+
+**«ATR Bands» at 15m is the exception** (user, 2026-12-07): the page starts it from
+`config.ATR_BANDS_BASE` — KAMA 96 (2/30), ATR 32 × 3, the baseline every «ATR Bands» measurement ran on —
+and not from `tuned_defaults` (KAMA 10, ATR 5 × 3). `batch_backtest.Configurazione` reads the same dict,
+and a test keeps page and backtest equal. The other intervals keep the tuned values.
 
 **The `panels.ANCORA_MISURATA` map** says which measurement covers which interval: the menu offers
 nine, the grids cover four. It is data and not a computation, because "the closest one" is already

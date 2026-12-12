@@ -299,12 +299,44 @@ CONFIRM_VOLUME = True
 REQUIRE_CLOUD = True
 # «ATR Bands» execution (`strategies.atr_buy_sell_simulation`): at the close of the bar that reached the
 # band, at the band recomputed live inside the bar, or at the previous bar's band as a resting limit.
+# The default is the resting limit (user, 2026-12-04): it is the order a bot can actually place, it
+# pays the maker fee, and it is the execution the batch backtest and the exit bench measure. The
+# three are indistinguishable in the measurements (`.claude/docs/atr-bands-results.md` §2).
+ATR_BANDS_STRATEGY = "ATR Bands"
 ATR_BANDS_EXECUTIONS = {
     "chiusura": "Close of the signal bar",
     "banda": "Live band, recomputed inside the bar",
     "precedente": "Previous bar's band, resting limit",
 }
-ATR_BANDS_EXECUTION = "chiusura"
+ATR_BANDS_EXECUTION = "precedente"
+# «ATR Bands» defensive stop (`strategies._StopDifensivo`), on by default (user, 2026-12-04): a close
+# under KAMA − 6·ATR sells at the next open and disarms entries until a high reaches KAMA. Measured on
+# BTC 2021-2023 with G: +57.0% → +68.3%, drawdown 37.8% → 25.3% (`.claude/docs/atr-ride-exit.md` §2 E).
+# The fixed % under the entry is the alternative; none of 3-6% beat the ATR one, and 5% is the best.
+ATR_BANDS_STOPS = {
+    "nessuno": "Off",
+    "atr": "Close under KAMA − k·ATR",
+    "percentuale": "Close p% under the entry",
+}
+ATR_BANDS_STOP = "atr"
+ATR_STOP_MULTIPLIER = Param(6.0, 1.0, 50.0, 0.5)
+ATR_STOP_PERCENT = Param(5.0, 0.5, 50.0, 0.5)
+# «ATR Bands» filters on BTC's daily bar, **on by default since 2026-12-06** (user): the strategy on the
+# page is ATR + G + Turtle with the defensive stop; the switches turn either off to compare
+# (`.claude/docs/atr-trend-capture.md`). G admits entries only while BTC closes above its 100-day mean;
+# the Turtle hold suspends the upper-band sale while BTC's daily close is in a Turtle trend (on at the
+# 20-day high, off at the 10-day low). On BTC 15m since 2017, 3-month batches, with the stop: ATR
+# +59.5% DD 75.7%, + G +354% DD 57.1%, + Turtle +1,164% DD 71.7%, + both +2,892% DD 53.0%. A candidate:
+# chosen on the same store. The daily candles of `ATR_FILTER_REFERENCE` are fetched only when one is on.
+ATR_BANDS_G = True
+ATR_BANDS_TURTLE = True
+# «ATR Bands»' tested baseline: KAMA 24 h and ATR 8 h at 15m, frozen by the user on 2026-12-03 and the one
+# every «ATR Bands» measurement since ran on (`.claude/docs/atr-bands-exits.md` §1). The page starts from
+# it at 15m instead of `tuned_defaults` (user, 2026-12-07), and the batch backtest's defaults read it, so
+# page and backtest cannot drift apart. No other interval was measured with it: they keep the tuned values.
+ATR_BANDS_BASE = {"15m": {"EMA_SHORT": 96, "KAMA_POW1": 2, "KAMA_POW2": 30, "ATR_WINDOW": 32, "ATR_MULTIPLIER": 3.0}}
+ATR_FILTER_REFERENCE = "BTCUSDT"
+ATR_FILTER_WARMUP_DAYS = 150  # daily history before the first candle: G's 100-day mean, with margin
 
 # --- Le due viste della pagina -------------------------------------------------------------------
 # La seconda e' la rotazione oraria (`rotation_view`, `hourly_rotation`): i suoi valori iniziali

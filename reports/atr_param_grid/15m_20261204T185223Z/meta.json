@@ -1,0 +1,29 @@
+{
+  "symbol": null,
+  "interval": "15m",
+  "months": [
+    1,
+    3
+  ],
+  "kama": [
+    32,
+    96,
+    288
+  ],
+  "atr": [
+    8,
+    32,
+    96
+  ],
+  "gate": [
+    50,
+    100,
+    200
+  ],
+  "since": "2018-04-01",
+  "controls": 100,
+  "workers": 8,
+  "output": null,
+  "report": null,
+  "selfcheck": false
+}
