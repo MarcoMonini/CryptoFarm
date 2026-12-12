@@ -85,7 +85,7 @@ footer{font-size:14px;color:var(--mute)}
 <div class="wrap">
 <p class="status"><b>Designed, not built</b> · decisions up to 2026-12-12 · source of truth: <code>.claude/docs/live-bot-okx.md</code></p>
 <h1>A bot that wakes every 10 seconds, checks everything, and fixes only what differs</h1>
-<p class="lede">It runs the «ATR Bands» long strategy on OKX's BTC X-Perp, 24/7, as a Render background worker, on one or more accounts at once. Every cycle rebuilds what it needs from OKX and compares the orders that <em>should</em> rest with the ones that <em>do</em>. It keeps nothing on disk: memory is only a cache.</p>
+<p class="lede">It runs the «ATR Bands» long strategy on OKX's X-Perps, 24/7, as a Render background worker: up to three assets, any number of users, each on its own sub-account. Every cycle rebuilds what it needs from OKX and compares the orders that <em>should</em> rest with the ones that <em>do</em>. It keeps nothing on disk: memory is only a cache.</p>
 
 <figure>
 <div class="scroll">
@@ -97,7 +97,7 @@ footer{font-size:14px;color:var(--mute)}
 <text class="t" x="694" y="30">OKX · REST API v5</text>
 <rect class="box" x="40" y="70" width="540" height="44"/>
 <text class="t" x="310" y="91" text-anchor="middle">Cycle loop · every 10 s · each cycle behaves like a start</text>
-<text class="s" x="310" y="106" text-anchor="middle">step 1 once; steps 2 → 4 once per account, one after another</text>
+<text class="s" x="310" y="106" text-anchor="middle">step 1 once per asset; steps 2 → 4 once per user, in turn</text>
 <rect class="box" x="40" y="140" width="250" height="96"/>
 <text class="t" x="56" y="164">3 · Checks</text>
 <text x="56" y="184">candles, account, OKX status</text>
@@ -105,9 +105,9 @@ footer{font-size:14px;color:var(--mute)}
 <text class="s" x="56" y="222">no decision, no order</text>
 <rect class="box" x="330" y="140" width="250" height="96"/>
 <text class="t" x="346" y="164">1-2 · Memory (a cache)</text>
-<text x="346" y="184">15m × 1,440 · 1Dutc × 300</text>
-<text x="346" y="202">per account: balance, position, orders</text>
-<text class="s" x="346" y="222">order history, 3 months</text>
+<text x="346" y="184">15m × 1,440 per asset (≤ 3)</text>
+<text x="346" y="202">per user: balance, position, orders</text>
+<text class="s" x="346" y="222">BTC 1Dutc × 300 · history 3 months</text>
 <rect class="box" x="40" y="262" width="250" height="96"/>
 <text class="t" x="56" y="286">Strategy step</text>
 <text x="56" y="306">state, last closed bar, G, Turtle</text>
@@ -124,12 +124,12 @@ footer{font-size:14px;color:var(--mute)}
 <text x="716" y="134">system status</text>
 <text x="716" y="152">instrument spec, server time</text>
 <rect class="box" x="700" y="206" width="260" height="154"/>
-<text class="t" x="716" y="230">Private, one key per account</text>
+<text class="t" x="716" y="230">Private, one key per user</text>
 <text x="716" y="252">balance · positions</text>
 <text x="716" y="270">pending orders · order history</text>
 <text x="716" y="288">place · amend · cancel</text>
 <text x="716" y="306">cancel-all-after (buys only)</text>
-<text class="s" x="716" y="330">× N sub-accounts</text>
+<text class="s" x="716" y="330">× N users, a sub-account each</text>
 <line class="ln" x1="700" y1="166" x2="582" y2="166" marker-end="url(#a1)"/>
 <text x="641" y="158" text-anchor="middle">candles</text>
 <line class="ln" x1="700" y1="222" x2="582" y2="222" marker-end="url(#a1)"/>
@@ -160,13 +160,13 @@ footer{font-size:14px;color:var(--mute)}
 <div><b>No disk</b><span>memory is a cache, rebuilt from OKX when missing, old or holed</span></div>
 <div><b>Makers</b><span>post-only orders at the bands; the 6-ATR stop is the only taker</span></div>
 <div><b>Wallet = truth</b><span>the position is whatever the account holds, whoever made it</span></div>
-<div><b>1 signal, N accounts</b><span>candles and rules computed once; balance, orders and checks per account</span></div>
+<div><b>3 assets, N users</b><span>candles and rules once per asset; balance, orders and checks per user</span></div>
 </div>
 </div>
 </header>
 
 <nav aria-label="Sections"><div class="scroll">
-<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Accounts &amp; checks</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#telegram">Telegram</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
+<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Assets &amp; users</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#telegram">Telegram</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
 </div></nav>
 
 <section id="strategy" class="band plane"><div class="wrap">
@@ -263,7 +263,7 @@ footer{font-size:14px;color:var(--mute)}
 </div></section>
 
 <section id="candles" class="band plane"><div class="wrap">
-<h2>Candles: two series in memory, reloaded whole when anything is off</h2>
+<h2>Candles: one series per asset plus BTC's daily, reloaded whole when anything is off</h2>
 <p class="sub">Both come from <code>GET /api/v5/market/candles</code>, a public endpoint. Only candles OKX marks as confirmed decide anything.</p>
 <figure>
 <div class="scroll">
@@ -291,7 +291,7 @@ footer{font-size:14px;color:var(--mute)}
 <table class="stack">
 <thead><tr><th>Series</th><th>Feeds</th><th>Held</th></tr></thead>
 <tbody>
-<tr><td>Traded instrument, <code>15m</code>: <code>BTC-USD_UM_XPERP-310404</code></td><td>KAMA, ATR, bands, stop level</td><td>1,440 rows, the endpoint's maximum</td></tr>
+<tr><td>Each asset (up to three), <code>15m</code>: <code>BTC-USD_UM_XPERP-310404</code></td><td>KAMA, ATR, bands, stop level</td><td>1,440 rows, the endpoint's maximum</td></tr>
 <tr><td>BTC daily in UTC, <code>BTC-USDT</code>, <code>1Dutc</code></td><td>G and the Turtle</td><td>300 rows</td></tr>
 </tbody></table>
 <h3>Why 1,440 rows are enough: how far the lower band sits from the backtest's</h3>
@@ -308,21 +308,31 @@ footer{font-size:14px;color:var(--mute)}
 </div></section>
 
 <section id="account" class="band"><div class="wrap">
-<h2>Accounts and checks: one signal, each account on its own</h2>
-<p class="sub">The bot takes N accounts, each with its own API key and configured the same way. What depends only on the market is computed once; what depends on a wallet is done once per account.</p>
+<h2>Assets and users: up to three markets, any number of wallets</h2>
+<p class="sub">An <b>asset</b> is a market: its candles, indicators and signal, computed once. A <b>user</b> is an OKX sub-account with its own key, linked to one asset. Every user's account is configured the same way.</p>
+<pre style="font-size:14px;background:var(--soft);padding:12px 14px;margin:6px 0 12px;line-height:1.5;overflow-x:auto">ASSET1=BTC-USD_UM_XPERP-310404   → dataset: 15m candles, bands, arm, stop
+ASSET2=ETH-USD_UM_XPERP-310404   → dataset
+ASSET3                           (unset: nothing loaded)
+BTC-USDT 1Dutc                   → G and the Turtle, for every asset
+
+USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <table class="stack">
-<thead><tr><th>Computed once per cycle</th><th>Done for each account</th></tr></thead>
+<thead><tr><th>Shared by everyone</th><th>Per asset, once per cycle</th><th>Per user</th></tr></thead>
 <tbody>
-<tr><td>candles and their checks; OKX status</td><td>balance, position, open orders, order history, and their checks</td></tr>
-<tr><td>KAMA, ATR, bands, stop level</td><td>sizing from its own balance, the gates, reconcile, read back</td></tr>
-<tr><td>G, the Turtle, armed / disarmed</td><td>the position's entry time, an exit already in this candle</td></tr>
-<tr><td>the stop decision at a close</td><td>its <code>clOrdId</code> prefix, Cancel All After, alerts tagged with its name</td></tr>
+<tr><td>BTC's daily candles: G and the Turtle</td><td>its 15m candles and their checks; its contract value, lot and tick</td><td>balance, position, open orders, order history, and their checks</td></tr>
+<tr><td>OKX status, the clock</td><td>KAMA, ATR, bands, stop level</td><td>sizing from its own balance, the gates, reconcile, read back</td></tr>
+<tr><td>—</td><td>armed / disarmed, the stop decision at a close</td><td>the position's entry time, an exit already in this candle; its <code>clOrdId</code> prefix, Cancel All After, alerts with its name</td></tr>
 </tbody></table>
 <ul>
-<li><b>A failure is local.</b> A failed check or a rejected key stops that account only. A failure in the shared part (candles, OKX status) stops every account for the cycle.</li>
-<li><b>Accounts may diverge.</b> One buy fills, another's post-only is cancelled, one owner sells by hand: each account follows its own wallet, so this is a state, not an error.</li>
-<li><b>Limits are per account</b> on private endpoints; the public candles are read once.</li>
+<li><b>G and the Turtle stay BTC's for every asset</b>, as they were measured on all fifteen symbols. The strategy's parameters are one set for every asset: nothing measured a per-asset tuning.</li>
+<li><b>An asset that fails is down</b>: unknown or not live on OKX, not a USD-settled linear contract, under 1,439 closed 15m candles (listed less than 15 days ago), or stale candles. Its users stop trading, with one alert naming them; the other assets' users carry on. BTC's daily series failing stops new entries for everyone.</li>
+<li><b>A user is refused at start</b> if the asset is not in its account's own instrument list, the account is not at leverage 1 isolated <em>on that instrument</em>, the account holds a position on any other instrument, or another user's key reaches the same account. The third check catches a changed <code>USER1_ASSET</code> while USER1 still holds the old asset, which would otherwise be left with no stop.</li>
+<li><b>Users may diverge</b> on the same asset: one buy fills, another's post-only is cancelled, one owner sells by hand. Each follows its own wallet.</li>
+<li><b>Limits</b>: market data per IP, one request per asset and one for BTC's daily each cycle; private endpoints per account, about six per user.</li>
 </ul>
+<details class="hint"><summary>What has been measured, and what has not</summary>
+<p>All fifteen symbols of the backtest store have an X-Perp: BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, LINK, DOT, LTC, TRX, ATOM, NEAR, UNI. OKX lists about 280 X-Perps, shares and gold among them. The bot accepts any of them, but nothing in this project has measured the strategy outside the fifteen.</p>
+</details>
 <div class="grid2">
 <div>
 <h3>What step 2 reads (private, with the key)</h3>
@@ -428,11 +438,12 @@ footer{font-size:14px;color:var(--mute)}
 <table class="stack">
 <thead><tr><th>Piece of state</th><th>Rebuilt from</th><th>Scope</th></tr></thead>
 <tbody>
-<tr><td>bands, stop level, G, Turtle</td><td>the candles in memory</td><td>shared</td></tr>
-<tr><td>armed / disarmed</td><td>the stop rule replayed over the 15m candles; a disarm lasts at most 1.6 days, memory holds 15</td><td>shared</td></tr>
-<tr><td>flat / long / short, size</td><td>the wallet (<code>account/positions</code>)</td><td>per account</td></tr>
-<tr><td>when the position opened</td><td>the position's <code>cTime</code></td><td>per account</td></tr>
-<tr><td>an exit in this candle</td><td>the order history: any sell filled in the current candle, the bot's or yours</td><td>per account</td></tr>
+<tr><td>bands, stop level</td><td>the asset's candles in memory</td><td>per asset</td></tr>
+<tr><td>G, Turtle</td><td>BTC's daily candles in memory</td><td>shared</td></tr>
+<tr><td>armed / disarmed</td><td>the stop rule replayed over the 15m candles; a disarm lasts at most 1.6 days, memory holds 15</td><td>per asset</td></tr>
+<tr><td>flat / long / short, size</td><td>the wallet (<code>account/positions</code>)</td><td>per user</td></tr>
+<tr><td>when the position opened</td><td>the position's <code>cTime</code></td><td>per user</td></tr>
+<tr><td>an exit in this candle</td><td>the order history: any sell filled in the current candle, the bot's or yours</td><td>per user</td></tr>
 </tbody></table>
 <h3>After an absence, or an odd open (2026-12-12)</h3>
 <ul>
@@ -508,9 +519,9 @@ footer{font-size:14px;color:var(--mute)}
 <div>
 <h3>Once, on the account (you, on OKX)</h3>
 <ul>
-<li>a dedicated sub-account per bot account, holding only its capital in <b>USDC</b>; deposits off, funded by internal transfer from the main account;</li>
-<li>Futures mode, one-way (net) position mode, isolated margin, <b>leverage 1</b> on the X-Perp, all set on the website;</li>
-<li>an API key created on the sub-account: <b>Read + Trade</b> only (no Earn, Loan, Transfer, Withdraw), market <b>Expiry</b>, crypto <b>BTC</b>. If the first order is refused for permissions, USD and USDC are added to the key <span class="open">to test</span>;</li>
+<li>a dedicated sub-account per user, holding only its capital in <b>USDC</b>; deposits off, funded by internal transfer from the main account;</li>
+<li>Futures mode, one-way (net) position mode, isolated margin, <b>leverage 1</b> on the user's X-Perp (OKX keeps leverage per instrument), all set on the website;</li>
+<li>an API key created on the sub-account: <b>Read + Trade</b> only (no Earn, Loan, Transfer, Withdraw), market <b>Expiry</b>, crypto: the asset's coin (<b>BTC</b>). If the first order is refused for permissions, USD and USDC are added to the key <span class="open">to test</span>;</li>
 <li>no IP binding: OKX expires such a key only after 14 days of inactivity, and the bot calls every 10 s. Key, secret and passphrase only in Render's secrets.</li>
 </ul>
 <h3>At every start: refuse to trade if any fails</h3>
@@ -523,7 +534,7 @@ footer{font-size:14px;color:var(--mute)}
 <div>
 <h3>Before every order: the gates</h3>
 <ul>
-<li><b>exposure cap</b>: nothing above <code>BOT_MAX_NOTIONAL</code> or the free balance;</li>
+<li><b>exposure cap</b>: nothing above <code>USER&lt;n&gt;_MAX_NOTIONAL</code> or the free balance;</li>
 <li><b>lot size</b>: size rounded down to the lot, price to the tick, nothing under the minimum;</li>
 <li><b>plausible price</b>: nothing more than X% from the last price <span class="open">X to set</span>;</li>
 <li><b>action cap</b>: at most N orders a minute; beyond it the bot stops trading and alerts <span class="open">N to set</span>.</li>
@@ -569,12 +580,13 @@ footer{font-size:14px;color:var(--mute)}
 </div>
 <div>
 <dl>
-<dt><code>OKX_ACCOUNTS</code></dt><dd>the account names, e.g. <code>main,second</code></dd>
-<dt><code>OKX_&lt;NAME&gt;_API_KEY</code>, <code>_API_SECRET</code>, <code>_PASSPHRASE</code>, <code>_MAX_NOTIONAL</code></dt><dd>each account's trade-only key and exposure cap, as Render secrets</dd>
+<dt><code>ASSET1</code>, <code>ASSET2</code>, <code>ASSET3</code></dt><dd>the assets, as OKX <code>instId</code>s, e.g. <code>BTC-USD_UM_XPERP-310404</code>; any may be unset</dd>
+<dt><code>USER&lt;n&gt;_OKX_API_KEY</code>, <code>_OKX_SECRET_KEY</code>, <code>_OKX_PASSPHRASE</code></dt><dd>each user's trade-only key, as Render secrets; any <code>n</code>, gaps allowed</dd>
+<dt><code>USER&lt;n&gt;_ASSET</code>, <code>USER&lt;n&gt;_MAX_NOTIONAL</code></dt><dd>the asset slot it trades (<code>ASSET2</code>) and its exposure cap in USD</dd>
+<dt><code>USER&lt;n&gt;_TELEGRAM_CHAT_ID</code></dt><dd>optional: a chat for that user only</dd>
 <dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
 <dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
-<dt><code>BOT_SYMBOL</code></dt><dd>the instrument, <code>BTC-USD_UM_XPERP-310404</code></dd>
-<dt><code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_CHAT_ID</code></dt><dd>optional: set both to turn the Telegram module on</dd>
+<dt><code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_CHAT_ID</code></dt><dd>optional: set both to turn the Telegram module on; one bot serves every chat</dd>
 </dl>
 </div>
 </div>
@@ -615,7 +627,7 @@ tests/test_bot_parity.py   in the project</code></pre>
 <text class="t" x="445" y="58" text-anchor="middle">Events out</text>
 <text class="s" x="445" y="78" text-anchor="middle">fill, stop, alignment, rejection, error</text>
 <rect class="box" x="330" y="150" width="230" height="70"/>
-<text class="t" x="445" y="178" text-anchor="middle">Requests in, per account</text>
+<text class="t" x="445" y="178" text-anchor="middle">Requests in, per user</text>
 <text class="s" x="445" y="198" text-anchor="middle">paused · flatten</text>
 <rect class="hi" x="640" y="70" width="240" height="110"/>
 <text class="t onhi" x="760" y="100" text-anchor="middle">telegram.py (optional)</text>
@@ -636,13 +648,13 @@ tests/test_bot_parity.py   in the project</code></pre>
 <table class="stack">
 <thead><tr><th>Command</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>/status [account]</code></td><td>position, resting orders, G, Turtle, armed or not, last cycle, any failed check. Reads only</td></tr>
-<tr><td><code>/pause [account]</code></td><td>no new buys, resting buys cancelled. <b>An open position stays managed</b>: take profit, Turtle, stop</td></tr>
-<tr><td><code>/resume [account]</code></td><td>back to normal from the next cycle</td></tr>
-<tr><td><code>/flat [account] confirm</code></td><td>cancels the bot's orders, closes the whole position at market (reduce-only, re-sent until flat) and pauses the account. Without <code>confirm</code> it only says what it would do</td></tr>
+<tr><td><code>/status [user]</code></td><td>asset, position, resting orders, G, Turtle, armed or not, last cycle, any failed check, any asset down. Reads only</td></tr>
+<tr><td><code>/pause [user]</code></td><td>no new buys, resting buys cancelled. <b>An open position stays managed</b>: take profit, Turtle, stop</td></tr>
+<tr><td><code>/resume [user]</code></td><td>back to normal from the next cycle</td></tr>
+<tr><td><code>/flat [user] confirm</code></td><td>cancels the bot's orders, closes the whole position at market (reduce-only, re-sent until flat) and pauses the user. Without <code>confirm</code> it only says what it would do</td></tr>
 </tbody></table>
 <ul>
-<li><b>Only the configured chats are obeyed</b>; any other is ignored and logged. An account may have its own <code>OKX_&lt;NAME&gt;_TELEGRAM_CHAT_ID</code>, which receives and commands only that account. Without an account name, a command applies to every account the chat may command.</li>
+<li><b>Only the configured chats are obeyed</b>; any other is ignored and logged. A user may have its own <code>USER&lt;n&gt;_TELEGRAM_CHAT_ID</code>, which receives and commands only that user; <code>TELEGRAM_CHAT_ID</code> commands them all. Without a user name (<code>USER2</code>), a command applies to every user the chat may command.</li>
 <li><b>Telegram never stops trading</b>: a failed call is logged and the cycle goes on.</li>
 <li><b>No bursts</b>: about one message a second per chat; a problem repeated every cycle is sent once, then when it changes or clears. No keys or full balances in messages.</li>
 <li><b>A pause does not survive a restart</b> (no disk). Every start sends "started, trading". A durable stop is <code>TRADING_ENABLED=0</code> on Render.</li>
@@ -664,8 +676,8 @@ tests/test_bot_parity.py   in the project</code></pre>
 </div>
 <h3>Still open</h3>
 <ul>
-<li><span class="open">open</span> how much capital, on how many accounts;</li>
-<li><span class="open">to test</span> whether the API key needs USD and USDC besides BTC: one order far from the price, then cancelled;</li>
+<li><span class="open">open</span> how much capital per user, on which assets;</li>
+<li><span class="open">to test</span> whether the API key needs USD and USDC besides the asset's coin: one order far from the price, then cancelled, per asset;</li>
 <li><span class="open">to check</span> the backtest with the X-Perp's own funding instead of Binance's;</li>
 <li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>
 <li><span class="open">later</span> restarting a bot that died or hangs.</li>
@@ -678,6 +690,7 @@ tests/test_bot_parity.py   in the project</code></pre>
 <section id="glossary" class="band plane"><div class="wrap">
 <h2>Glossary</h2>
 <dl>
+<dt>Asset</dt><dd>one of up to three markets the bot computes (<code>ASSET1</code>-<code>ASSET3</code>), each an OKX <code>instId</code>.</dd>
 <dt>Band</dt><dd>KAMA ± 3·ATR on the last closed 15m candle; the buy rests at the lower, the take profit at the upper.</dd>
 <dt>Cancel All After</dt><dd>an OKX timer that cancels tagged orders if the bot stops renewing it; here only the buys carry the tag.</dd>
 <dt><code>clOrdId</code></dt><dd>the bot's own id for each order; its prefix tells the bot's orders from yours.</dd>
@@ -689,6 +702,7 @@ tests/test_bot_parity.py   in the project</code></pre>
 <dt>X-Perp</dt><dd>OKX's perpetual-style future for EEA accounts: funding like a perpetual, but a far expiry (about five years) and a successor contract; settled in USD (USDC).</dd>
 <dt>Reconcile</dt><dd>compare the orders that should rest with those that do, and place, amend or cancel the difference.</dd>
 <dt>Sub-account</dt><dd>a separate OKX account under yours, holding only the bot's capital.</dd>
+<dt>User</dt><dd>one OKX sub-account with its own key, linked to one asset by <code>USER&lt;n&gt;_ASSET</code>.</dd>
 <dt>Turtle</dt><dd>a daily trend flag on BTC, on at a 20-day closing high and off at a 10-day closing low; while on, the take profit is suspended.</dd>
 </dl>
 </div></section>

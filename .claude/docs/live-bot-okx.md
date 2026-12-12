@@ -73,7 +73,7 @@ Leverage 1 on an isolated-margin long puts liquidation near zero.
 
 ```
   every 10 seconds, the same cycle (§3.2):
-    1. candles   asset 15m + BTC 1Dutc, in memory ── stale or holed? reload all
+    1. candles   each asset's 15m + BTC 1Dutc, in memory ── stale or holed? reload all
     2. account   balance, position, open orders, orders newer than the last one held
     3. checks    on the data of 1 and 2 ── one fails? stop here, retry next cycle
     4. orders    every cycle: the orders that should rest (§3.3) against those that do; fix the gap
@@ -81,8 +81,8 @@ Leverage 1 on an isolated-margin long puts liquidation near zero.
   logs + alerts (Render logs, Telegram)
 ```
 
-Steps 1 and the bands, G, the Turtle and the arm are computed **once**; steps 2-4 run **once per account**
-(§3.8).
+Step 1, the bands and the arm are computed **once per asset** (up to three), G and the Turtle **once**;
+steps 2-4 run **once per user**, on the asset it is linked to (§3.8).
 
 ### 3.1 The strategy step: one function, shared with the backtest
 
@@ -105,13 +105,14 @@ from the exchange (§3.2).
 
 **How the state is rebuilt every cycle** (user, 2026-12-12):
 
-| piece of state | rebuilt from | shared or per account |
+| piece of state | rebuilt from | shared, per asset or per user |
 |---|---|---|
-| bands, stop level, G, Turtle | the candles in memory | shared |
-| armed / disarmed | the stop rule replayed over the 15m candles in memory. A disarm lasts at most 1.6 days and memory holds 15, so the start of the replay does not matter | shared |
-| flat / long / short and the size | the wallet (`account/positions`, or the asset balance on spot) | per account |
-| when the position opened | the position's `cTime` | per account |
-| an exit already in this candle | the order history: any sell filled inside the current candle, the bot's or the owner's | per account |
+| bands, stop level | the asset's candles in memory | per asset |
+| G, Turtle | BTC's daily candles in memory | shared |
+| armed / disarmed | the stop rule replayed over the 15m candles in memory. A disarm lasts at most 1.6 days and memory holds 15, so the start of the replay does not matter | per asset |
+| flat / long / short and the size | the wallet (`account/positions`, or the asset balance on spot) | per user |
+| when the position opened | the position's `cTime` | per user |
+| an exit already in this candle | the order history: any sell filled inside the current candle, the bot's or the owner's | per user |
 
 Four rules settle what the bot does after an absence or an odd open:
 - **a missed stop is executed late.** In position, and a close under `KAMA − 6·ATR` happened after the
@@ -144,7 +145,7 @@ of resting for up to a minute at the old ones.
 
 | series | what for | held in memory |
 |---|---|---|
-| the traded instrument, `bar=15m` (`BTC-USDT-SWAP` on the perpetual) | KAMA, ATR, bands, the stop level | the last **1,440** rows, the most this endpoint returns (5 requests of 300) |
+| each asset, `bar=15m` (`BTC-USD_UM_XPERP-310404`; up to three, §3.8) | KAMA, ATR, bands, the stop level | the last **1,440** rows, the most this endpoint returns (5 requests of 300) |
 | BTC's daily candle in UTC, `instId=BTC-USDT`, `bar=1Dutc` | G and the Turtle | the last **300** rows (1 request) |
 
 - **Normal cycle**: ask each series for its last two rows. The row still forming (`confirm = 0`)
@@ -309,7 +310,7 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
   more than 30 seconds off (error 50102).
 
 **Before every order, every cycle.** A check that fails stops that order, not only the cycle:
-- **exposure cap**: no order above `BOT_MAX_NOTIONAL` or above the available balance;
+- **exposure cap**: no order above `USER<n>_MAX_NOTIONAL` or above the available balance;
 - **lot size**: the size is rounded down to `lotSz`, the price to `tickSz`, and an order under `minSz`
   is not sent;
 - **plausible price**: an order more than X% from the last price is not sent. It means bands computed
@@ -326,7 +327,7 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
   carries a prefix in its `clOrdId`, so the bot tells its orders from the user's: it amends and cancels
   **only its own** and never touches a manual order resting on the book. A manual order that fills
   changes the wallet, and the next cycle aligns to it. The exposure cap still holds: a manual position
-  above `BOT_MAX_NOTIONAL` is managed, never added to;
+  above `USER<n>_MAX_NOTIONAL` is managed, never added to;
 - **a short on the wallet, decided by G** (user, 2026-12-08). On the perpetual, in net mode, a manual sale
   larger than the position opens a short; on spot it cannot happen. The strategy is long only, so G
   decides. **G closed**: the strategy is not trading, so the bot does nothing and the short stays open.
@@ -370,7 +371,7 @@ checked 2026-12-08). So for about a minute on every deploy two bots would trade 
   covers that case too.
 
 **Switches in the environment**: `TRADING_ENABLED` (off: compute and log, no orders), `OKX_DEMO` (OKX demo
-trading: a separate demo key and the `x-simulated-trading: 1` header), `BOT_MAX_NOTIONAL`.
+trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_MAX_NOTIONAL`.
 
 **Not done, decided** (user, 2026-12-08):
 - **no emergency stop resting on the exchange.** Cancel All After already removes the buys of a dead
@@ -398,10 +399,10 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `BOT_MAX_
   with `bot/` as the build context, so the main Dockerfile and its `web`-last rule are not touched. A
   second service in `render.yaml`, `type: worker`, `dockerfilePath: ./bot/Dockerfile`,
   `dockerContext: ./bot`, with the secrets declared `sync: false`.
-- Environment: `OKX_ACCOUNTS` and, per account, `OKX_<NAME>_API_KEY`, `_API_SECRET`, `_PASSPHRASE`,
-  `_MAX_NOTIONAL` (§3.8); `OKX_DEMO`, `TRADING_ENABLED`, `BOT_SYMBOL`
-  (`BTC-USD_UM_XPERP-310404`); and, only if Telegram is wanted, `TELEGRAM_BOT_TOKEN` and
-  `TELEGRAM_CHAT_ID` (§3.9).
+- Environment (§3.8): `ASSET1`-`ASSET3`, OKX `instId`s such as `BTC-USD_UM_XPERP-310404`; per user
+  `USER<n>_OKX_API_KEY`, `_OKX_SECRET_KEY`, `_OKX_PASSPHRASE`, `_ASSET`, `_MAX_NOTIONAL` and optionally
+  `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`; and, only if Telegram is wanted,
+  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9).
 
 ### 3.7 The client library
 
@@ -418,33 +419,102 @@ carries every exchange it supports and the bot needs one. The client must point 
 account belongs to (`my.okx.com` / `eea.okx.com`): to check in phase 3. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
 six requests every 10 seconds, few of them orders, is far from any limit.
 
-### 3.8 N accounts, one signal (user, 2026-12-12)
+### 3.8 Up to three assets, N users (user, 2026-12-12)
 
-The bot takes **N accounts**, each with its own API key, and runs the same strategy on all of them.
-Every account is configured as §3.4 describes (its own sub-account, Futures mode, net, isolated,
-leverage 1, trade-only key).
+The bot takes **up to three assets** and **any number of users**. An asset is a market: its candles, its
+indicators, its signal, computed once. A user is an OKX sub-account with its own keys: it trades the one
+asset it is linked to, with its own state and its own checks. Every user's account is configured as §3.4
+describes (its own sub-account, Futures mode, net, isolated, leverage 1, trade-only key).
 
-| shared, computed once per cycle | per account |
+```
+  ASSET1=BTC-USD_UM_XPERP-310404 ──► dataset: 15m candles, KAMA/ATR/bands, arm, stop ──┐
+  ASSET2=ETH-USD_UM_XPERP-310404 ──► dataset                                           ├─ + BTC 1Dutc: G, Turtle
+  ASSET3 (unset)                                                                      ─┘   (one series for all)
+  USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   ...
+```
+
+| shared by everyone | per asset, computed once per cycle | per user |
+|---|---|---|
+| BTC's `1Dutc` candles, **G and the Turtle** | its 15m candles and their checks | balance, position, open orders, order history (step 2) |
+| OKX's status, the clock | its instrument specification (`ctVal`, `lotSz`, `tickSz`, `minSz`) | its checks: account config at start, every answer, its orders' instrument |
+| | KAMA, ATR, the bands, the stop level | its gates: exposure cap, lot size, plausible price, action cap |
+| | the arm / disarm (a function of its candles alone) | "an exit already in this candle", the position's entry time |
+| | the stop decision at a close | the orders: sizing from its own balance, reconcile, read back |
+| | | its own `clOrdId` prefix, Cancel All After, alerts tagged with its name |
+
+**G and the Turtle stay BTC's for every asset.** That is how they were measured: on all fifteen symbols
+the gate and the trend hold read BTC's daily close, not the symbol's own (`atr-bands-exits.md` §6,
+`atr-trend-capture.md` §5). So the BTC daily series is loaded even when no asset is BTC, and it is the
+only market data every user depends on.
+
+**The strategy's parameters are the same for every asset** (KAMA 96, ATR 32 × 3, the 6-ATR stop): one
+set was measured across the fifteen symbols, and nothing measured a per-asset tuning. No `ASSET1_...`
+parameter exists.
+
+**Configuration.** Read once at start; changing it is a redeploy (and the 2-minute wait of §3.4).
+
+| variable | meaning |
 |---|---|
-| the candles (step 1) and their checks | balance, position, open orders, order history (step 2) |
-| KAMA, ATR, the bands, the stop level | its checks: account config at start, every answer, its orders' instrument |
-| G, the Turtle | its gates: exposure cap, lot size, plausible price, action cap |
-| the arm / disarm (a function of the candles alone) | "an exit already in this candle", the position's entry time |
-| the stop decision at a close | the orders: sizing from its own balance, reconcile, read back |
-| OKX's status | its own `clOrdId` prefix, Cancel All After, alerts tagged with its name |
+| `ASSET1`, `ASSET2`, `ASSET3` | the asset, written as OKX's `instId`, exactly: `BTC-USD_UM_XPERP-310404`. At most three; any may be unset |
+| `USER<n>_OKX_API_KEY`, `USER<n>_OKX_SECRET_KEY`, `USER<n>_OKX_PASSPHRASE` | the user's key, in OKX's own three names. `<n>` is any positive integer |
+| `USER<n>_ASSET` | `ASSET1`, `ASSET2` or `ASSET3`: the link between the user and a dataset |
+| `USER<n>_MAX_NOTIONAL` | the user's exposure cap, in USD (§3.4) |
+| `USER<n>_TELEGRAM_CHAT_ID` | optional: the chat that receives and commands this user only (§3.9) |
 
-- **The signal is one; the fills are not.** Two accounts can diverge: one buy fills and another's post-only
-  is cancelled, one is flat because its owner sold by hand. Each account aligns to its own wallet (§3.4),
-  so a divergence is a state, not an error.
-- **A failure is local.** A failed check, a rejected key or a permanent error stops trading on that
-  account only, with an alert naming it. A failure in the shared part (candles, OKX status) stops every
-  account for the cycle.
-- **Limits.** Private endpoints are limited per account, so N accounts do not share a budget; the public
-  candles are read once. A cycle costs about six requests per account; at 10 seconds N up to a few tens
-  stays far from any limit (not measured beyond the request counts).
-- **Configuration.** One secret per account, e.g. `OKX_ACCOUNTS=alice,bob` and `OKX_<NAME>_API_KEY`,
-  `_API_SECRET`, `_PASSPHRASE`, `_MAX_NOTIONAL`. Accounts run one after the other inside the cycle,
-  not in parallel: N is small and order matters only within an account.
+- **Users are found by scanning** the environment for `USER<n>_OKX_API_KEY`, any `<n>`. Gaps are allowed:
+  removing `USER2` must not silently drop `USER3`, which a "stop at the first gap" rule would do. A user
+  is named `USER<n>` in logs and in Telegram.
+- **An asset no user links to is not loaded**: no requests, no dataset.
+
+**What makes an asset unusable, and what follows.** At start, and again whenever its series is reloaded,
+an asset is checked:
+- the `instId` exists in `GET /api/v5/public/instruments` and its `state` is `live`;
+- it is a linear contract (FUTURES or SWAP) settled in a USD coin, the kind the sizing and the exposure
+  cap in USD assume;
+- its 15m series fills the memory: **the 1,439 confirmed candles** of step 1 (the bands are exact from
+  1,200). A contract listed less than 15 days ago cannot be initialised; it becomes usable on its own once
+  it has the history;
+- its candles pass the checks of step 1 every cycle (fresh, no hole).
+
+An asset that fails is **down**: every user linked to it stops trading for as long as it is, with one
+alert naming the asset and its users. The users of the other assets are not touched. A user whose
+`USER<n>_ASSET` names an unset or down slot does not trade, and says why. While an asset is down its
+users place and move nothing: resting orders stay as they are, and Cancel All After (buys only, §3.4)
+takes the buys off after 120 s. **The BTC daily series failing stops new entries for every user**, since
+G and the Turtle cannot be read; an asset's own failure stops only that asset's users.
+
+**What makes a user unusable.** At start, per user, besides §3.4's account checks:
+- **the asset is in the account's own list**, `GET /api/v5/account/instruments` (instruments available to
+  this account): an EEA account sees X-Perps, not every market;
+- **leverage 1, isolated, on that instrument**, read with the leverage endpoint: OKX keeps leverage per
+  instrument, so a sub-account set to 1× on BTC is not set on ETH;
+- **the key's crypto filter includes the asset's coin.** OKX documents nothing about it (§4); the first
+  far-away test order per asset decides it. A key restricted to BTC will not trade ETH;
+- **no position on any other instrument.** One user trades one asset, and the account is dedicated to
+  it. This also catches the dangerous change: `USER1_ASSET` moved from `ASSET1` to `ASSET2` while USER1
+  holds a BTC position. The bot would then look only at ETH and leave the BTC position with no stop. With
+  this check it refuses USER1 and says which position to close by hand;
+- **one account, one user.** Two users whose keys reach the same account (the same `uid` in
+  `GET /api/v5/account/config`) would fight over the same orders: the second is refused.
+
+A failure is local: a refused user, a rejected key or a permanent error stops that user only.
+
+- **The signal is one per asset; the fills are not.** Two users on the same asset can diverge: one buy
+  fills and another's post-only is cancelled, one is flat because its owner sold by hand. Each user
+  aligns to its own wallet (§3.4), so a divergence is a state, not an error.
+- **Per-asset numbers.** Every price is rounded to the asset's `tickSz` and every size to its `lotSz` in
+  contracts of `ctVal`: they differ between assets (BTC 0.1 and 1 contract of 0.0001 BTC; AVAX's lot is
+  0.1 contract). Funding differs too, and the bot does not use it.
+- **What has been measured.** All fifteen symbols of the store have an X-Perp (BTC, ETH, BNB, SOL, XRP,
+  ADA, DOGE, AVAX, LINK, DOT, LTC, TRX, ATOM, NEAR, UNI; listed 2026-12-12). OKX lists about 280
+  X-Perps, shares and gold among them: the bot accepts any of them, but **nothing in this project has
+  measured the strategy outside the fifteen**.
+- **Limits.** Market data is read per IP: one request per asset plus one for BTC's daily each cycle, four
+  at most, and five per asset on a full reload. Private endpoints are limited per account, so users do
+  not share a budget; a cycle costs about six requests per user. At 10 seconds a few tens of users stay
+  far from any limit (not measured beyond the request counts).
+- **Order of work.** Assets first, then users, one after the other inside the cycle, not in parallel:
+  the number is small and order matters only within a user.
 
 ### 3.9 Telegram: an optional module (user, 2026-12-12)
 
@@ -453,7 +523,7 @@ unset, the bot is exactly the one this document describes, and nothing else chan
 separate module adds notifications and four commands. The core talks to it through two seams only:
 - **events out**: the core emits events (a fill, a stop, an alignment to a manual order, a rejection, a
   failed check, an exception); a notifier receives them. Without Telegram the notifier only logs;
-- **requests in**: at the start of each cycle the core reads a per-account set of requests ("paused",
+- **requests in**: at the start of each cycle the core reads a per-user set of requests ("paused",
   "flatten"); Telegram is what fills it. Without Telegram it is always empty.
 
 The core never imports the module; the entry point wires it in when the two variables are set.
@@ -465,17 +535,18 @@ The worker calls Telegram; nothing calls the worker, so it needs no public addre
 
 | command | what it does |
 |---|---|
-| `/status [account]` | each account's position, resting orders, G, the Turtle, armed or not, the last cycle's time and any failed check. Reads only |
-| `/pause [account]` | no new buys: the resting buys are cancelled. **An open position stays managed** (take profit, Turtle, stop): a paused bot with a position and no stop would be worse than a running one |
-| `/resume [account]` | back to normal from the next cycle |
-| `/flat [account] confirm` | cancels the bot's orders, closes the account's whole position at market (reduce-only, re-sent until flat, like the stop) and **pauses** the account, otherwise the next band would buy again. Without `confirm` it only replies with what it would do |
+| `/status [user]` | each user's asset, position, resting orders, G, the Turtle, armed or not, the last cycle's time, any failed check, and any asset that is down. Reads only |
+| `/pause [user]` | no new buys: the resting buys are cancelled. **An open position stays managed** (take profit, Turtle, stop): a paused bot with a position and no stop would be worse than a running one |
+| `/resume [user]` | back to normal from the next cycle |
+| `/flat [user] confirm` | cancels the bot's orders, closes the user's whole position at market (reduce-only, re-sent until flat, like the stop) and **pauses** the user, otherwise the next band would buy again. Without `confirm` it only replies with what it would do |
 
-Without an account name a command applies to every account the chat may command.
+Without a user name (`USER2`) a command applies to every user the chat may command.
 
 Rules:
-- **only the configured chats are obeyed.** A message from any other chat is ignored and logged. An
-  account may have its own `OKX_<NAME>_TELEGRAM_CHAT_ID`; that chat receives and commands only its
-  account, `TELEGRAM_CHAT_ID` all of them;
+- **only the configured chats are obeyed.** A message from any other chat is ignored and logged. A
+  user may have its own `USER<n>_TELEGRAM_CHAT_ID`; that chat receives and commands only that user,
+  `TELEGRAM_CHAT_ID` all of them. **One Telegram bot, one token** (`TELEGRAM_BOT_TOKEN`) serves every
+  chat: a token per user would mean one `getUpdates` poll per user and nothing gained;
 - **Telegram never stops trading.** Every call has a timeout of a few seconds; a failure is logged and
   the cycle goes on. A cycle never waits for Telegram;
 - **no bursts.** Telegram takes about one message a second per chat. A problem repeated every cycle is
@@ -536,13 +607,13 @@ or be given up. The build time is the same either way, because it is set by the 
    funding (§2.2), and the API supports it at leverage 1 (§6.1). What is left to check is the account:
    Futures mode set once on the website, KYC level 2, and for an EEA account the permission to trade
    derivatives.
-2. **Which asset and how much capital.** BTC alone is the measured primary (`BTC-USDT` on spot,
-   `BTC-USDT-SWAP` on the perpetual). One asset per worker keeps the bot simple.
+2. ~~Which asset~~: decided, up to three assets per worker and one asset per user (user, 2026-12-12;
+   §3.8). **How much capital** per user is still open.
 3. ~~How to bind the API key's IP~~: decided, no binding (user, 2026-12-07; §3.4).
 4. ~~Plain limit or post-only~~: decided, post-only maker on the bands, market only on the stop (user,
    2026-12-07; §3.3).
 5. ~~An emergency stop resting on the exchange~~: decided, none (user, 2026-12-08; §3.4).
-6. ~~One account or several~~: decided, N accounts on one signal (user, 2026-12-12; §3.8).
+6. ~~One account or several~~: decided, N users on up to three assets (user, 2026-12-12; §3.8).
 7. ~~Telegram~~: decided, an optional module with notifications and `/status`, `/pause`, `/resume`,
    `/flat` (user, 2026-12-12; §3.9).
 8. ~~Where the code lives~~: decided, `bot/` in this repository with its own image, `ta` and `python-okx`
