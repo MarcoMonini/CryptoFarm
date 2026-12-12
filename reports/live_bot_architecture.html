@@ -156,7 +156,7 @@ footer{font-size:14px;color:var(--mute)}
 </figure>
 
 <div class="kv">
-<div><b>10 s</b><span>one cycle, about six requests; OKX allows 10-60 every 2 s</span></div>
+<div><b>10 s</b><span>one cycle by default (<code>CYCLE_SECONDS</code>, 1-120), about six requests; OKX allows 10-60 every 2 s</span></div>
 <div><b>No disk</b><span>memory is a cache, rebuilt from OKX when missing, old or holed</span></div>
 <div><b>Makers</b><span>post-only orders at the bands; the 6-ATR stop is the only taker</span></div>
 <div><b>Wallet = truth</b><span>the position is whatever the account holds, whoever made it</span></div>
@@ -544,8 +544,8 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <ul>
 <li><b>exposure cap</b>: nothing above <code>USER&lt;n&gt;_MAX_NOTIONAL</code>, the <code>WALLET</code> share × leverage, or what the free margin carries;</li>
 <li><b>lot size</b>: size rounded down to the lot, price to the tick, nothing under the minimum;</li>
-<li><b>plausible price</b>: nothing more than X% from the last price <span class="open">X to set</span>;</li>
-<li><b>action cap</b>: at most N orders a minute; beyond it the bot stops trading and alerts <span class="open">N to set</span>.</li>
+<li><b>plausible price</b>: nothing more than <b>5%</b> from the last price (fixed in the code);</li>
+<li><b>action cap</b>: at most <b>10</b> orders a minute per user (fixed in the code); beyond it the bot stops trading and alerts.</li>
 </ul>
 <h3>Every cycle, on the account</h3>
 <ul>
@@ -593,6 +593,8 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <dt><code>USER&lt;n&gt;_ASSET</code>, <code>USER&lt;n&gt;_MAX_NOTIONAL</code></dt><dd>the asset slot it trades (<code>ASSET2</code>) and its exposure cap in USD</dd>
 <dt><code>USER&lt;n&gt;_WALLET</code>, <code>USER&lt;n&gt;_LEVERAGE</code></dt><dd>optional: the share of capital per trade, 1-100 (default 100), and the leverage (default 1)</dd>
 <dt><code>USER&lt;n&gt;_TELEGRAM_CHAT_ID</code></dt><dd>optional: a chat for that user only</dd>
+<dt><code>CYCLE_SECONDS</code></dt><dd>the cadence, 1-120 s; default 10. Near 120 a slow cycle lets Cancel All After take the buys off</dd>
+<dt><code>LOG_LEVEL</code></dt><dd><code>DEBUG</code>, <code>INFO</code> (default) or <code>WARNING</code></dd>
 <dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
 <dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
 <dt><code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_CHAT_ID</code></dt><dd>optional: set both to turn the Telegram module on; one bot serves every chat</dd>
@@ -687,7 +689,6 @@ tests/test_bot_parity.py   in the project</code></pre>
 <ul>
 <li><span class="open">to test</span> whether the API key needs USD and USDC besides the asset's coin: one order far from the price, then cancelled, per asset;</li>
 <li><span class="open">to check</span> the backtest with the X-Perp's own funding instead of Binance's;</li>
-<li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>
 <li><span class="open">later</span> restarting a bot that died or hangs.</li>
 </ul>
 <details class="hint"><summary>What the real book can change against the backtest</summary>

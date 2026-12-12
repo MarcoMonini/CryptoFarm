@@ -142,6 +142,12 @@ so a 10-second cadence is far from any of them. The reason for 10 seconds rather
 within 10 seconds, and after each 15m close the orders move to the new bands within 10 seconds instead
 of resting for up to a minute at the old ones.
 
+**The cadence is `CYCLE_SECONDS`** (user, 2026-12-12): default **10**, any whole number from 1 to 120,
+and anything else falls back to 10 with a line in the log, like `USER<n>_WALLET`. It is set once, so it
+is not fenced more tightly. Two things move with it: a fill and a new band are seen within one cycle,
+and Cancel All After (120 s, §3.4) is renewed once a cycle, so near 120 a slow cycle lets OKX cancel the
+buys, which the next cycle places again.
+
 **Step 1: candles.** Two series, both from the public endpoint `GET /api/v5/market/candles` (no key):
 
 | series | what for | held in memory |
@@ -316,9 +322,9 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
   `USER<n>_LEVERAGE`, or above what the free margin carries at that leverage;
 - **lot size**: the size is rounded down to `lotSz`, the price to `tickSz`, and an order under `minSz`
   is not sent;
-- **plausible price**: an order more than X% from the last price is not sent. It means bands computed
-  on bad data;
-- **action cap**: at most N orders a minute. The reconciliation re-sends a post-only that OKX cancelled;
+- **plausible price**: an order more than **5%** from the last price is not sent (a constant in the
+  code, user 2026-12-12). It means bands computed on bad data;
+- **action cap**: at most **10** orders a minute per user (a constant in the code, user 2026-12-12). The reconciliation re-sends a post-only that OKX cancelled;
   if that ever runs in circles, the bot stops trading and alerts.
 
 **Every cycle, on the account** (step 3 of §3.2):
@@ -385,6 +391,7 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_
 
 ### 3.5 Observability
 
+- `LOG_LEVEL` (default `INFO`; `DEBUG` for a dry run, `WARNING` for less) sets how much the log says.
 - One structured log line per bar: the candle, KAMA, the bands, the stop level, G, the Turtle, the
   state, the action, and the order ids. Render keeps the logs. A trade can be rebuilt from the log alone.
 - **Alerts and commands through Telegram, an optional module** (§3.9) on: a fill, a stop, an order
@@ -404,7 +411,8 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_
   `dockerContext: ./bot`, with the secrets declared `sync: false`.
 - Environment (§3.8): `ASSET1`-`ASSET3`, OKX `instId`s such as `BTC-USD_UM_XPERP-310404`; per user
   `USER<n>_OKX_API_KEY`, `_OKX_SECRET_KEY`, `_OKX_PASSPHRASE`, `_ASSET`, `_MAX_NOTIONAL` and optionally
-  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`; and, only if Telegram is wanted,
+  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`,
+  `CYCLE_SECONDS` (default 10, §3.2), `LOG_LEVEL` (default `INFO`, §3.5); and, only if Telegram is wanted,
   `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9).
 
 ### 3.7 The client library
