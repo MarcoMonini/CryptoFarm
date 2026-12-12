@@ -83,9 +83,9 @@ footer{font-size:14px;color:var(--mute)}
 
 <header class="band">
 <div class="wrap">
-<p class="status"><b>Designed, not built</b> · decisions up to 2026-12-08 · source of truth: <code>.claude/docs/live-bot-okx.md</code></p>
+<p class="status"><b>Designed, not built</b> · decisions up to 2026-12-12 · source of truth: <code>.claude/docs/live-bot-okx.md</code></p>
 <h1>A bot that wakes every 10 seconds, checks everything, and fixes only what differs</h1>
-<p class="lede">It runs the «ATR Bands» long strategy on OKX, 24/7, as a Render background worker. Every cycle rebuilds what it needs from OKX and compares the orders that <em>should</em> rest with the ones that <em>do</em>. It keeps nothing on disk: memory is only a cache.</p>
+<p class="lede">It runs the «ATR Bands» long strategy on OKX's BTC X-Perp, 24/7, as a Render background worker, on one or more accounts at once. Every cycle rebuilds what it needs from OKX and compares the orders that <em>should</em> rest with the ones that <em>do</em>. It keeps nothing on disk: memory is only a cache.</p>
 
 <figure>
 <div class="scroll">
@@ -97,7 +97,7 @@ footer{font-size:14px;color:var(--mute)}
 <text class="t" x="694" y="30">OKX · REST API v5</text>
 <rect class="box" x="40" y="70" width="540" height="44"/>
 <text class="t" x="310" y="91" text-anchor="middle">Cycle loop · every 10 s · each cycle behaves like a start</text>
-<text class="s" x="310" y="106" text-anchor="middle">steps 1 → 4 below, then sleep until the next tick</text>
+<text class="s" x="310" y="106" text-anchor="middle">step 1 once; steps 2 → 4 once per account, one after another</text>
 <rect class="box" x="40" y="140" width="250" height="96"/>
 <text class="t" x="56" y="164">3 · Checks</text>
 <text x="56" y="184">candles, account, OKX status</text>
@@ -106,7 +106,7 @@ footer{font-size:14px;color:var(--mute)}
 <rect class="box" x="330" y="140" width="250" height="96"/>
 <text class="t" x="346" y="164">1-2 · Memory (a cache)</text>
 <text x="346" y="184">15m × 1,440 · 1Dutc × 300</text>
-<text x="346" y="202">balance, position, open orders</text>
+<text x="346" y="202">per account: balance, position, orders</text>
 <text class="s" x="346" y="222">order history, 3 months</text>
 <rect class="box" x="40" y="262" width="250" height="96"/>
 <text class="t" x="56" y="286">Strategy step</text>
@@ -124,12 +124,12 @@ footer{font-size:14px;color:var(--mute)}
 <text x="716" y="134">system status</text>
 <text x="716" y="152">instrument spec, server time</text>
 <rect class="box" x="700" y="206" width="260" height="154"/>
-<text class="t" x="716" y="230">Private endpoints, trade key</text>
+<text class="t" x="716" y="230">Private, one key per account</text>
 <text x="716" y="252">balance · positions</text>
 <text x="716" y="270">pending orders · order history</text>
 <text x="716" y="288">place · amend · cancel</text>
 <text x="716" y="306">cancel-all-after (buys only)</text>
-<text class="s" x="716" y="330">the bot's sub-account</text>
+<text class="s" x="716" y="330">× N sub-accounts</text>
 <line class="ln" x1="700" y1="166" x2="582" y2="166" marker-end="url(#a1)"/>
 <text x="641" y="158" text-anchor="middle">candles</text>
 <line class="ln" x1="700" y1="222" x2="582" y2="222" marker-end="url(#a1)"/>
@@ -160,12 +160,13 @@ footer{font-size:14px;color:var(--mute)}
 <div><b>No disk</b><span>memory is a cache, rebuilt from OKX when missing, old or holed</span></div>
 <div><b>Makers</b><span>post-only orders at the bands; the 6-ATR stop is the only taker</span></div>
 <div><b>Wallet = truth</b><span>the position is whatever the account holds, whoever made it</span></div>
+<div><b>1 signal, N accounts</b><span>candles and rules computed once; balance, orders and checks per account</span></div>
 </div>
 </div>
 </header>
 
 <nav aria-label="Sections"><div class="scroll">
-<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Account &amp; checks</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
+<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Accounts &amp; checks</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
 </div></nav>
 
 <section id="strategy" class="band plane"><div class="wrap">
@@ -290,7 +291,7 @@ footer{font-size:14px;color:var(--mute)}
 <table class="stack">
 <thead><tr><th>Series</th><th>Feeds</th><th>Held</th></tr></thead>
 <tbody>
-<tr><td>Traded instrument, <code>15m</code> (<code>BTC-USDT-SWAP</code> on the perpetual)</td><td>KAMA, ATR, bands, stop level</td><td>1,440 rows, the endpoint's maximum</td></tr>
+<tr><td>Traded instrument, <code>15m</code>: <code>BTC-USD_UM_XPERP-310404</code></td><td>KAMA, ATR, bands, stop level</td><td>1,440 rows, the endpoint's maximum</td></tr>
 <tr><td>BTC daily in UTC, <code>BTC-USDT</code>, <code>1Dutc</code></td><td>G and the Turtle</td><td>300 rows</td></tr>
 </tbody></table>
 <h3>Why 1,440 rows are enough: how far the lower band sits from the backtest's</h3>
@@ -307,7 +308,21 @@ footer{font-size:14px;color:var(--mute)}
 </div></section>
 
 <section id="account" class="band"><div class="wrap">
-<h2>Account and checks: read everything, act only if all of it is sound</h2>
+<h2>Accounts and checks: one signal, each account on its own</h2>
+<p class="sub">The bot takes N accounts, each with its own API key and configured the same way. What depends only on the market is computed once; what depends on a wallet is done once per account.</p>
+<table class="stack">
+<thead><tr><th>Computed once per cycle</th><th>Done for each account</th></tr></thead>
+<tbody>
+<tr><td>candles and their checks; OKX status</td><td>balance, position, open orders, order history, and their checks</td></tr>
+<tr><td>KAMA, ATR, bands, stop level</td><td>sizing from its own balance, the gates, reconcile, read back</td></tr>
+<tr><td>G, the Turtle, armed / disarmed</td><td>the position's entry time, an exit already in this candle</td></tr>
+<tr><td>the stop decision at a close</td><td>its <code>clOrdId</code> prefix, Cancel All After, alerts tagged with its name</td></tr>
+</tbody></table>
+<ul>
+<li><b>A failure is local.</b> A failed check or a rejected key stops that account only. A failure in the shared part (candles, OKX status) stops every account for the cycle.</li>
+<li><b>Accounts may diverge.</b> One buy fills, another's post-only is cancelled, one owner sells by hand: each account follows its own wallet, so this is a state, not an error.</li>
+<li><b>Limits are per account</b> on private endpoints; the public candles are read once.</li>
+</ul>
 <div class="grid2">
 <div>
 <h3>What step 2 reads (private, with the key)</h3>
@@ -315,12 +330,11 @@ footer{font-size:14px;color:var(--mute)}
 <thead><tr><th>What</th><th>Endpoint</th><th>When</th></tr></thead>
 <tbody>
 <tr><td>Balance</td><td><code>account/balance</code></td><td>every cycle</td></tr>
-<tr><td>Position</td><td><code>account/positions</code></td><td>every cycle (perpetual)</td></tr>
+<tr><td>Position</td><td><code>account/positions</code></td><td>every cycle</td></tr>
 <tr><td>Open orders</td><td><code>trade/orders-pending</code></td><td>every cycle</td></tr>
 <tr><td>History</td><td><code>trade/orders-history-archive</code></td><td>at start: 3 months</td></tr>
 <tr><td>New orders</td><td><code>trade/orders-history</code>, <code>before=</code> last id</td><td>every cycle</td></tr>
 </tbody></table>
-<p style="font-size:15px">On spot there is no position: the asset balance is the position.</p>
 </div>
 <div>
 <h3>What step 3 checks (any failure stops the cycle)</h3>
@@ -401,7 +415,7 @@ footer{font-size:14px;color:var(--mute)}
 </div>
 <details class="hint"><summary>New to this? Maker, taker, post-only, reduce-only</summary>
 <ul>
-<li><b>Maker</b>: an order that rests on the book and waits; on the perpetual it pays 0.02%. <b>Taker</b>: an order that trades at once against resting ones; it pays 0.05%.</li>
+<li><b>Maker</b>: an order that rests on the book and waits; on the X-Perp it pays 0.02%. <b>Taker</b>: an order that trades at once against resting ones; it pays 0.05%.</li>
 <li><b>Post-only</b>: a limit order the exchange refuses to let trade at once, so it can only ever be a maker.</li>
 <li><b>Reduce-only</b>: an order that can only shrink a position. A sell can never open a short by mistake.</li>
 </ul>
@@ -410,7 +424,23 @@ footer{font-size:14px;color:var(--mute)}
 
 <section id="states" class="band"><div class="wrap">
 <h2>States: the wallet decides where the bot stands</h2>
-<p class="sub">The position is read from the account every cycle, whoever made it. Arm and disarm come from the candles. <span class="open">open</span> How the strategy step rebuilds this state each cycle is the next piece to write.</p>
+<p class="sub">The position is read from the account every cycle, whoever made it. Arm and disarm come from the candles. Nothing is saved: every cycle rebuilds the state below.</p>
+<table class="stack">
+<thead><tr><th>Piece of state</th><th>Rebuilt from</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>bands, stop level, G, Turtle</td><td>the candles in memory</td><td>shared</td></tr>
+<tr><td>armed / disarmed</td><td>the stop rule replayed over the 15m candles; a disarm lasts at most 1.6 days, memory holds 15</td><td>shared</td></tr>
+<tr><td>flat / long / short, size</td><td>the wallet (<code>account/positions</code>)</td><td>per account</td></tr>
+<tr><td>when the position opened</td><td>the position's <code>cTime</code></td><td>per account</td></tr>
+<tr><td>an exit in this candle</td><td>the order history: any sell filled in the current candle, the bot's or yours</td><td>per account</td></tr>
+</tbody></table>
+<h3>After an absence, or an odd open (2026-12-12)</h3>
+<ul>
+<li><b>A missed stop is executed late</b>: in position, and a close under KAMA − 6·ATR happened after the position opened → market sell now. A manual buy made after that close is not sold.</li>
+<li><b>A missed entry is never recovered</b>: the band has moved, and chasing the price is not the strategy.</li>
+<li><b>An exit in this candle blocks a buy until the next one</b>, whoever made it.</li>
+<li><b>A price already through the band gets no special case</b>: the post-only is re-placed every cycle and rests once the price is back. It happened on 1 of 573 BTC entries and 0 of 295 take profits.</li>
+</ul>
 <figure>
 <div class="scroll">
 <svg class="d" viewBox="0 0 900 540" role="img" aria-label="State diagram: flat armed, flat disarmed, in position with the Turtle off, in position with the Turtle on, and a manual short. A buy fill moves flat armed to in position; a take-profit fill or a full manual sale moves back to flat; a close under KAMA minus 6 ATR sells and disarms; a high reaching KAMA re-arms; the Turtle switches between its two in-position states; a short is closed when G is open and left alone when G is closed.">
@@ -456,7 +486,7 @@ footer{font-size:14px;color:var(--mute)}
 <text x="440" y="328" text-anchor="middle">close &lt; KAMA − 6·ATR</text>
 <text class="s" x="440" y="356" text-anchor="middle">market sell, re-sent until flat</text>
 <rect class="box" x="330" y="444" width="240" height="64" rx="8"/>
-<text class="t" x="450" y="470" text-anchor="middle">Short (manual, perpetual)</text>
+<text class="t" x="450" y="470" text-anchor="middle">Short (manual)</text>
 <text x="450" y="490" text-anchor="middle">G closed: left open, no orders</text>
 <line class="ln dash" x1="220" y1="400" x2="340" y2="442" marker-end="url(#a5)"/>
 <line class="ln dash" x1="680" y1="400" x2="562" y2="442" marker-end="url(#a5)"/>
@@ -468,7 +498,7 @@ footer{font-size:14px;color:var(--mute)}
 <figcaption>Dashed arrows are your manual orders. A manual buy from any flat state lands in position too; a partial manual buy or sale only resizes the take profit. Arm and disarm are tracked in every state; the drawing shows them where they change what the bot does.</figcaption>
 </figure>
 <details class="hint"><summary>Why a short is decided by G</summary>
-<p>The strategy is long only, so a short is never its own doing: on the perpetual it appears when you sell more than is held. G says whether the strategy would be looking for an entry. With G closed it would not, so the short is left alone. With G open it would, so the short is closed and the bot is flat from the next candle. G alone decides; a disarmed stop does not keep a short open.</p>
+<p>The strategy is long only, so a short is never its own doing: on the X-Perp it appears when you sell more than is held. G says whether the strategy would be looking for an entry. With G closed it would not, so the short is left alone. With G open it would, so the short is closed and the bot is flat from the next candle. G alone decides; a disarmed stop does not keep a short open.</p>
 </details>
 </div></section>
 
@@ -478,10 +508,10 @@ footer{font-size:14px;color:var(--mute)}
 <div>
 <h3>Once, on the account (you, on OKX)</h3>
 <ul>
-<li>a dedicated sub-account with only the bot's capital;</li>
-<li>an API key with trade permission only, never withdraw; key, secret and passphrase only in Render's secrets;</li>
-<li>no IP binding: OKX deletes such a key only after 14 days of inactivity, and the bot calls every 10 s;</li>
-<li>Futures mode, net position mode, isolated margin, leverage 1. The first switch to Futures mode is done on the website, not by API.</li>
+<li>a dedicated sub-account per bot account, holding only its capital in <b>USDC</b>; deposits off, funded by internal transfer from the main account;</li>
+<li>Futures mode, one-way (net) position mode, isolated margin, <b>leverage 1</b> on the X-Perp, all set on the website;</li>
+<li>an API key created on the sub-account: <b>Read + Trade</b> only (no Earn, Loan, Transfer, Withdraw), market <b>Expiry</b>, crypto <b>BTC</b>. If the first order is refused for permissions, USD and USDC are added to the key <span class="open">to test</span>;</li>
+<li>no IP binding: OKX expires such a key only after 14 days of inactivity, and the bot calls every 10 s. Key, secret and passphrase only in Render's secrets.</li>
 </ul>
 <h3>At every start: refuse to trade if any fails</h3>
 <ul>
@@ -508,7 +538,8 @@ footer{font-size:14px;color:var(--mute)}
 </div>
 
 <h3>When the bot is gone: Cancel All After, on the buys only</h3>
-<p>The bot renews a timer on OKX every cycle. If it stops renewing it, OKX cancels every order carrying the buys' tag after 10-120 s. No buy can fill with nobody to run the stop, and the take profit stays on the book, still working.</p>
+<p>The bot renews a timer on OKX every cycle, set to <b>120 s, OKX's maximum</b> (five minutes was asked for; the API does not allow it). If it stops renewing it, OKX cancels every order carrying the buys' tag. No buy can fill with nobody to run the stop, and the take profit stays on the book, still working.</p>
+<p>A new instance renews the timer from its first cycle, during its 2-minute wait too: renewing places no order. So a worker Render restarts within 120 s finds its buys still resting; after a longer absence the buys are gone and the reconciler places them again.</p>
 
 <h3>One bot at a time: what a deploy looks like</h3>
 <div class="rows" role="img" aria-label="Deploy timeline over 150 seconds: the old instance trades for 60 seconds, then gets SIGTERM, stops sending orders and is killed by 90 seconds; the new instance starts at 0, runs its cycles without orders until 120 seconds, then trades.">
@@ -538,22 +569,23 @@ footer{font-size:14px;color:var(--mute)}
 </div>
 <div>
 <dl>
-<dt><code>OKX_API_KEY</code>, <code>OKX_API_SECRET</code>, <code>OKX_PASSPHRASE</code></dt><dd>the trade-only key, as Render secrets</dd>
+<dt><code>OKX_ACCOUNTS</code></dt><dd>the account names, e.g. <code>main,second</code></dd>
+<dt><code>OKX_&lt;NAME&gt;_API_KEY</code>, <code>_API_SECRET</code>, <code>_PASSPHRASE</code>, <code>_MAX_NOTIONAL</code></dt><dd>each account's trade-only key and exposure cap, as Render secrets</dd>
 <dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
 <dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
-<dt><code>BOT_SYMBOL</code>, <code>BOT_MAX_NOTIONAL</code></dt><dd>the instrument and the exposure cap</dd>
+<dt><code>BOT_SYMBOL</code></dt><dd>the instrument, <code>BTC-USD_UM_XPERP-310404</code></dd>
 </dl>
 </div>
 </div>
-<details class="hint"><summary>Why the perpetual and not spot</summary>
-<p>OKX spot costs 0.08% maker and 0.10% taker, and at those fees the backtest halves. The USDT perpetual at leverage 1 costs 0.02% and 0.05%. After funding, measured with Binance's funding as a proxy over 2021-2026, it still beats spot on all 15 symbols: BTC +174% against +160%. Leverage 1 is allowed by the API. <span class="open">your call</span></p>
+<details class="hint"><summary>Why the X-Perp, and what it is</summary>
+<p>OKX spot costs 0.08% maker and 0.10% taker, and at those fees the backtest halves. A perpetual at leverage 1 costs 0.02% and 0.05%. The EEA account does not offer the USDT perpetual (<code>BTC-USDT-SWAP</code>), so the bot trades OKX's <b>X-Perp</b>: <code>BTC-USD_UM_XPERP-310404</code>, a perpetual-style future settled in USD (USDC), 1 contract = 0.0001 BTC, expiring in April 2031 with a successor contract. Fees 0.02% / 0.05%, as read on OKX's page. Funding is paid every 8 hours: the last 100 payments averaged +0.0049%, about 0.015% a day for a long while in position. The backtest's funding was Binance's, a proxy to check against this one.</p>
 </details>
 </div></section>
 
 <section id="plan" class="band plane"><div class="wrap">
 <h2>Plan: parity first, money last</h2>
 <div class="steps">
-<div><b>0 · Decisions</b><small>spot or perpetual, asset, capital</small></div>
+<div><b>0 · Decisions</b><small>X-Perp, sub-account and key: done. Capital: open</small></div>
 <div><b>1 · Parity</b><small>the strategy step replays the store and matches every backtest trade</small></div>
 <div><b>2 · OKX candles</b><small>the backtest on OKX's data and fees, beside Binance's</small></div>
 <div><b>3 · Dry run</b><small>on Render, <code>TRADING_ENABLED=0</code>, a week of logged decisions</small></div>
@@ -562,10 +594,11 @@ footer{font-size:14px;color:var(--mute)}
 </div>
 <h3>Still open</h3>
 <ul>
-<li><span class="open">open</span> how the strategy step rebuilds its state every cycle: the position from the wallet, the disarm from the candles (at most 1.6 days back), an exit already in this candle;</li>
-<li><span class="open">open</span> spot or the perpetual at leverage 1, which asset, how much capital;</li>
+<li><span class="open">open</span> how much capital, on how many accounts;</li>
+<li><span class="open">to test</span> whether the API key needs USD and USDC besides BTC: one order far from the price, then cancelled;</li>
+<li><span class="open">to check</span> the backtest with the X-Perp's own funding instead of Binance's;</li>
 <li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>
-<li><span class="open">later</span> restarting a bot that died or hangs.</li>
+<li><span class="open">later</span> restarting a bot that died or hangs; Telegram alerts.</li>
 </ul>
 <details class="hint"><summary>What the real book can change against the backtest</summary>
 <p>The backtest fills on a touch of the band. A real order waits in a queue and fills for sure only when the price trades through it. Requiring the price to pass the band by 1 bp takes BTC's whole-store result from +2,892% to +2,725%, by 2 bp to +2,502%. One tick on BTC is about 0.01 bp, so the 1-bp row is already conservative; the demo phase measures the real fill rate.</p>
@@ -580,9 +613,10 @@ footer{font-size:14px;color:var(--mute)}
 <dt><code>clOrdId</code></dt><dd>the bot's own id for each order; its prefix tells the bot's orders from yours.</dd>
 <dt>Confirmed candle</dt><dd>a candle OKX marks as closed (<code>confirm = 1</code>); only these decide.</dd>
 <dt>Disarm</dt><dd>after a close under KAMA − 6·ATR no entry is taken until a candle's high reaches the last closed KAMA.</dd>
-<dt>Funding</dt><dd>the periodic payment between longs and shorts on a perpetual, every 8 hours on BTC-USDT-SWAP.</dd>
+<dt>Funding</dt><dd>the periodic payment between longs and shorts on a perpetual, every 8 hours on the BTC X-Perp.</dd>
 <dt>G</dt><dd>the bear gate: entries only while BTC's daily close is above its 100-day mean.</dd>
 <dt>Perpetual</dt><dd>a futures contract with no expiry; at leverage 1 it holds the same exposure as owning the coin.</dd>
+<dt>X-Perp</dt><dd>OKX's perpetual-style future for EEA accounts: funding like a perpetual, but a far expiry (about five years) and a successor contract; settled in USD (USDC).</dd>
 <dt>Reconcile</dt><dd>compare the orders that should rest with those that do, and place, amend or cancel the difference.</dd>
 <dt>Sub-account</dt><dd>a separate OKX account under yours, holding only the bot's capital.</dd>
 <dt>Turtle</dt><dd>a daily trend flag on BTC, on at a 20-day closing high and off at a 10-day closing low; while on, the take profit is suspended.</dd>
