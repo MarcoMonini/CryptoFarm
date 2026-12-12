@@ -442,7 +442,10 @@ leverage 1, trade-only key).
 
 ## 4. Open decisions for the user
 
-1. **Spot or the USDT perpetual at leverage 1.** The measurement favours the perpetual even after
+1. ~~Spot or the USDT perpetual at leverage 1~~: decided by the account, **the X-Perp
+   `BTC-USD_UM_XPERP-310404` at leverage 1** (user, 2026-12-12): the EEA account does not offer
+   `BTC-USDT-SWAP`. The rest of this item is kept as it was written.
+   **Spot or the USDT perpetual at leverage 1.** The measurement favours the perpetual even after
    funding (§2.2), and the API supports it at leverage 1 (§6.1). What is left to check is the account:
    Futures mode set once on the website, KYC level 2, and for an EEA account the permission to trade
    derivatives.
@@ -459,8 +462,12 @@ leverage 1, trade-only key).
 ("perpetual-style futures"), linear, settled in USD (USDC), `ctVal` 0.0001 BTC, `lotSz` 1, `tickSz`
 0.1, listed 2026-03-30, expiring 2031-04-04, with funding "at varying intervals depending on trading
 pair" and a successor contract at expiry (OKX's EEA expiry-futures agreement). Its 15m candles are
-served by the same public endpoint. Whether the account can trade `BTC-USDT-SWAP` at all is **to check
-in the app**: if it cannot, the bot's instrument is the X-Perp, and §2.2's funding proxy (Binance's
+served by the same public endpoint. **The account cannot trade `BTC-USDT-SWAP`** (user, 2026-12-12), so
+the bot's instrument is the X-Perp: the sub-account's margin is a USD-equivalent coin (USDC), not USDT,
+and in the API key's markets it is **Expiry** (an X-Perp is a FUTURES instrument). Its funding is paid
+every 8 hours: the last 100 payments (from 2026-11-09) average +0.0049% each, i.e. a long pays about
+0.015% a day. The daily G and Turtle keep reading `BTC-USDT` `1Dutc`, which the EEA host serves as public
+data. And §2.2's funding proxy (Binance's
 USDT perpetual) needs checking against it. The fees are 0.02% maker / 0.05% taker, as the user read
 them on OKX's page (confirmed 2026-12-12). The design does not change: an X-Perp is ordered,
 read and closed through the same endpoints.
