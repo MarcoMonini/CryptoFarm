@@ -90,3 +90,12 @@ def test_public_requests_are_not_signed() -> None:
     ok, viste = _client(lambda r: httpx.Response(200, json={"code": "0", "data": [["1", "2"]]}), chiave=None)
     ok.candele("BTC-USDT", "1Dutc", 300)
     assert "OK-ACCESS-KEY" not in viste[-1].headers and viste[-1].url.params["bar"] == "1Dutc"
+
+
+def test_python_okx_has_no_loguru_sink_left() -> None:
+    """Its helpers print the whole signed header (key, passphrase) with their default debug=True."""
+    from loguru import logger
+    from okx import utils
+
+    utils.get_header("KEY", b"SIG", "ts", "PASSPHRASE", "0")  # the default debug=True
+    assert logger._core.handlers == {}

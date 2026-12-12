@@ -18,6 +18,7 @@ Loggers are named by what they speak for: `okxbot.ciclo`, `okxbot.asset.<instId>
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import sys
@@ -43,7 +44,10 @@ def configura(livello: str = "INFO") -> None:
     gestore = logging.StreamHandler(sys.stdout)
     gestore.setFormatter(_FormatoUtc("%(asctime)s %(levelname)-7s %(name)s | %(message)s"))
     radice.addHandler(gestore)
-    # python-okx logs through loguru only with debug=True, which the bot never sets.
+    # Third-party loggers stay at WARNING whatever the root says: urllib3 logs each request's path at DEBUG,
+    # and Telegram's path carries the bot token. (python-okx's loguru sink is removed in `okx.py`.)
+    for nome in ("urllib3", "httpx", "httpcore", "hpack"):
+        logging.getLogger(nome).setLevel(logging.WARNING)
 
 
 def logger(nome: str) -> logging.Logger:
@@ -56,7 +60,11 @@ def _valore(v) -> str:
     if isinstance(v, float):
         return "nan" if math.isnan(v) else f"{v:.10g}"
     s = str(v)
-    return f'"{s}"' if (" " in s or not s) else s
+    if s and s.isprintable() and not any(c in s for c in ' "\\='):
+        return s
+    # Quoted and escaped: a quote or a newline inside a value (an OKX message, a Telegram text) must not be
+    # able to close the field or forge a line of its own.
+    return json.dumps(s, ensure_ascii=False).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
 def kv(evento: str, **campi) -> str:
@@ -64,9 +72,14 @@ def kv(evento: str, **campi) -> str:
     return " ".join([evento, *(f"{k}={_valore(v)}" for k, v in campi.items() if v is not None)])
 
 
+_DECODIFICA = json.JSONDecoder()
+
+
 def leggi_kv(riga: str) -> tuple[str, dict[str, str]]:
     """The inverse of `kv` on the message part of a line: what the daily replay and the tests read back."""
-    messaggio = riga.split(" | ", 1)[-1]
+    # A whole line starts with "time level logger | "; a bare message may carry " | " inside a quoted value.
+    prima, sep, dopo = riga.partition(" | ")
+    messaggio = dopo if sep and not any(c in prima for c in '"=') else riga
     evento, _, resto = messaggio.partition(" ")
     campi: dict[str, str] = {}
     i = 0
@@ -78,9 +91,7 @@ def leggi_kv(riga: str) -> tuple[str, dict[str, str]]:
         chiave = resto[i:chiave_fine]
         j = chiave_fine + 1
         if j < len(resto) and resto[j] == '"':
-            fine = resto.index('"', j + 1)
-            campi[chiave] = resto[j + 1 : fine]
-            i = fine + 1
+            campi[chiave], i = _DECODIFICA.raw_decode(resto, j)
         else:
             fine = resto.find(" ", j)
             fine = len(resto) if fine < 0 else fine

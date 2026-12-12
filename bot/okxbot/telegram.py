@@ -8,6 +8,15 @@ Commands are read once per cycle with `getUpdates` (timeout 0); every call has a
 seconds and a failure is logged once, never raised: Telegram never stops trading. Nothing logged here
 carries the token (it is in the URL, so request errors are logged by their type only).
 
+Security, since these commands can pause and flatten (never withdraw):
+- a chat is authorised by its id. **A group's id authorises every member of the group**: give
+  `TELEGRAM_CHAT_ID` a private chat unless that is wanted;
+- **a command older than `ETA_MAX_S` is not obeyed**: at start `getUpdates` returns what was sent while the
+  bot was down, and a `/flat confirm` or a `/resume` from hours ago must not act now;
+- any chat can write to the bot: an unknown one is logged at INFO the first time, then at DEBUG, so a stranger
+  cannot flood the log; it gets no answer;
+- replies are plain text (no `parse_mode`), so nothing in them is interpreted as markup.
+
 | command | effect |
 |---|---|
 | `/status [USERn]` | the users' state; reads only |
@@ -18,6 +27,8 @@ carries the token (it is in the URL, so request errors are logged by their type 
 
 from __future__ import annotations
 
+import time
+
 import requests
 
 from okxbot.registro import kv, logger
@@ -25,13 +36,15 @@ from okxbot.registro import kv, logger
 API = "https://api.telegram.org/bot{token}/{metodo}"
 TIMEOUT_S = 3
 LUNGHEZZA_MAX = 4000  # Telegram refuses a message over 4,096 characters
+ETA_MAX_S = 120  # a command older than this is not obeyed
+CHAT_RICORDATE = 1000
 AIUTO = "commands: /status [USERn] · /pause [USERn] · /resume [USERn] · /flat [USERn] confirm"
 
 _log = logger("telegram")
 
 
 class Telegram:
-    def __init__(self, cfg, bot, sessione=None):
+    def __init__(self, cfg, bot, sessione=None, ora=time.time):
         self.token = cfg.telegram_token
         self.chat_tutti = str(cfg.telegram_chat_id)
         self.chat_utenti: dict[str, list[str]] = {}
@@ -43,6 +56,8 @@ class Telegram:
         self.sessione = sessione or requests.Session()
         self.offset: int | None = None
         self._giu = False
+        self.ora = ora
+        self._estranee: set[str] = set()
 
     def collega(self) -> None:
         self.bot.notifica = self.notifica
@@ -93,10 +108,19 @@ class Telegram:
             elif chat in self.chat_utenti:
                 permessi = self.chat_utenti[chat]
             else:
-                _log.info(kv("chat_ignorata", chat=chat, testo=testo[:40]))
+                (_log.debug if chat in self._estranee else _log.info)(kv("chat_ignorata", chat=chat, testo=testo[:40]))
+                if len(self._estranee) >= CHAT_RICORDATE:
+                    self._estranee.clear()
+                self._estranee.add(chat)
                 continue
-            if testo.startswith("/"):
-                self._scrivi(chat, self.comando(testo, permessi))
+            if not testo.startswith("/"):
+                continue
+            eta = self.ora() - float(messaggio.get("date") or 0)
+            if not eta <= ETA_MAX_S:
+                _log.info(kv("comando_scaduto", chat=chat, testo=testo[:40], eta_s=int(eta)))
+                self._scrivi(chat, f"not obeyed: «{testo[:40]}» was sent {int(eta)} s ago. Send it again")
+                continue
+            self._scrivi(chat, self.comando(testo, permessi))
 
     def comando(self, testo: str, permessi: list[str]) -> str:
         parole = testo.split()

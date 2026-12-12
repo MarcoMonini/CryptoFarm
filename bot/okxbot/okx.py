@@ -24,10 +24,16 @@ import json
 import time
 
 import httpx
+from loguru import logger as _loguru
 from okx import utils as okx_utils
 from okx.okxclient import OkxClient
 
 from okxbot.registro import kv, logger
+
+# python-okx writes the whole signed header (key, signature, passphrase) to loguru's stderr sink whenever a
+# helper runs with its default `debug=True`. The bot always passes False; with no sink left, a future call
+# that forgets cannot print a secret either.
+_loguru.remove()
 
 TRANSITORIO = "transitorio"
 PERMANENTE = "permanente"

@@ -53,17 +53,20 @@ class BotFinto:
         self.chiamate.append(("azzera", u))
 
 
+ORA = 1_800_000_000.0
+
+
 def telegram(sessione):
     us = (
         Utente(n=1, slot="ASSET1", inst_id=INST, max_notional=1, telegram_chat_id="111"),
         Utente(n=2, slot="ASSET1", inst_id=INST, max_notional=1),
     )
     cfg = Config(asset={"ASSET1": INST}, utenti=us, telegram_token="T0K", telegram_chat_id="999")
-    return Telegram(cfg, BotFinto(), sessione)
+    return Telegram(cfg, BotFinto(), sessione, ora=lambda: ORA)
 
 
-def messaggio(update_id, chat, testo):
-    return {"update_id": update_id, "message": {"chat": {"id": chat}, "text": testo}}
+def messaggio(update_id, chat, testo, eta_s=1):
+    return {"update_id": update_id, "message": {"chat": {"id": chat}, "text": testo, "date": int(ORA - eta_s)}}
 
 
 def test_only_the_configured_chats_command_and_a_user_chat_only_its_user(caplog) -> None:
@@ -131,3 +134,21 @@ def test_python_m_okxbot_without_network_fails_cleanly_and_stops_on_sigterm() ->
     assert "Traceback" not in uscita
     assert "avvio" in uscita and "sigterm" in uscita and "uscita" in uscita
     assert uscita.count("giornaliera") <= 2, "a problem repeated every cycle is said once"
+
+
+def test_a_command_sent_while_the_bot_was_down_is_not_obeyed() -> None:
+    s = Sessione([messaggio(1, 999, "/flat confirm", eta_s=3600), messaggio(2, 999, "/resume", eta_s=121)])
+    t = telegram(s)
+    t.leggi()
+    assert t.bot.chiamate == []
+    assert all("not obeyed" in testo for _, testo in s.inviati) and len(s.inviati) == 2
+
+
+def test_a_stranger_is_logged_once_at_info_and_never_answered(caplog) -> None:
+    caplog.set_level("DEBUG", logger="okxbot")
+    s = Sessione([messaggio(i, 555, "/flat confirm") for i in range(1, 6)])
+    t = telegram(s)
+    t.leggi()
+    righe = [r for r in caplog.records if "chat_ignorata" in r.getMessage()]
+    assert [r.levelname for r in righe] == ["INFO", "DEBUG", "DEBUG", "DEBUG", "DEBUG"]
+    assert s.inviati == [] and t.bot.chiamate == []

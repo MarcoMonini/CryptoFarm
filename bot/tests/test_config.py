@@ -77,3 +77,29 @@ def test_no_secret_in_repr() -> None:
     cfg = leggi({**BASE, **utente(7), "TELEGRAM_BOT_TOKEN": "tok-secret", "TELEGRAM_CHAT_ID": "1"})
     testo = repr(cfg)
     assert "k7" not in testo and "s7" not in testo and "f7" not in testo and "tok-secret" not in testo
+
+
+def test_an_infinite_cap_is_no_cap_and_is_refused() -> None:
+    for cattivo in ("inf", "Infinity", "nan", "-5", "1e400"):
+        cfg = leggi({**BASE, **utente(1, MAX_NOTIONAL=cattivo)})
+        assert cfg.utenti == () and cfg.esclusi[0][0] == "USER1", cattivo
+
+
+def test_a_user_number_that_would_not_fit_a_client_order_id_is_ignored() -> None:
+    cfg = leggi({**BASE, **utente(9999), **utente(12345)})
+    assert [u.nome for u in cfg.utenti] == ["USER9999"]
+
+
+def test_the_okx_host_must_be_okx_over_https() -> None:
+    for buono in ("https://eea.okx.com", "https://www.okx.com/", "https://my.okx.com", "http://127.0.0.1:9"):
+        assert leggi({"OKX_BASE_URL": buono}).url_base == buono.rstrip("/"), buono
+    for cattivo in (
+        "http://eea.okx.com",  # cleartext: the passphrase would travel unencrypted
+        "https://eea.okx.com.attacker.net",
+        "https://okx.com@attacker.net",
+        "https://attacker.net/eea.okx.com",
+        "https://eea.okx.com/api",
+        "ftp://eea.okx.com",
+    ):
+        cfg = leggi({"OKX_BASE_URL": cattivo})
+        assert cfg.url_base == URL_EEA and cfg.ripieghi[0].variabile == "OKX_BASE_URL", cattivo

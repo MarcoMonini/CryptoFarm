@@ -28,3 +28,19 @@ def test_levels(capsys) -> None:
     assert "okxbot.utente.USER1 |" in uscita
     configura("INFO")
     assert logging.getLogger("okxbot").level == logging.INFO
+
+
+def test_a_value_cannot_forge_a_line_or_a_field() -> None:
+    """An OKX message or a Telegram text with quotes and newlines stays inside its own field."""
+    cattivo = 'x" ok=1\n2026-12-12T00:00:00.000Z WARNING okxbot.ciclo | sigterm '
+    riga = kv("chat_ignorata", testo=cattivo, chat="555")
+    assert "\n" not in riga and " " not in riga
+    evento, campi = leggi_kv(riga)
+    assert evento == "chat_ignorata" and campi == {"testo": cattivo, "chat": "555"}
+    assert kv("e", a="b=c", vuoto="") == 'e a="b=c" vuoto=""'
+
+
+def test_third_party_loggers_never_print_request_paths() -> None:
+    configura("DEBUG")
+    assert all(logging.getLogger(n).getEffectiveLevel() >= logging.WARNING for n in ("urllib3", "httpx"))
+    configura("INFO")

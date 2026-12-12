@@ -10,8 +10,10 @@ Changing any of it is a redeploy.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 SLOT = ("ASSET1", "ASSET2", "ASSET3")
 URL_EEA = "https://eea.okx.com"  # EEA accounts are served here, not on www.okx.com (§6.1)
@@ -86,6 +88,22 @@ def _percento(env, nome: str, ripieghi: list) -> float:
     return valore
 
 
+def _url_okx(env, ripieghi: list) -> str:
+    """`OKX_BASE_URL`: an https host of okx.com, or plain http to this machine for tests. The signed
+    headers carry the key and the passphrase, so a typo must not send them anywhere else."""
+    letto = env.get("OKX_BASE_URL", "").strip()
+    if not letto:
+        return URL_EEA
+    u = urlsplit(letto)
+    host = (u.hostname or "").lower()
+    okx = u.scheme == "https" and (host == "okx.com" or host.endswith(".okx.com"))
+    locale = u.scheme == "http" and host in ("127.0.0.1", "localhost", "::1")
+    if (okx or locale) and not (u.path.strip("/") or u.query or u.username or u.password):
+        return letto.rstrip("/")
+    ripieghi.append(Ripiego("OKX_BASE_URL", letto, URL_EEA))
+    return URL_EEA
+
+
 def _vero(letto: str | None) -> bool:
     return (letto or "").strip().lower() in ("1", "true", "yes", "on")
 
@@ -96,7 +114,10 @@ def leggi(env) -> Config:
     slot_definiti = {s: env[s].strip() for s in SLOT if env.get(s, "").strip()}
 
     numeri = sorted(
-        int(m.group(1)) for k in env if (m := re.fullmatch(r"USER(\d+)_OKX_API_KEY", k)) and int(m.group(1)) > 0
+        # Up to 4 digits: the number is in every clOrdId, which OKX caps at 32 characters.
+        int(m.group(1))
+        for k in env
+        if (m := re.fullmatch(r"USER(\d{1,4})_OKX_API_KEY", k)) and int(m.group(1)) > 0
     )
     utenti: list[Utente] = []
     for n in numeri:
@@ -117,7 +138,7 @@ def leggi(env) -> Config:
             cap = float(env.get(p + "MAX_NOTIONAL", "").strip())
         except ValueError:
             cap = float("nan")
-        if not cap > 0:  # the hard cap has no default: without it the user does not trade
+        if not (math.isfinite(cap) and cap > 0):  # no default, and "inf" would be no cap at all
             esclusi.append((nome, f"{p}MAX_NOTIONAL must be a positive number of USD"))
             continue
         utenti.append(
@@ -146,7 +167,7 @@ def leggi(env) -> Config:
         trading_abilitato=_vero(env.get("TRADING_ENABLED")),
         ciclo_secondi=_intero(env, "CYCLE_SECONDS", 10, 1, 120, ripieghi),
         livello_log=livello,
-        url_base=env.get("OKX_BASE_URL", "").strip() or URL_EEA,
+        url_base=_url_okx(env, ripieghi),
         telegram_token=token,
         telegram_chat_id=env.get("TELEGRAM_CHAT_ID", "").strip() or None,
         ripieghi=tuple(ripieghi),
