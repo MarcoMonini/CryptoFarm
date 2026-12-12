@@ -413,7 +413,8 @@ There is no `OKX_DEMO`: the demo phase was dropped (user, 2026-12-12; §5).
   `USER<n>_OKX_API_KEY`, `_OKX_SECRET_KEY`, `_OKX_PASSPHRASE`, `_ASSET`, `_MAX_NOTIONAL` and optionally
   `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `TRADING_ENABLED`,
   `CYCLE_SECONDS` (default 10, §3.2), `LOG_LEVEL` (default `INFO`, §3.5); and, only if Telegram is wanted,
-  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9).
+  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9). `OKX_BASE_URL` (default `https://eea.okx.com`)
+  points the client at the host the account belongs to; `bot/.env.example` lists every variable.
 
 ### 3.7 The client library
 
@@ -651,6 +652,34 @@ tests/test_bot_parity.py   in the project: passo replayed over the store against
 A separate repository is the alternative: its own history and CI, and nothing of the research in the
 bot's clone. It costs the parity test, which would have to fetch a pinned `cryptofarm` and the store,
 or be given up. The build time is the same either way, because it is set by the image.
+
+### 3.11 What was built (2026-12-12)
+
+The bot exists in `bot/` (`bot/README.md` lists its files): everything up to the live money is built and
+tested against an in-memory exchange (`bot/tests/fake_okx.py`); nothing is deployed. What the build
+decided that the sections above leave open:
+
+- **the action cap** is 10 post-only placements and amends a minute per user. Reduce-only market orders
+  (the stop, the short close, `/flat`) and cancels do not count: a stop re-sent during a crash must never
+  be what the cap stops. Hitting it stops the user until `/resume` or a restart;
+- **the take profit covers the whole position**, resized as a partly filled buy grows it. A resting order
+  is compared by its unfilled rest, and an amend asks for the rest plus what already filled, because
+  OKX's `newSz` is the order's new total;
+- **a missed stop is sold late only if the close under the stop came after the position opened**
+  (`cTime`): a buy made by hand after that close is managed, not sold;
+- **the daily replay line** compares the arm, G and the Turtle exactly and the bands to 1 bp: the replay's
+  memory starts a day later than the one the live close saw, and the KAMA's seed fades slowly when the
+  efficiency ratio is low (7e-6 on a pure sine). A wrong formula moves them by percent;
+- **on Render** the worker deploys by hand only (`autoDeployTrigger: off`), and every variable is
+  `sync: false`, so a Blueprint sync never overwrites the dashboard: `TRADING_ENABLED` unset is the dry
+  run, and `USER<n>_MAX_NOTIONAL` has no default at all;
+- **OKX's history of the X-Perp starts on 2026-04-01 04:45**, not on the 2026-03-30 listing:
+  `scripts/okx_candles.py` downloaded 24,538 15m candles to 2026-12-12 with no hole, and BTC-USDT `1Dutc`
+  from 2018-01-11. The funding history served is three months (286 rates from 2026-09-08).
+
+Still open: the batch backtest on OKX's candles (phase 2, `tasks/todo.md` T5), the first build of the
+image (by the CI; there is no Docker on the development machine), the dry week on Render, and the one
+post-only test order per asset before `TRADING_ENABLED=1`.
 
 ## 4. Open decisions for the user
 

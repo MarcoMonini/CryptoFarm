@@ -3,6 +3,19 @@
 Plan and decisions: `tasks/plan.md`. Specification: `.claude/docs/live-bot-okx.md` (sections cited as §).
 Commands assume the repository root and `.venv312` with `pip install -e ./bot` added to the usual extras.
 
+## Status (2026-12-12)
+
+| task | state |
+|---|---|
+| T1-T3 indicators, step, parity | done: every trade of the store matches the trade book |
+| T4 OKX candle history | done: `scripts/okx_candles.py`; a real run gave the BTC X-Perp from 2026-04-01 04:45, 24,538 candles, no hole |
+| T5 batch backtest on OKX candles | **open**: needs the user to read it (Checkpoint 2) |
+| T6-T13 config, client, candles, account, start-up checks, orders, cycle, entry point | done, against the fake exchange |
+| T14 image, Render worker, CI | done in the repository; the image is built by the CI only (no Docker on the dev machine); the worker is not deployed |
+| T15 daily replay line, funding log | done |
+| T16-T18 sending, events seam, Telegram | done, against the fake exchange; the manual post-only test order per asset is **open** |
+| T19-T20 small capital, normal capital | **open**: live money, the user's |
+
 Common verification for every task, not repeated below:
 - `.venv312/bin/python -m pytest` (the project's suite) stays green;
 - `.venv312/bin/python -m pytest bot/tests` green once `bot/` exists;

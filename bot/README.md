@@ -7,13 +7,61 @@ This is its own package (`okxbot`) with its own image. It never imports `cryptof
 written again in `okxbot/passo.py`, and `tests/test_bot_parity.py` in the project's suite replays them
 over the candle store against the backtest's trade book.
 
+## Running it
+
+```bash
+pip install -e ./bot                                   # from the repository root
+.venv312/bin/python -m pytest bot/tests                # no store, no network
+cd bot && ../.venv312/bin/python -m okxbot             # reads the environment: see .env.example
+docker build -t okxbot bot && docker run --rm --env-file bot/.env okxbot
+```
+
+With `TRADING_ENABLED` unset or `0` it is the **dry run**: candles, account, checks and decisions run
+in full, and every order it would send is logged as `ordine_simulato`; nothing reaches the exchange.
+A new instance sends nothing for 2 minutes (Render overlaps the old and the new worker on a deploy),
+and SIGTERM stops every further order. Resting orders stay on the book; Cancel All After takes the
+buys off two minutes after the last cycle that renewed it.
+
+The variables are listed, with their defaults, in `.env.example`. A user without `USER<n>_MAX_NOTIONAL`
+does not trade; a value that is not valid falls back to its default and is said aloud at start.
+
+## Files
+
 | file | what it holds |
 |---|---|
 | `pyproject.toml` | the package: `ta` 0.11 (the backtest's indicators), `python-okx`, `pandas`, `numpy`, `requests` |
+| `Dockerfile`, `.dockerignore` | `python:3.12-slim` with the package only, run as a non-root user |
+| `.env.example` | every variable the bot reads |
 | `okxbot/indicatori.py` | KAMA, ATR, the bands, the stop level, G and the Turtle, equal to the backtest's |
 | `okxbot/passo.py` | the strategy step: the only place the rules live |
 | `okxbot/replay.py` | `passo` replayed over candles with the fills simulated on them |
-| `tests/` | the bot's own tests: no store, no network |
+| `okxbot/registro.py` | the log: three levels, one `key=value` line per event, readable back |
+| `okxbot/config.py` | the environment read once at start: assets, users, fallbacks |
+| `okxbot/okx.py` | the OKX v5 client: every answer checked, every error classified (transient, permanent, rejected) |
+| `okxbot/candele.py` | the 15m and `1Dutc` series in memory, reloaded whole when stale or holed |
+| `okxbot/conto.py` | one user's account every cycle: balance, position, open orders, order history |
+| `okxbot/avvio.py` | the start-up checks that take an asset down or refuse a user |
+| `okxbot/ordini.py` | the orders that should rest, the diff against the resting ones, the gates before each order |
+| `okxbot/invio.py` | sending one user's orders, each read back; the action cap |
+| `okxbot/eventi.py` | the seam for a notifier, and alarms sent once until they change or clear |
+| `okxbot/ciclo.py` | the bot: the cycle, assets, users, `/status`, the daily replay line |
+| `okxbot/telegram.py` | optional: notifications and `/status` `/pause` `/resume` `/flat`; loaded only by `__main__` |
+| `okxbot/__main__.py` | `python -m okxbot`: the environment, Telegram if configured, SIGTERM |
+| `tests/` | the bot's own tests, against `tests/fake_okx.py`, an in-memory exchange |
 
-Install for development: `pip install -e ./bot` from the repository root, then
-`.venv312/bin/python -m pytest bot/tests`.
+## Reading the log
+
+`LOG_LEVEL` picks how much it says (`okxbot/registro.py` has the full list):
+
+- **WARNING** — only what needs a person: a refused user, an asset down, BTC's daily series unreadable,
+  a blocked or rejected order, a permanent error, the action cap, a fallback, an exception;
+- **INFO** (default) — what the bot does: one `barra` line per 15m close per asset (candle, KAMA, bands,
+  stop level, G, Turtle, arm, and what it would do flat and in position), one `utente_barra` line per user
+  (equity, position, state, the orders it wants), every order placed, amended, cancelled or simulated,
+  every fill (`eseguito`, the bot's or by hand), every switch of G, the Turtle or the arm, the daily
+  `replay_giornaliero` / `replay_utente` lines and the funding payments;
+- **DEBUG** — every cycle in full: each request with its timing, the account snapshot, the desired orders
+  against the resting ones even when nothing changes.
+
+Loggers are named by what they speak for: `okxbot.ciclo`, `okxbot.asset.<instId>`,
+`okxbot.utente.USER<n>`, `okxbot.okx`, `okxbot.telegram`. A line reads back with `registro.leggi_kv`.
