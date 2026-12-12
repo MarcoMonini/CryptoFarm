@@ -141,7 +141,8 @@ def test_a_stop_at_this_close_after_a_manual_buy_still_gets_the_target() -> None
 def test_a_partly_filled_buy_keeps_its_rest_until_the_close() -> None:
     parziale = ordine(COMPRA_BANDA, sz=10.0, riempito=4.0, stato="partially_filled")
     v, _ = voluti(mercato(), snap(pos=4.0, aperti=[parziale]), S, U, 1, PREF)
-    assert [(x.ruolo, x.sz) for x in v] == [(COMPRA_BANDA, 10.0), (PRESA_PROFITTO, 4.0)]
+    assert [(x.ruolo, x.sz) for x in v] == [(COMPRA_BANDA, 6.0), (PRESA_PROFITTO, 4.0)]
+    assert [o.tipo for o in riconcilia(v, [parziale], PREF, S)] == ["piazza"]  # the TP; the buy is left alone
     # At the next close the band moved: the rest is no longer wanted and goes.
     altrove = mercato(barra=Barra(T, 100_500.0, 100_000.0, 100_000.0, 100_000.0, 96_000.0, 103_000.0, 82_000.0))
     assert [x.ruolo for x in voluti(altrove, snap(pos=4.0, aperti=[parziale]), S, U, 1, PREF)[0]] == [PRESA_PROFITTO]
@@ -216,3 +217,11 @@ def test_order_ids_and_number_formats() -> None:
     cl = id_ordine(prefisso(123), "b", T, 7)
     assert re.fullmatch(r"[A-Za-z0-9]{1,32}", cl) and cl == "cfb123ub261212150007"
     assert formato(97_000.0, 0.1) == "97000.0" and formato(51.0, 1.0) == "51" and formato(0.25, 0.01) == "0.25"
+
+
+def test_an_amend_asks_for_the_rest_plus_what_already_filled() -> None:
+    tp = ordine(PRESA_PROFITTO, lato="sell", prezzo=103_000.0, sz=10.0, riempito=3.0, stato="partially_filled")
+    voluto = Voluto(PRESA_PROFITTO, "sell", "post_only", 7.0, 103_000.0, True, "")
+    assert riconcilia([voluto], [tp], PREF, S) == []  # 7 still rest: nothing to change
+    ops = riconcilia([Voluto(PRESA_PROFITTO, "sell", "post_only", 9.0, 103_000.0, True, "")], [tp], PREF, S)
+    assert [(o.tipo, o.voluto.sz, o.motivo) for o in ops] == [("modifica", 12.0, "new size")]

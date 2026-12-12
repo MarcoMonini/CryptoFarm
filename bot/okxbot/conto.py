@@ -66,6 +66,7 @@ class Ordine:
     solo_riduzione: bool
     tag: str
     creato_ms: int | None
+    prezzo_medio: float = float("nan")  # the average fill price
 
     @classmethod
     def da_okx(cls, d: dict) -> Ordine:
@@ -83,6 +84,7 @@ class Ordine:
             solo_riduzione=str(d.get("reduceOnly", "")).lower() == "true",
             tag=str(d.get("tag", "")),
             creato_ms=_i(d.get("cTime")),
+            prezzo_medio=_f(d.get("avgPx"), float("nan")),
         )
 
     def ruolo(self, pref: str) -> str | None:
@@ -120,6 +122,7 @@ class Conto:
         self.client, self.inst_id, self.valuta, self.nome = client, inst_id, valuta, nome
         self.inst_type = tipo_strumento(inst_id)
         self.storico: list[Ordine] = []  # newest first
+        self.nuovi: list[Ordine] = []  # the orders completed since the previous read, oldest first
         self._caricato = False
         self._log = logger(f"utente.{nome}")
 
@@ -186,6 +189,7 @@ class Conto:
             after = pagina[-1]["ordId"]
 
     def _aggiorna_storico(self, ora_ms: int) -> None:
+        self.nuovi = []
         if not self._caricato:
             tutti = self._tutte_le_pagine(lambda after: self.client.archivio_ordini(self.inst_type, after=after))
             propri = [o for o in tutti if o.inst_id == self.inst_id]
@@ -208,6 +212,7 @@ class Conto:
         estranei = [o for o in nuovi if o.inst_id != self.inst_id]
         if estranei:
             raise ErroreConto(f"a new order on another instrument: {estranei[0].inst_id}")
+        self.nuovi = sorted(nuovi, key=lambda o: int(o.ord_id or 0))
         if nuovi:
             self.storico = sorted([*nuovi, *self.storico], key=lambda o: int(o.ord_id or 0), reverse=True)
             self.storico = [o for o in self.storico if (o.creato_ms or ora_ms) >= ora_ms - TRE_MESI_MS]

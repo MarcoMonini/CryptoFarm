@@ -42,6 +42,7 @@ class Serie:
         self.righe, self.minimo = righe, minimo
         self.confermate = pd.DataFrame(columns=["Open", "High", "Low", "Close"], dtype=float)
         self.in_formazione: pd.Series | None = None
+        self.ricariche = 0  # how many times the series was loaded whole
         self._log = logger(f"asset.{inst_id}")
 
     @classmethod
@@ -113,6 +114,7 @@ class Serie:
             if len(righe) < min(PAGINA, self.righe):
                 break
         confermate, formazione = _righe([r for p in pagine for r in p])
+        self.ricariche += 1
         self.confermate = confermate.iloc[-(self.righe - 1) :]
         self.in_formazione = formazione
         if not self.confermate.empty:

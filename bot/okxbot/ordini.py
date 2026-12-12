@@ -171,7 +171,15 @@ def voluti(
             # The unfilled rest of this bar's buy waits for the close; at the close the band moves and it goes.
             if o.ruolo(pref) == COMPRA_BANDA and o.riempito > 0 and px_b is not None and o.prezzo == px_b:
                 out.append(
-                    Voluto(COMPRA_BANDA, "buy", "post_only", o.sz, o.prezzo, False, "rest of a partly filled buy")
+                    Voluto(
+                        COMPRA_BANDA,
+                        "buy",
+                        "post_only",
+                        o.sz - o.riempito,
+                        o.prezzo,
+                        False,
+                        "rest of a partly filled buy",
+                    )
                 )
         # The stop is the wallet's rule (`stop_mancato` knows when the position opened), so `passo` is
         # asked only what rests while in position: the bar with its stop level blanked.
@@ -209,7 +217,7 @@ def voluti(
         return [], "flat, an exit in this candle: no buy until the next"
     px = prezzo_acquisto(m, s)
     esistente = next((o for o in propri if o.ruolo(pref) == COMPRA_BANDA and o.prezzo == px), None)
-    sz = esistente.sz if esistente is not None else dimensiona(snap, px, s, u, leva)
+    sz = esistente.sz - esistente.riempito if esistente is not None else dimensiona(snap, px, s, u, leva)
     if sz < s.min_sz:
         return [], f"flat, a buy of {sz:g} contracts is under minSz {s.min_sz:g}: none placed"
     return [
@@ -221,7 +229,11 @@ def voluti(
 
 
 def riconcilia(desiderati: list[Voluto], propri: list[Ordine], pref: str, s: Strumento) -> list[Operazione]:
-    """Desired against the bot's own resting orders: cancels first, then amends and placements."""
+    """Desired against the bot's own resting orders: cancels first, then amends and placements.
+
+    A desired size is what should still rest; a resting order's is compared by its unfilled rest. OKX's
+    `newSz` is the order's new total, filled part included, so an amend asks for the rest plus the fill.
+    """
     ops: list[Operazione] = []
     if any(v.tipo == "market" for v in desiderati):
         # Every own order goes before a market order: the stop "cancels the resting orders and sells".
@@ -244,10 +256,14 @@ def riconcilia(desiderati: list[Voluto], propri: list[Ordine], pref: str, s: Str
             continue
         o = ordini[0]
         stesso_prezzo = abs(o.prezzo - v.prezzo) < s.tick_sz / 2
-        if not stesso_prezzo or abs(o.sz - v.sz) >= s.lot_sz / 2:
+        if not stesso_prezzo or abs((o.sz - o.riempito) - v.sz) >= s.lot_sz / 2:
             ops.append(
                 Operazione(
-                    "modifica", v.ruolo, voluto=v, ordine=o, motivo="new band" if not stesso_prezzo else "new size"
+                    "modifica",
+                    v.ruolo,
+                    voluto=replace(v, sz=v.sz + o.riempito),
+                    ordine=o,
+                    motivo="new band" if not stesso_prezzo else "new size",
                 )
             )
     return ops

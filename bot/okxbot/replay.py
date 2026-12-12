@@ -46,9 +46,10 @@ class Decisione:
 
 def barre(frame: pd.DataFrame) -> list[Barra]:
     """The frame's rows as `Barra`, the frame carrying the columns of `indicatori.bande`."""
-    kama = frame["KAMA"].to_numpy(float)
-    precedente = np.r_[np.nan, kama[:-1]]
-    colonne = [frame[c].to_numpy(float) for c in ("High", "Close", "Lower_Band", "Upper_Band", "Livello_stop")]
+    # Python floats, not numpy's: they reach the log lines and the decimal rounding of order prices.
+    kama = frame["KAMA"].to_numpy(float).tolist()
+    precedente = [math.nan, *kama[:-1]]
+    colonne = [frame[c].to_numpy(float).tolist() for c in ("High", "Close", "Lower_Band", "Upper_Band", "Livello_stop")]
     return [
         Barra(t, alto, chiusura, k, kp, inf, sup, stop)
         for t, alto, chiusura, k, kp, inf, sup, stop in zip(frame.index, *colonne[:2], kama, precedente, *colonne[2:])
