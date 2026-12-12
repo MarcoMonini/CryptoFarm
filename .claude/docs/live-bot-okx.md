@@ -411,10 +411,11 @@ Two choices:
 - OKX's own `python-okx` follows the v5 API one to one.
 
 Either is one dependency. **ccxt** was the default here, because Binance and OKX already appear in this
-project. **Revisited with the small image** (§3.10, 2026-12-12): ccxt carries every exchange it supports,
-and the bot needs a handful of OKX endpoints. Signing an OKX request is an HMAC-SHA256 of
-`timestamp + method + path + body`, a few lines over `requests`; that is the proposal, with
-`python-okx` as the fallback if the hand-written client grows. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
+project. **Decided with the separate image** (user, 2026-12-12; §3.10): **`python-okx`**, OKX's own
+client (0.4.5, updated 2026-11-18). It follows the v5 endpoints one to one, which is what the X-Perp, Cancel
+All After and the order history need, and it is light (`httpx`, `requests`, `websockets`, `loguru`). ccxt
+carries every exchange it supports and the bot needs one. The client must point at the EEA host the
+account belongs to (`my.okx.com` / `eea.okx.com`): to check in phase 3. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
 six requests every 10 seconds, few of them orders, is far from any limit.
 
 ### 3.8 N accounts, one signal (user, 2026-12-12)
@@ -486,18 +487,19 @@ Rules:
 The commands are a security surface: whoever holds the bot token or the phone can pause or flatten,
 never withdraw or move funds. The token is a Render secret like the OKX keys.
 
-### 3.10 Where the bot's code lives (proposal, 2026-12-12)
+### 3.10 Where the bot's code lives (user, 2026-12-12)
 
 The concern: a Render build of the whole project is slow. Measured on 2026-12-12, the slow part is not
 the repository but the image: the tracked files are 5 MB in 420 files (the `.git` history is 55 MB,
 and `.dockerignore` already keeps it out of the context), while the `web` image is about 700 MB because
 it carries Streamlit, pandas, pyarrow and the rest. The bot needs `requests` and `numpy`.
 
-**Proposal: the same repository, a separate package.**
+**Decided: the same repository, a separate package with its own image** (user, 2026-12-12). It takes the
+libraries it needs and nothing else; it never imports `cryptofarm`.
 
 ```
 bot/
-├── pyproject.toml     requests, numpy; nothing from cryptofarm
+├── pyproject.toml     python-okx, ta (with pandas, numpy); nothing from cryptofarm
 ├── Dockerfile         python:3.12-slim + the package; context = bot/
 ├── okxbot/            the core (cycle, passo, reconciler, gates, OKX client)
 │   └── telegram.py    the optional module (§3.9)
@@ -505,10 +507,18 @@ bot/
 tests/test_bot_parity.py   in the project: passo replayed over the store against trade_book.costruisci
 ```
 
-- **Fast builds**: the image is the slim base plus two libraries, built from a context of a few files.
-  Render's build filter and `autoDeployTrigger: off` keep a push to `main` from rebuilding it;
-- **no import from `src/cryptofarm` at run time.** The indicators the bot needs (KAMA, ATR, the bands,
-  the daily SMA and the Turtle) are reimplemented in numpy inside `okxbot`, and `ta` stays out;
+- **Libraries, not rewrites** (user, 2026-12-12): `ta` for KAMA and ATR, the same library and version
+  (0.11) the backtest's indicators come from, which makes parity easier rather than harder; `python-okx`
+  for the exchange (§3.7); pandas and numpy come with `ta`. The band arithmetic, the SMA100 and the Turtle
+  are a few lines of pandas;
+- **what stays out**: Streamlit, Plotly, pyarrow, scikit-learn, scipy, TensorFlow. Installed sizes in this
+  project's environment: pandas 70 MB, numpy 31 MB, ta 0.5 MB, the OKX client and its dependencies a few
+  MB, against pyarrow 126 MB, scipy 98 MB, Plotly 63 MB, scikit-learn 47 MB and Streamlit 30 MB. The bot's
+  image is the slim base plus about 110 MB, against about 700 MB for the page's;
+- **fast builds**: a context of a few files; Render's build filter and `autoDeployTrigger: off` keep a
+  push to `main` from rebuilding it;
+- **no import from `src/cryptofarm` at run time.** The rules are written again in `passo`, which is the
+  point of §3.1: one small function the parity test holds to the backtest;
 - **parity stays possible**: the project's test suite installs `bot/` and compares it with the
   backtest on the store. That test is why the bot is in this repository: in its own repository the
   bot would be a second implementation of the strategy with nothing to check it against.
@@ -535,7 +545,8 @@ or be given up. The build time is the same either way, because it is set by the 
 6. ~~One account or several~~: decided, N accounts on one signal (user, 2026-12-12; §3.8).
 7. ~~Telegram~~: decided, an optional module with notifications and `/status`, `/pause`, `/resume`,
    `/flat` (user, 2026-12-12; §3.9).
-8. **Where the code lives**: proposed, `bot/` in this repository with its own image (§3.10).
+8. ~~Where the code lives~~: decided, `bot/` in this repository with its own image, `ta` and `python-okx`
+   as libraries, no import of `cryptofarm` (user, 2026-12-12; §3.10).
 
 **The instrument for an EEA account (found 2026-12-12).** The user's OKX account offers
 "BTCUSD UM X-PERP", i.e. `BTC-USD_UM_XPERP-310404`: a FUTURES instrument with `ruleType = xperp`

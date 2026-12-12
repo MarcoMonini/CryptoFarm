@@ -578,11 +578,11 @@ footer{font-size:14px;color:var(--mute)}
 </dl>
 </div>
 </div>
-<h3>Where the code lives <span class="open">proposal</span></h3>
+<h3>Where the code lives (decided 2026-12-12)</h3>
 <div class="grid2">
 <div>
 <pre style="font-size:14px;background:var(--soft);padding:12px 14px;margin:6px 0 12px;line-height:1.5"><code style="background:none;padding:0">bot/
-├── pyproject.toml   requests, numpy
+├── pyproject.toml   python-okx, ta (pandas, numpy)
 ├── Dockerfile       python:3.12-slim, context bot/
 ├── okxbot/          cycle, passo, reconciler,
 │   │                gates, OKX client
@@ -591,7 +591,7 @@ footer{font-size:14px;color:var(--mute)}
 tests/test_bot_parity.py   in the project</code></pre>
 </div>
 <div>
-<p>A build is slow because of the <b>image</b>, not the repository: the tracked files are 5 MB, while the page's image is about 700 MB (Streamlit, pandas, pyarrow). The bot needs two libraries, so its image is small whichever repository it lives in.</p>
+<p>A build is slow because of the <b>image</b>, not the repository: the tracked files are 5 MB, while the page's image is about 700 MB (Streamlit, pandas, pyarrow). The bot takes only what it runs on: <code>ta</code> for KAMA and ATR (the backtest's own library), OKX's <code>python-okx</code> client, and pandas and numpy that come with <code>ta</code>. About 110 MB on the slim base; Streamlit, Plotly, pyarrow, scipy and scikit-learn stay out.</p>
 <p>It stays in this repository as a separate package that imports nothing from <code>cryptofarm</code> at run time, so the <b>parity test</b> can still replay it against the backtest on the store. A repository of its own would build no faster and would lose that test.</p>
 </div>
 </div>
@@ -668,7 +668,6 @@ tests/test_bot_parity.py   in the project</code></pre>
 <li><span class="open">to test</span> whether the API key needs USD and USDC besides BTC: one order far from the price, then cancelled;</li>
 <li><span class="open">to check</span> the backtest with the X-Perp's own funding instead of Binance's;</li>
 <li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>
-<li><span class="open">proposal</span> the bot as <code>bot/</code>, its own package and image in this repository;</li>
 <li><span class="open">later</span> restarting a bot that died or hangs.</li>
 </ul>
 <details class="hint"><summary>What the real book can change against the backtest</summary>

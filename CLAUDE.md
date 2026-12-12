@@ -161,8 +161,8 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   X-Perp is the instrument (margin USDC). §3.1: the state rebuilt every cycle (a missed stop executed late, a
   missed entry never recovered); Cancel All After at 120 s (OKX's maximum). §3.9: **Telegram is an optional
   module** — unset variables, plain bot; set, notifications and `/status` `/pause` `/resume` `/flat`.
-  §3.10 (proposal): the bot as `bot/`, its own package and slim image, no runtime import of `cryptofarm`, so
-  the parity test can stay in this repository.
+  §3.10 (decided): the bot as `bot/`, its own package and slim image with `ta` and `python-okx`, no runtime
+  import of `cryptofarm`, so the parity test can stay in this repository.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
