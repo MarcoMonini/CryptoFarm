@@ -157,7 +157,12 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   §3.8 (2026-12-12): **N accounts on one signal** — candles, bands, G, Turtle, arm and the stop decision
   computed once; balance, orders, checks and gates per account, a failure local to its account. §4: an
   EEA account may only have the X-Perp (`BTC-USD_UM_XPERP-310404`, USD-settled); the X-Perp voucher
-  (main account, one full-amount position, ≤5×) does not fit the bot.
+  (main account, one full-amount position, ≤5×) does not fit the bot. The account has no USDT perpetual, so the
+  X-Perp is the instrument (margin USDC). §3.1: the state rebuilt every cycle (a missed stop executed late, a
+  missed entry never recovered); Cancel All After at 120 s (OKX's maximum). §3.9: **Telegram is an optional
+  module** — unset variables, plain bot; set, notifications and `/status` `/pause` `/resume` `/flat`.
+  §3.10 (proposal): the bot as `bot/`, its own package and slim image, no runtime import of `cryptofarm`, so
+  the parity test can stay in this repository.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.

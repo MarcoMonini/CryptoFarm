@@ -143,7 +143,7 @@ footer{font-size:14px;color:var(--mute)}
 <line class="ln" x1="700" y1="328" x2="582" y2="328" marker-end="url(#a1)"/>
 <text x="641" y="346" text-anchor="middle">read back</text>
 <rect class="box" x="20" y="410" width="580" height="44"/>
-<text class="t" x="310" y="430" text-anchor="middle">Logs (Render) · alerts (Telegram)</text>
+<text class="t" x="310" y="430" text-anchor="middle">Logs (Render) · Telegram, optional</text>
 <text class="s" x="310" y="446" text-anchor="middle">one line per bar; fills, stops, rejections, exceptions</text>
 <line class="ln" x1="310" y1="380" x2="310" y2="408" marker-end="url(#a1)"/>
 <rect class="box" x="680" y="410" width="300" height="44"/>
@@ -166,7 +166,7 @@ footer{font-size:14px;color:var(--mute)}
 </header>
 
 <nav aria-label="Sections"><div class="scroll">
-<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Accounts &amp; checks</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
+<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Accounts &amp; checks</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#telegram">Telegram</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
 </div></nav>
 
 <section id="strategy" class="band plane"><div class="wrap">
@@ -562,8 +562,8 @@ footer{font-size:14px;color:var(--mute)}
 <div>
 <ul>
 <li>Render <b>background worker</b>, region Frankfurt, smallest paid instance (about $7 a month);</li>
-<li>a Dockerfile stage <code>bot</code>, placed above <code>web</code>, which must stay last;</li>
-<li>a second service in <code>render.yaml</code>, <code>type: worker</code>, <code>autoDeployTrigger: off</code>;</li>
+<li>its own small image: <code>bot/Dockerfile</code>, context <code>bot/</code>; the project's Dockerfile is not touched;</li>
+<li>a second service in <code>render.yaml</code>, <code>type: worker</code>, <code>dockerfilePath: ./bot/Dockerfile</code>, <code>autoDeployTrigger: off</code>;</li>
 <li>on SIGTERM: no further order, finish the cycle, exit; orders stay on the book.</li>
 </ul>
 </div>
@@ -574,7 +574,25 @@ footer{font-size:14px;color:var(--mute)}
 <dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
 <dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
 <dt><code>BOT_SYMBOL</code></dt><dd>the instrument, <code>BTC-USD_UM_XPERP-310404</code></dd>
+<dt><code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_CHAT_ID</code></dt><dd>optional: set both to turn the Telegram module on</dd>
 </dl>
+</div>
+</div>
+<h3>Where the code lives <span class="open">proposal</span></h3>
+<div class="grid2">
+<div>
+<pre style="font-size:14px;background:var(--soft);padding:12px 14px;margin:6px 0 12px;line-height:1.5"><code style="background:none;padding:0">bot/
+├── pyproject.toml   requests, numpy
+├── Dockerfile       python:3.12-slim, context bot/
+├── okxbot/          cycle, passo, reconciler,
+│   │                gates, OKX client
+│   └── telegram.py  the optional module
+└── tests/
+tests/test_bot_parity.py   in the project</code></pre>
+</div>
+<div>
+<p>A build is slow because of the <b>image</b>, not the repository: the tracked files are 5 MB, while the page's image is about 700 MB (Streamlit, pandas, pyarrow). The bot needs two libraries, so its image is small whichever repository it lives in.</p>
+<p>It stays in this repository as a separate package that imports nothing from <code>cryptofarm</code> at run time, so the <b>parity test</b> can still replay it against the backtest on the store. A repository of its own would build no faster and would lose that test.</p>
 </div>
 </div>
 <details class="hint"><summary>Why the X-Perp, and what it is</summary>
@@ -582,7 +600,59 @@ footer{font-size:14px;color:var(--mute)}
 </details>
 </div></section>
 
-<section id="plan" class="band plane"><div class="wrap">
+<section id="telegram" class="band plane"><div class="wrap">
+<h2>Telegram: an optional module the bot does not know about</h2>
+<p class="sub">Without <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code> the bot is exactly the one on this page. With them, a separate module adds notifications and four commands.</p>
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 900 250" role="img" aria-label="The core emits events to a notifier and reads a set of requests at the start of each cycle. Without Telegram the notifier only logs and the requests are empty. With Telegram the module sends messages with sendMessage and fills the requests from commands read with getUpdates.">
+<defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="20" y="70" width="230" height="110"/>
+<text class="t" x="135" y="100" text-anchor="middle">Bot core</text>
+<text x="135" y="122" text-anchor="middle">cycle, passo, reconciler</text>
+<text class="s" x="135" y="142" text-anchor="middle">never imports Telegram</text>
+<rect class="box" x="330" y="30" width="230" height="70"/>
+<text class="t" x="445" y="58" text-anchor="middle">Events out</text>
+<text class="s" x="445" y="78" text-anchor="middle">fill, stop, alignment, rejection, error</text>
+<rect class="box" x="330" y="150" width="230" height="70"/>
+<text class="t" x="445" y="178" text-anchor="middle">Requests in, per account</text>
+<text class="s" x="445" y="198" text-anchor="middle">paused · flatten</text>
+<rect class="hi" x="640" y="70" width="240" height="110"/>
+<text class="t onhi" x="760" y="100" text-anchor="middle">telegram.py (optional)</text>
+<text class="onhi" x="760" y="122" text-anchor="middle">sendMessage · getUpdates</text>
+<text class="onhi" x="760" y="142" text-anchor="middle">only the configured chats</text>
+<text class="onhi" x="760" y="162" text-anchor="middle">a few seconds' timeout</text>
+<polyline class="ln" points="250,100 290,100 290,65 328,65" marker-end="url(#a6)"/>
+<polyline class="ln" points="560,65 600,65 600,100 638,100" marker-end="url(#a6)"/>
+<polyline class="ln" points="638,150 600,150 600,185 562,185" marker-end="url(#a6)"/>
+<polyline class="ln" points="330,185 290,185 290,150 252,150" marker-end="url(#a6)"/>
+<text x="290" y="56" text-anchor="middle" class="s">emit</text>
+<text x="290" y="230" text-anchor="middle" class="s">read at cycle start</text>
+<text x="880" y="56" text-anchor="end" class="s">variables unset: logs only, no requests</text>
+</svg>
+</div>
+<figcaption>Two seams and nothing else. The worker calls Telegram; nothing calls the worker, so it needs no public address. A command is seen within one cycle, 10 seconds.</figcaption>
+</figure>
+<table class="stack">
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>/status [account]</code></td><td>position, resting orders, G, Turtle, armed or not, last cycle, any failed check. Reads only</td></tr>
+<tr><td><code>/pause [account]</code></td><td>no new buys, resting buys cancelled. <b>An open position stays managed</b>: take profit, Turtle, stop</td></tr>
+<tr><td><code>/resume [account]</code></td><td>back to normal from the next cycle</td></tr>
+<tr><td><code>/flat [account] confirm</code></td><td>cancels the bot's orders, closes the whole position at market (reduce-only, re-sent until flat) and pauses the account. Without <code>confirm</code> it only says what it would do</td></tr>
+</tbody></table>
+<ul>
+<li><b>Only the configured chats are obeyed</b>; any other is ignored and logged. An account may have its own <code>OKX_&lt;NAME&gt;_TELEGRAM_CHAT_ID</code>, which receives and commands only that account. Without an account name, a command applies to every account the chat may command.</li>
+<li><b>Telegram never stops trading</b>: a failed call is logged and the cycle goes on.</li>
+<li><b>No bursts</b>: about one message a second per chat; a problem repeated every cycle is sent once, then when it changes or clears. No keys or full balances in messages.</li>
+<li><b>A pause does not survive a restart</b> (no disk). Every start sends "started, trading". A durable stop is <code>TRADING_ENABLED=0</code> on Render.</li>
+</ul>
+<details class="hint"><summary>What a stolen bot token could do</summary>
+<p>Pause the bot or close its positions. Never withdraw or move funds: the OKX key has no such permission. The token is a Render secret, like the OKX keys.</p>
+</details>
+</div></section>
+
+<section id="plan" class="band"><div class="wrap">
 <h2>Plan: parity first, money last</h2>
 <div class="steps">
 <div><b>0 · Decisions</b><small>X-Perp, sub-account and key: done. Capital: open</small></div>
@@ -598,14 +668,15 @@ footer{font-size:14px;color:var(--mute)}
 <li><span class="open">to test</span> whether the API key needs USD and USDC besides BTC: one order far from the price, then cancelled;</li>
 <li><span class="open">to check</span> the backtest with the X-Perp's own funding instead of Binance's;</li>
 <li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>
-<li><span class="open">later</span> restarting a bot that died or hangs; Telegram alerts.</li>
+<li><span class="open">proposal</span> the bot as <code>bot/</code>, its own package and image in this repository;</li>
+<li><span class="open">later</span> restarting a bot that died or hangs.</li>
 </ul>
 <details class="hint"><summary>What the real book can change against the backtest</summary>
 <p>The backtest fills on a touch of the band. A real order waits in a queue and fills for sure only when the price trades through it. Requiring the price to pass the band by 1 bp takes BTC's whole-store result from +2,892% to +2,725%, by 2 bp to +2,502%. One tick on BTC is about 0.01 bp, so the 1-bp row is already conservative; the demo phase measures the real fill rate.</p>
 </details>
 </div></section>
 
-<section id="glossary" class="band"><div class="wrap">
+<section id="glossary" class="band plane"><div class="wrap">
 <h2>Glossary</h2>
 <dl>
 <dt>Band</dt><dd>KAMA ± 3·ATR on the last closed 15m candle; the buy rests at the lower, the take profit at the upper.</dd>
@@ -623,7 +694,7 @@ footer{font-size:14px;color:var(--mute)}
 </dl>
 </div></section>
 
-<footer class="band plane"><div class="wrap">
+<footer class="band"><div class="wrap">
 <p>Every rule here is written, with its measurement and its date, in <code>.claude/docs/live-bot-okx.md</code>. When the two disagree, the document wins.</p>
 </div></footer>
 

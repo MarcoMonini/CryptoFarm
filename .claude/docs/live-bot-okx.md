@@ -383,9 +383,9 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `BOT_MAX_
 
 - One structured log line per bar: the candle, KAMA, the bands, the stop level, G, the Turtle, the
   state, the action, and the order ids. Render keeps the logs. A trade can be rebuilt from the log alone.
-- **Alerts** (a Telegram bot is the cheapest) on: a fill, a stop, an order rejected, a difference
-  between the strategy and the exchange, no candle for more than two bars, an exception. (A daily
-  heartbeat waits with the watchdog, §3.4.)
+- **Alerts and commands through Telegram, an optional module** (§3.9) on: a fill, a stop, an order
+  rejected, a difference between the strategy and the exchange, no candle for more than two bars, an
+  exception. Without it the log is the only record. (A daily heartbeat waits with the watchdog, §3.4.)
 - A daily line comparing the bot's trades with a backtest replay of the same days.
 
 ### 3.6 On Render
@@ -394,12 +394,14 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `BOT_MAX_
   bot next to the existing service). Render has no free background workers. The smallest paid
   instance is listed at about $7 a month (confirm on Render's pricing page). No persistent disk is
   needed: every cycle rebuilds its memory from OKX (§3.2).
-- A new Dockerfile stage `bot`, placed **above** `web`. `web` must stay the last stage (CLAUDE.md,
-  *Docker and CI*). It is the `runtime` image with the bot's entry point. A second service in
-  `render.yaml`, `type: worker`, with the secrets declared `sync: false`.
-- Environment: `OKX_API_KEY`, `OKX_API_SECRET`, `OKX_PASSPHRASE`, `OKX_DEMO`, `TRADING_ENABLED`,
-  `BOT_SYMBOL` (default `BTC-USDT`), `BOT_MAX_NOTIONAL`, and the alert token; with N accounts the key
-  and the cap are per account (§3.8).
+- **Its own small image, not a stage of the project's Dockerfile** (§3.10, 2026-12-12): `bot/Dockerfile`
+  with `bot/` as the build context, so the main Dockerfile and its `web`-last rule are not touched. A
+  second service in `render.yaml`, `type: worker`, `dockerfilePath: ./bot/Dockerfile`,
+  `dockerContext: ./bot`, with the secrets declared `sync: false`.
+- Environment: `OKX_ACCOUNTS` and, per account, `OKX_<NAME>_API_KEY`, `_API_SECRET`, `_PASSPHRASE`,
+  `_MAX_NOTIONAL` (§3.8); `OKX_DEMO`, `TRADING_ENABLED`, `BOT_SYMBOL`
+  (`BTC-USD_UM_XPERP-310404`); and, only if Telegram is wanted, `TELEGRAM_BOT_TOKEN` and
+  `TELEGRAM_CHAT_ID` (§3.9).
 
 ### 3.7 The client library
 
@@ -408,8 +410,11 @@ Two choices:
   and keeps the exchange swappable;
 - OKX's own `python-okx` follows the v5 API one to one.
 
-Either is one dependency. **ccxt** is the default here, because Binance and OKX already appear in this
-project. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
+Either is one dependency. **ccxt** was the default here, because Binance and OKX already appear in this
+project. **Revisited with the small image** (§3.10, 2026-12-12): ccxt carries every exchange it supports,
+and the bot needs a handful of OKX endpoints. Signing an OKX request is an HMAC-SHA256 of
+`timestamp + method + path + body`, a few lines over `requests`; that is the proposal, with
+`python-okx` as the fallback if the hand-written client grows. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
 six requests every 10 seconds, few of them orders, is far from any limit.
 
 ### 3.8 N accounts, one signal (user, 2026-12-12)
@@ -440,6 +445,78 @@ leverage 1, trade-only key).
   `_API_SECRET`, `_PASSPHRASE`, `_MAX_NOTIONAL`. Accounts run one after the other inside the cycle,
   not in parallel: N is small and order matters only within an account.
 
+### 3.9 Telegram: an optional module (user, 2026-12-12)
+
+**Optional means the bot does not know it exists.** With `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
+unset, the bot is exactly the one this document describes, and nothing else changes. With them set, a
+separate module adds notifications and four commands. The core talks to it through two seams only:
+- **events out**: the core emits events (a fill, a stop, an alignment to a manual order, a rejection, a
+  failed check, an exception); a notifier receives them. Without Telegram the notifier only logs;
+- **requests in**: at the start of each cycle the core reads a per-account set of requests ("paused",
+  "flatten"); Telegram is what fills it. Without Telegram it is always empty.
+
+The core never imports the module; the entry point wires it in when the two variables are set.
+
+How it talks to Telegram: the Bot API over HTTPS, with `requests`, no new dependency. Sending is one
+`POST https://api.telegram.org/bot<TOKEN>/sendMessage`. Commands are read once per cycle with
+`getUpdates` (timeout 0, the offset of the last update read), so a command is seen within 10 seconds.
+The worker calls Telegram; nothing calls the worker, so it needs no public address and no webhook.
+
+| command | what it does |
+|---|---|
+| `/status [account]` | each account's position, resting orders, G, the Turtle, armed or not, the last cycle's time and any failed check. Reads only |
+| `/pause [account]` | no new buys: the resting buys are cancelled. **An open position stays managed** (take profit, Turtle, stop): a paused bot with a position and no stop would be worse than a running one |
+| `/resume [account]` | back to normal from the next cycle |
+| `/flat [account] confirm` | cancels the bot's orders, closes the account's whole position at market (reduce-only, re-sent until flat, like the stop) and **pauses** the account, otherwise the next band would buy again. Without `confirm` it only replies with what it would do |
+
+Without an account name a command applies to every account the chat may command.
+
+Rules:
+- **only the configured chats are obeyed.** A message from any other chat is ignored and logged. An
+  account may have its own `OKX_<NAME>_TELEGRAM_CHAT_ID`; that chat receives and commands only its
+  account, `TELEGRAM_CHAT_ID` all of them;
+- **Telegram never stops trading.** Every call has a timeout of a few seconds; a failure is logged and
+  the cycle goes on. A cycle never waits for Telegram;
+- **no bursts.** Telegram takes about one message a second per chat. A problem repeated every cycle is
+  sent once, then again only when it changes or clears. No message carries a key or a full balance;
+- **a pause lives in memory and does not survive a restart** (the bot keeps no disk, §3.1). Every start
+  sends "started, trading" so a lost pause is visible. A stop that survives restarts is
+  `TRADING_ENABLED=0` on Render.
+
+The commands are a security surface: whoever holds the bot token or the phone can pause or flatten,
+never withdraw or move funds. The token is a Render secret like the OKX keys.
+
+### 3.10 Where the bot's code lives (proposal, 2026-12-12)
+
+The concern: a Render build of the whole project is slow. Measured on 2026-12-12, the slow part is not
+the repository but the image: the tracked files are 5 MB in 420 files (the `.git` history is 55 MB,
+and `.dockerignore` already keeps it out of the context), while the `web` image is about 700 MB because
+it carries Streamlit, pandas, pyarrow and the rest. The bot needs `requests` and `numpy`.
+
+**Proposal: the same repository, a separate package.**
+
+```
+bot/
+├── pyproject.toml     requests, numpy; nothing from cryptofarm
+├── Dockerfile         python:3.12-slim + the package; context = bot/
+├── okxbot/            the core (cycle, passo, reconciler, gates, OKX client)
+│   └── telegram.py    the optional module (§3.9)
+└── tests/             the bot's own tests, no store needed
+tests/test_bot_parity.py   in the project: passo replayed over the store against trade_book.costruisci
+```
+
+- **Fast builds**: the image is the slim base plus two libraries, built from a context of a few files.
+  Render's build filter and `autoDeployTrigger: off` keep a push to `main` from rebuilding it;
+- **no import from `src/cryptofarm` at run time.** The indicators the bot needs (KAMA, ATR, the bands,
+  the daily SMA and the Turtle) are reimplemented in numpy inside `okxbot`, and `ta` stays out;
+- **parity stays possible**: the project's test suite installs `bot/` and compares it with the
+  backtest on the store. That test is why the bot is in this repository: in its own repository the
+  bot would be a second implementation of the strategy with nothing to check it against.
+
+A separate repository is the alternative: its own history and CI, and nothing of the research in the
+bot's clone. It costs the parity test, which would have to fetch a pinned `cryptofarm` and the store,
+or be given up. The build time is the same either way, because it is set by the image.
+
 ## 4. Open decisions for the user
 
 1. ~~Spot or the USDT perpetual at leverage 1~~: decided by the account, **the X-Perp
@@ -456,6 +533,9 @@ leverage 1, trade-only key).
    2026-12-07; §3.3).
 5. ~~An emergency stop resting on the exchange~~: decided, none (user, 2026-12-08; §3.4).
 6. ~~One account or several~~: decided, N accounts on one signal (user, 2026-12-12; §3.8).
+7. ~~Telegram~~: decided, an optional module with notifications and `/status`, `/pause`, `/resume`,
+   `/flat` (user, 2026-12-12; §3.9).
+8. **Where the code lives**: proposed, `bot/` in this repository with its own image (§3.10).
 
 **The instrument for an EEA account (found 2026-12-12).** The user's OKX account offers
 "BTCUSD UM X-PERP", i.e. `BTC-USD_UM_XPERP-310404`: a FUTURES instrument with `ruleType = xperp`
