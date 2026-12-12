@@ -8,9 +8,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
-COPY pyproject.toml ./
+COPY pyproject.toml requirements.lock ./
 COPY okxbot ./okxbot
-RUN pip install . && useradd --uid 10001 --no-create-home okxbot
+# Exact versions for everything, the transitive packages included; `pip check` fails the build if the lock
+# misses or contradicts a requirement. (A next step: pin the base image by digest, the lock by hash.)
+RUN pip install --no-deps -r requirements.lock \
+    && pip install --no-deps . \
+    && pip check \
+    && useradd --uid 10001 --no-create-home okxbot
 
 # No secret is baked in: every variable comes from Render's environment at run time.
 USER okxbot
