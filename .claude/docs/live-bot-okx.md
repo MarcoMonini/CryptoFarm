@@ -81,6 +81,9 @@ Leverage 1 on an isolated-margin long puts liquidation near zero.
   logs + alerts (Render logs, Telegram)
 ```
 
+Steps 1 and the bands, G, the Turtle and the arm are computed **once**; steps 2-4 run **once per account**
+(§3.8).
+
 ### 3.1 The strategy step: one function, shared with the backtest
 
 The core is a **pure function**: `passo(stato, barra, filtri) -> (stato, azioni)`.
@@ -364,7 +367,8 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `BOT_MAX_
   *Docker and CI*). It is the `runtime` image with the bot's entry point. A second service in
   `render.yaml`, `type: worker`, with the secrets declared `sync: false`.
 - Environment: `OKX_API_KEY`, `OKX_API_SECRET`, `OKX_PASSPHRASE`, `OKX_DEMO`, `TRADING_ENABLED`,
-  `BOT_SYMBOL` (default `BTC-USDT`), `BOT_MAX_NOTIONAL`, and the alert token.
+  `BOT_SYMBOL` (default `BTC-USDT`), `BOT_MAX_NOTIONAL`, and the alert token; with N accounts the key
+  and the cap are per account (§3.8).
 
 ### 3.7 The client library
 
@@ -376,6 +380,34 @@ Two choices:
 Either is one dependency. **ccxt** is the default here, because Binance and OKX already appear in this
 project. OKX's v5 order endpoint is limited to about 60 requests per 2 seconds; a bot that sends about
 six requests every 10 seconds, few of them orders, is far from any limit.
+
+### 3.8 N accounts, one signal (user, 2026-12-12)
+
+The bot takes **N accounts**, each with its own API key, and runs the same strategy on all of them.
+Every account is configured as §3.4 describes (its own sub-account, Futures mode, net, isolated,
+leverage 1, trade-only key).
+
+| shared, computed once per cycle | per account |
+|---|---|
+| the candles (step 1) and their checks | balance, position, open orders, order history (step 2) |
+| KAMA, ATR, the bands, the stop level | its checks: account config at start, every answer, its orders' instrument |
+| G, the Turtle | its gates: exposure cap, lot size, plausible price, action cap |
+| the arm / disarm (a function of the candles alone) | "an exit already in this candle", the position's entry time |
+| the stop decision at a close | the orders: sizing from its own balance, reconcile, read back |
+| OKX's status | its own `clOrdId` prefix, Cancel All After, alerts tagged with its name |
+
+- **The signal is one; the fills are not.** Two accounts can diverge: one buy fills and another's post-only
+  is cancelled, one is flat because its owner sold by hand. Each account aligns to its own wallet (§3.4),
+  so a divergence is a state, not an error.
+- **A failure is local.** A failed check, a rejected key or a permanent error stops trading on that
+  account only, with an alert naming it. A failure in the shared part (candles, OKX status) stops every
+  account for the cycle.
+- **Limits.** Private endpoints are limited per account, so N accounts do not share a budget; the public
+  candles are read once. A cycle costs about six requests per account; at 10 seconds N up to a few tens
+  stays far from any limit (not measured beyond the request counts).
+- **Configuration.** One secret per account, e.g. `OKX_ACCOUNTS=alice,bob` and `OKX_<NAME>_API_KEY`,
+  `_API_SECRET`, `_PASSPHRASE`, `_MAX_NOTIONAL`. Accounts run one after the other inside the cycle,
+  not in parallel: N is small and order matters only within an account.
 
 ## 4. Open decisions for the user
 
@@ -389,6 +421,26 @@ six requests every 10 seconds, few of them orders, is far from any limit.
 4. ~~Plain limit or post-only~~: decided, post-only maker on the bands, market only on the stop (user,
    2026-12-07; §3.3).
 5. ~~An emergency stop resting on the exchange~~: decided, none (user, 2026-12-08; §3.4).
+6. ~~One account or several~~: decided, N accounts on one signal (user, 2026-12-12; §3.8).
+
+**The instrument for an EEA account (found 2026-12-12).** The user's OKX account offers
+"BTCUSD UM X-PERP", i.e. `BTC-USD_UM_XPERP-310404`: a FUTURES instrument with `ruleType = xperp`
+("perpetual-style futures"), linear, settled in USD (USDC), `ctVal` 0.0001 BTC, `lotSz` 1, `tickSz`
+0.1, listed 2026-03-30, expiring 2031-04-04, with funding "at varying intervals depending on trading
+pair" and a successor contract at expiry (OKX's EEA expiry-futures agreement). Its 15m candles are
+served by the same public endpoint. Whether the account can trade `BTC-USDT-SWAP` at all is **to check
+in the app**: if it cannot, the bot's instrument is the X-Perp, and §2.2's funding proxy (Binance's
+USDT perpetual) and the 0.02 / 0.05 fees (third-party figures for X-Perps; OKX's own page links only
+the general schedule) need checking against it. The design does not change: an X-Perp is ordered,
+read and closed through the same endpoints.
+
+**The X-Perp voucher does not fit the bot** (OKX help pages, read 2026-12-12). It is main-account
+only ("Participation is restricted to the user's main account only"), isolated margin, at most 5×,
+**one position per voucher, opened with the full amount in one action**, capped at 250 USDC, lost to
+the extent of a loss, and its profits are withdrawable only after a deposit. The pages say nothing
+about API orders. The bot trades sub-accounts, at leverage 1, entering at a band and resizing: none of
+that is a single full-amount position. If used, it is used by hand, on the main account, which no bot
+key reaches.
 
 ## 5. The work, in order
 

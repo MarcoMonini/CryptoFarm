@@ -154,6 +154,10 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   set once on the website; a post-only that would cross is accepted then cancelled; a perpetual market
   order is a limit at the ±0.5% price band, so the stop must re-send until flat; Cancel All After as a
   dead-man switch; candle limits are per IP, and Render's IPs are shared; funding history is 3 months.
+  §3.8 (2026-12-12): **N accounts on one signal** — candles, bands, G, Turtle, arm and the stop decision
+  computed once; balance, orders, checks and gates per account, a failure local to its account. §4: an
+  EEA account may only have the X-Perp (`BTC-USD_UM_XPERP-310404`, USD-settled); the X-Perp voucher
+  (main account, one full-amount position, ≤5×) does not fit the bot.
 - `.claude/docs/hourly-rotation.md` — **the hourly rotation (2026-12-02): specification and the
   module.** Eight liquid assets (meme coins excluded) ranked every hour by five technical components,
   eligibility filters, BTC's 100-day mean as the bear-market switch, a k/m buffer, maker execution.
