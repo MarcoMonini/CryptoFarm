@@ -57,6 +57,12 @@ jobs:
       - name: pytest del bot
         run: pytest -q bot/tests
 
+      # Known advisories in exactly what the bot's image installs (its lock, not this job's environment).
+      - name: pip-audit del bot
+        run: |
+          pip install pip-audit==2.9.0
+          pip-audit --no-deps --disable-pip -r bot/requirements.lock
+
   docker:
     name: Build delle immagini
     runs-on: ubuntu-latest

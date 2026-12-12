@@ -25,12 +25,22 @@ buys off two minutes after the last cycle that renewed it.
 The variables are listed, with their defaults, in `.env.example`. A user without `USER<n>_MAX_NOTIONAL`
 does not trade; a value that is not valid falls back to its default and is said aloud at start.
 
+## Security
+
+The keys are trade-only: an attacker's prize is orders, never transfers. The review of 2026-12-12 and what
+holds each trust boundary (environment, OKX's answers, Telegram, the log, the image) are in
+`.claude/docs/live-bot-okx.md` §3.11. In short: every order gate fails closed and the cap counts the whole
+long side; a lost answer cannot become two orders; `OKX_BASE_URL` must be https on `okx.com`; Telegram obeys
+only configured chats and no command older than 2 minutes; log values are escaped and no secret reaches a
+line; the image installs `requirements.lock` exactly and CI audits it.
+
 ## Files
 
 | file | what it holds |
 |---|---|
 | `pyproject.toml` | the package: `ta` 0.11 (the backtest's indicators), `python-okx`, `pandas`, `numpy`, `requests` |
-| `Dockerfile`, `.dockerignore` | `python:3.12-slim` with the package only, run as a non-root user |
+| `requirements.lock` | every package of the image at its exact version, the transitive ones included |
+| `Dockerfile`, `.dockerignore` | `python:3.12-slim`, the lock installed exactly and `pip check`, a non-root user |
 | `.env.example` | every variable the bot reads |
 | `okxbot/indicatori.py` | KAMA, ATR, the bands, the stop level, G and the Turtle, equal to the backtest's |
 | `okxbot/passo.py` | the strategy step: the only place the rules live |

@@ -677,6 +677,23 @@ decided that the sections above leave open:
   `scripts/okx_candles.py` downloaded 24,538 15m candles to 2026-12-12 with no hole, and BTC-USDT `1Dutc`
   from 2018-01-11. The funding history served is three months (286 rates from 2026-09-08).
 
+**Security review (2026-12-12).** What is worth stealing or breaking is the sub-accounts' money: the keys
+are trade-only (never withdraw), so the attacker's prize is orders, not transfers. The trust boundaries
+and what holds each one:
+
+| boundary | threat | what holds it |
+|---|---|---|
+| environment (Render) | a typo or a hostile value | `USER<n>_MAX_NOTIONAL` must be finite and positive (`inf` was no cap); `OKX_BASE_URL` must be https on `okx.com`, or the default is used and said aloud, so the signed headers cannot go elsewhere; secrets never in a `repr`; every Render variable `sync: false` |
+| OKX's answers | malformed numbers, a lost answer | `nan` / `inf` read as missing; every gate fails closed; the exposure cap counts position + every own resting buy + the order; an implausible instrument spec takes the asset down; a placement with no answer is read back by `clOrdId`, and if unreadable the same id is reused, which OKX refuses for a pending order |
+| Telegram | a stranger, a replayed command | only configured chat ids (a group id authorises every member); commands older than 2 minutes not obeyed (`getUpdates` replays them at start); strangers get no answer and one INFO line; plain-text replies |
+| the log | forged lines, leaked secrets | values escaped (a quote or a newline stays in its field); python-okx's loguru sink removed (its helpers print the passphrase with their default `debug=True`); urllib3 / httpx held at WARNING (urllib3 logs Telegram's token-bearing path); notification errors logged by type only |
+| the image | a dependency resolved on build day | `requirements.lock` pins the whole closure, installed with `--no-deps` and checked with `pip check`; `pip-audit` on the lock in CI; non-root user |
+| one user or asset | an exception stopping everyone | an unexpected exception costs only its asset or user; an asset that failed leaves no market behind |
+
+Left as they are, knowingly: the base image is a tag, not a digest, and the lock has versions, not hashes
+(both need the first CI build); whoever holds the Telegram token or phone can pause and flatten; Render's
+logs hold equity and positions at INFO (the logs are private to the account, messages carry no balance).
+
 Still open: the batch backtest on OKX's candles (phase 2, `tasks/todo.md` T5), the first build of the
 image (by the CI; there is no Docker on the development machine), the dry week on Render, and the one
 post-only test order per asset before `TRADING_ENABLED=1`.
