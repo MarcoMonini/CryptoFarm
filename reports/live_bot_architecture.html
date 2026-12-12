@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OKX bot architecture</title>
+<meta name="claude:search" content="An architecture reference for a 24/7 trading bot that runs the «ATR Bands» long strategy on OKX from a Render background worker. Block, flow, state and timeline diagrams show the 10-second cycle, the candle memory, the order reconciliation, the strategy states and the safety rules, with collapsible hints for newcomers and a glossary. A system design document, like an engineering spec or runbook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ecece8);--mute:light-dark(#55554f,#a9a9a2);--plane:light-dark(#d8d8d4,#2e2e2b);--soft:light-dark(#f1f1ee,#232321);--line:light-dark(#111111,#ecece8);--rule:light-dark(#c9c9c4,#3d3d39);--hi:#ffe600;--hiink:#111111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.plane{background:var(--soft)}
+h1{font-weight:500;font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 14px;letter-spacing:-.01em}
+h2{font-weight:500;font-size:clamp(24px,2.8vw,32px);line-height:1.1;margin:0 0 6px}
+h3{font-weight:700;font-size:17px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;max-width:64ch}
+.status{font-size:14px;color:var(--mute);margin:0 0 22px}
+.status b{background:var(--hi);color:var(--hiink);font-weight:700;padding:1px 6px}
+.sub{color:var(--mute);margin-bottom:18px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px);white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;font-size:15px;padding:10px 10px;border-radius:4px;flex:none}
+nav a:hover,nav a:focus-visible{background:var(--plane);outline:none}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em;background:var(--plane);padding:0 4px;border-radius:3px}
+figure{margin:18px 0 8px}
+figure .scroll{border:1px solid var(--rule);background:var(--bg);padding:12px}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
+svg.d{display:block;width:100%;height:auto;min-width:640px;color:var(--ink)}
+svg.d text{fill:currentColor;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:12px}
+svg.d .t{font-weight:700;font-size:13.5px}
+svg.d .s{fill:var(--mute)}
+svg.d .box{fill:var(--plane);stroke:var(--line);stroke-width:1.2}
+svg.d .frame{fill:none;stroke:var(--line);stroke-width:1.2;stroke-dasharray:5 4}
+svg.d .hi{fill:var(--hi);stroke:#111;stroke-width:1.2}
+svg.d .hi+text,svg.d text.onhi{fill:#111}
+svg.d .ln{stroke:var(--line);stroke-width:1.4;fill:none}
+svg.d .dash{stroke-dasharray:5 4}
+svg.d .band-up{stroke:var(--line);stroke-width:1.2;stroke-dasharray:7 5}
+svg.d .price{stroke:var(--line);stroke-width:2.2;fill:none}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:8px 40px}
+ul{margin:0 0 12px;padding-left:20px}li{margin:3px 0;max-width:72ch}
+table{border-collapse:collapse;width:100%;margin:10px 0 14px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:700;border-bottom:1.5px solid var(--line)}
+details.hint{border-left:3px solid var(--hi);background:var(--soft);padding:2px 14px;margin:12px 0;max-width:80ch}
+.plane details.hint{background:var(--bg)}
+details.hint summary{cursor:pointer;padding:9px 0;font-weight:500;min-height:44px;display:flex;align-items:center}
+details.hint summary:focus-visible{outline:2px solid var(--line);outline-offset:2px}
+details.hint p,details.hint ul{font-size:15px}
+.open{background:var(--hi);color:var(--hiink);font-size:13px;font-weight:700;padding:1px 6px;white-space:nowrap}
+.rows{display:grid;gap:6px;margin:10px 0 6px;max-width:760px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 7.5em;gap:10px;align-items:center;font-size:15px}
+.bar{height:14px;background:var(--plane);position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--line);min-width:2px}
+.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.dep{grid-template-columns:7.5em minmax(0,1fr) 10em}
+.axis{position:relative;height:18px;font-size:13px;color:var(--mute)}.axis span{position:absolute;transform:translateX(-50%)}.axis span:first-child{transform:none}.axis span:last-child{transform:translateX(-100%)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0;margin:14px 0;counter-reset:s}
+.steps div{border-top:3px solid var(--line);padding:10px 14px 10px 0}
+.steps b{display:block}
+.steps small{display:block;color:var(--mute);font-size:14px;margin-top:4px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px 28px;margin:22px 0 6px}
+.kv div{border-top:1px solid var(--rule);padding-top:8px}
+.kv b{display:block;font-size:26px;font-weight:500;line-height:1.15}
+.kv span{font-size:14px;color:var(--mute)}
+dl{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:8px 22px;margin:10px 0}
+dt{font-weight:700}dd{margin:0;max-width:70ch}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}dl{grid-template-columns:1fr}.row{grid-template-columns:6.5em minmax(0,1fr) 6em}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<p class="status"><b>Designed, not built</b> · decisions up to 2026-12-08 · source of truth: <code>.claude/docs/live-bot-okx.md</code></p>
+<h1>A bot that wakes every 10 seconds, checks everything, and fixes only what differs</h1>
+<p class="lede">It runs the «ATR Bands» long strategy on OKX, 24/7, as a Render background worker. Every cycle rebuilds what it needs from OKX and compares the orders that <em>should</em> rest with the ones that <em>do</em>. It keeps nothing on disk: memory is only a cache.</p>
+
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 1000 470" role="img" aria-label="Block diagram: a Render worker holds the cycle loop, a memory cache, checks, the strategy step and the reconciler; it reads candles and account data from OKX's public and private REST, sends orders and reads them back; it writes logs and alerts; the user's manual orders change the OKX wallet.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="frame" x="20" y="40" width="580" height="340"/>
+<text class="t" x="34" y="30">Render background worker · Frankfurt · one instance</text>
+<rect class="frame" x="680" y="40" width="300" height="340"/>
+<text class="t" x="694" y="30">OKX · REST API v5</text>
+<rect class="box" x="40" y="70" width="540" height="44"/>
+<text class="t" x="310" y="91" text-anchor="middle">Cycle loop · every 10 s · each cycle behaves like a start</text>
+<text class="s" x="310" y="106" text-anchor="middle">steps 1 → 4 below, then sleep until the next tick</text>
+<rect class="box" x="40" y="140" width="250" height="96"/>
+<text class="t" x="56" y="164">3 · Checks</text>
+<text x="56" y="184">candles, account, OKX status</text>
+<text x="56" y="202">one fails → the cycle stops</text>
+<text class="s" x="56" y="222">no decision, no order</text>
+<rect class="box" x="330" y="140" width="250" height="96"/>
+<text class="t" x="346" y="164">1-2 · Memory (a cache)</text>
+<text x="346" y="184">15m × 1,440 · 1Dutc × 300</text>
+<text x="346" y="202">balance, position, open orders</text>
+<text class="s" x="346" y="222">order history, 3 months</text>
+<rect class="box" x="40" y="262" width="250" height="96"/>
+<text class="t" x="56" y="286">Strategy step</text>
+<text x="56" y="306">state, last closed bar, G, Turtle</text>
+<text x="56" y="324">→ the orders that should rest</text>
+<text class="s" x="56" y="344">pure function, shared with the backtest</text>
+<rect class="hi" x="330" y="262" width="250" height="96"/>
+<text class="t onhi" x="346" y="286">4 · Reconciler + gates</text>
+<text class="onhi" x="346" y="306">should rest vs do rest</text>
+<text class="onhi" x="346" y="324">place · amend · cancel own orders</text>
+<text class="onhi" x="346" y="344">each order passes the gates</text>
+<rect class="box" x="700" y="70" width="260" height="116"/>
+<text class="t" x="716" y="94">Public endpoints, no key</text>
+<text x="716" y="116">candles (15m, 1Dutc)</text>
+<text x="716" y="134">system status</text>
+<text x="716" y="152">instrument spec, server time</text>
+<rect class="box" x="700" y="206" width="260" height="154"/>
+<text class="t" x="716" y="230">Private endpoints, trade key</text>
+<text x="716" y="252">balance · positions</text>
+<text x="716" y="270">pending orders · order history</text>
+<text x="716" y="288">place · amend · cancel</text>
+<text x="716" y="306">cancel-all-after (buys only)</text>
+<text class="s" x="716" y="330">the bot's sub-account</text>
+<line class="ln" x1="700" y1="166" x2="582" y2="166" marker-end="url(#a1)"/>
+<text x="641" y="158" text-anchor="middle">candles</text>
+<line class="ln" x1="700" y1="222" x2="582" y2="222" marker-end="url(#a1)"/>
+<text x="641" y="214" text-anchor="middle">account</text>
+<line class="ln" x1="330" y1="188" x2="292" y2="188" marker-end="url(#a1)"/>
+<line class="ln" x1="165" y1="236" x2="165" y2="260" marker-end="url(#a1)"/>
+<text x="175" y="253">pass</text>
+<line class="ln" x1="290" y1="310" x2="328" y2="310" marker-end="url(#a1)"/>
+<line class="ln" x1="580" y1="300" x2="698" y2="300" marker-end="url(#a1)"/>
+<text x="641" y="292" text-anchor="middle">orders</text>
+<line class="ln" x1="700" y1="328" x2="582" y2="328" marker-end="url(#a1)"/>
+<text x="641" y="346" text-anchor="middle">read back</text>
+<rect class="box" x="20" y="410" width="580" height="44"/>
+<text class="t" x="310" y="430" text-anchor="middle">Logs (Render) · alerts (Telegram)</text>
+<text class="s" x="310" y="446" text-anchor="middle">one line per bar; fills, stops, rejections, exceptions</text>
+<line class="ln" x1="310" y1="380" x2="310" y2="408" marker-end="url(#a1)"/>
+<rect class="box" x="680" y="410" width="300" height="44"/>
+<text class="t" x="830" y="430" text-anchor="middle">You, in the OKX app</text>
+<text class="s" x="830" y="446" text-anchor="middle">manual orders change the wallet</text>
+<line class="ln dash" x1="830" y1="410" x2="830" y2="362" marker-end="url(#a1)"/>
+</svg>
+</div>
+<figcaption>The whole system. The yellow box is the only place where money moves: every order the bot sends is computed by the strategy step and passes the gates there.</figcaption>
+</figure>
+
+<div class="kv">
+<div><b>10 s</b><span>one cycle, about six requests; OKX allows 10-60 every 2 s</span></div>
+<div><b>No disk</b><span>memory is a cache, rebuilt from OKX when missing, old or holed</span></div>
+<div><b>Makers</b><span>post-only orders at the bands; the 6-ATR stop is the only taker</span></div>
+<div><b>Wallet = truth</b><span>the position is whatever the account holds, whoever made it</span></div>
+</div>
+</div>
+</header>
+
+<nav aria-label="Sections"><div class="scroll">
+<a href="#strategy">Strategy</a><a href="#cycle">Cycle</a><a href="#candles">Candles</a><a href="#account">Account &amp; checks</a><a href="#orders">Orders</a><a href="#states">States</a><a href="#safety">Safety</a><a href="#hosting">Hosting</a><a href="#plan">Plan &amp; open</a><a href="#glossary">Glossary</a>
+</div></nav>
+
+<section id="strategy" class="band plane"><div class="wrap">
+<h2>The strategy: buy the lower band, sell the upper, leave on a crash</h2>
+<p class="sub">«ATR Bands» long, 15-minute candles, with two daily filters on BTC. These are the rules the bot executes; nothing else.</p>
+<details class="hint"><summary>New to this? What the bands are</summary>
+<p><b>KAMA</b> is an adaptive moving average: it follows the price closely when the price trends and barely moves when it chops. <b>ATR</b> is the average size of a candle's range, a measure of volatility. The bands sit 3 ATR above and below KAMA. The idea is to buy when the price is stretched down and sell when it is stretched up.</p>
+</details>
+<table class="stack">
+<thead><tr><th>Rule</th><th>What it says</th><th>Parameters</th></tr></thead>
+<tbody>
+<tr><td>Bands</td><td>KAMA ± 3·ATR, computed on each <b>closed</b> 15m candle</td><td>KAMA 96 (2/30), ATR 32</td></tr>
+<tr><td>Entry</td><td>a limit buy rests at the last closed candle's lower band and fills when the price reaches it</td><td>only flat, armed and with G open</td></tr>
+<tr><td>Take profit</td><td>a limit sell rests at the last closed candle's upper band</td><td>only while the Turtle is off</td></tr>
+<tr><td>Stop</td><td>a <b>close</b> under KAMA − 6·ATR sells at market at once, then <b>disarms</b> entries</td><td>decided at the close only</td></tr>
+<tr><td>Re-arm</td><td>entries come back after a candle's high reaches the last closed KAMA</td><td>from the following candle</td></tr>
+<tr><td>G (bear gate)</td><td>no new entry while BTC's daily close is under its 100-day mean. An open position is not touched</td><td>BTC-USDT, <code>1Dutc</code>, last closed day</td></tr>
+<tr><td>Turtle (trend hold)</td><td>while on, the take profit is suspended: the trade rides until the stop, or the first band touch after the flag turns off</td><td>on at a 20-day closing high, off at a 10-day closing low</td></tr>
+</tbody></table>
+<details class="hint"><summary>Why the order rests at the <em>previous</em> candle's band</summary>
+<p>The band of the candle in progress moves with its price, so it cannot be known in advance. The band of the last closed candle is fixed, so an exchange can hold an order there. The backtest measured exactly this execution («Previous bar's band»), and that is why the bot can reproduce it.</p>
+</details>
+<details class="hint"><summary>Why the stop is not an order resting on the exchange</summary>
+<p>A stop order resting at KAMA − 6·ATR would fire on a wick inside the candle. That is a different rule. It was measured and rejected: it fires twice as often, and whether it helps depends on the period. The rule is "a close under the level", so the bot decides it at the close and sends a market order.</p>
+</details>
+</div></section>
+
+<section id="cycle" class="band"><div class="wrap">
+<h2>The cycle: the same four steps every 10 seconds</h2>
+<p class="sub">A new start, a stuck bot and a network outage take the same path: whatever memory lacks is rebuilt, whatever the orders lack is fixed.</p>
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 720 690" role="img" aria-label="Flowchart of the cycle: start-up checks once, then every 10 seconds candles, account, checks; a failed check stops the cycle; a new 15-minute close moves the bands and decides the stop; then desired orders are computed, reconciled and read back, and the loop returns to the tick.">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="120" y="16" width="360" height="52"/>
+<text class="t" x="300" y="38" text-anchor="middle">Start: account config · instrument spec · clock</text>
+<text class="s" x="300" y="56" text-anchor="middle">once per process; no order for the first 120 s</text>
+<rect class="box" x="520" y="16" width="180" height="52"/>
+<text x="610" y="38" text-anchor="middle">fails: refuse to trade,</text>
+<text x="610" y="54" text-anchor="middle">log, retry later</text>
+<line class="ln" x1="480" y1="42" x2="518" y2="42" marker-end="url(#a2)"/>
+<line class="ln" x1="300" y1="68" x2="300" y2="96" marker-end="url(#a2)"/>
+<rect class="box" x="120" y="98" width="360" height="44"/>
+<text class="t" x="300" y="125" text-anchor="middle">Wait for the 10-second tick</text>
+<line class="ln" x1="300" y1="142" x2="300" y2="166" marker-end="url(#a2)"/>
+<rect class="box" x="120" y="168" width="360" height="52"/>
+<text class="t" x="300" y="190" text-anchor="middle">1 · Candles</text>
+<text class="s" x="300" y="208" text-anchor="middle">last 2 rows per series; stale or holed → reload whole</text>
+<line class="ln" x1="300" y1="220" x2="300" y2="244" marker-end="url(#a2)"/>
+<rect class="box" x="120" y="246" width="360" height="52"/>
+<text class="t" x="300" y="268" text-anchor="middle">2 · Account</text>
+<text class="s" x="300" y="286" text-anchor="middle">balance, position, open orders, orders newer than held</text>
+<line class="ln" x1="300" y1="298" x2="300" y2="322" marker-end="url(#a2)"/>
+<polygon class="box" points="300,324 480,356 300,388 120,356"/>
+<text class="t" x="300" y="352" text-anchor="middle">3 · Every check passes?</text>
+<text class="s" x="300" y="369" text-anchor="middle">candles, account, OKX status</text>
+<line class="ln" x1="480" y1="356" x2="518" y2="356" marker-end="url(#a2)"/>
+<text x="494" y="348">no</text>
+<rect class="box" x="520" y="330" width="180" height="52"/>
+<text x="610" y="352" text-anchor="middle">cycle stops here;</text>
+<text x="610" y="368" text-anchor="middle">a bad series is emptied</text>
+<polyline class="ln" points="700,356 712,356 712,120 482,120" marker-end="url(#a2)"/>
+<line class="ln" x1="300" y1="388" x2="300" y2="414" marker-end="url(#a2)"/>
+<text x="310" y="405">yes</text>
+<polygon class="box" points="300,416 480,448 300,480 120,448"/>
+<text class="t" x="300" y="444" text-anchor="middle">A new 15m candle closed?</text>
+<text class="s" x="300" y="461" text-anchor="middle">first cycle after the close</text>
+<line class="ln" x1="480" y1="448" x2="518" y2="448" marker-end="url(#a2)"/>
+<text x="492" y="440">yes</text>
+<rect class="box" x="520" y="414" width="180" height="70"/>
+<text x="610" y="436" text-anchor="middle">bands move to it;</text>
+<text x="610" y="452" text-anchor="middle">stop decided: market</text>
+<text x="610" y="468" text-anchor="middle">sell + disarm if hit</text>
+<polyline class="ln" points="610,484 610,518 482,518" marker-end="url(#a2)"/>
+<line class="ln" x1="300" y1="480" x2="300" y2="504" marker-end="url(#a2)"/>
+<text x="310" y="497">no</text>
+<rect class="box" x="120" y="506" width="360" height="44"/>
+<text class="t" x="300" y="533" text-anchor="middle">Strategy step → orders that should rest</text>
+<line class="ln" x1="300" y1="550" x2="300" y2="574" marker-end="url(#a2)"/>
+<rect class="hi" x="120" y="576" width="360" height="44"/>
+<text class="t onhi" x="300" y="603" text-anchor="middle">4 · Reconcile own orders through the gates</text>
+<line class="ln" x1="300" y1="620" x2="300" y2="642" marker-end="url(#a2)"/>
+<rect class="box" x="120" y="644" width="360" height="40"/>
+<text class="t" x="300" y="669" text-anchor="middle">Read back · renew Cancel All After · log</text>
+<polyline class="ln" points="120,664 60,664 60,120 118,120" marker-end="url(#a2)"/>
+<text x="52" y="400" text-anchor="middle" transform="rotate(-90 52 400)">next cycle</text>
+</svg>
+</div>
+<figcaption>Orders are reconciled on every cycle, not only at the close, because the band orders fill during the candle. The close adds two things only: the bands move, and the stop is decided.</figcaption>
+</figure>
+<details class="hint"><summary>Why every 10 seconds, and why REST rather than a websocket</summary>
+<p>At 10 seconds a fill is seen within 10 seconds, and after each close the orders move to the new bands within 10 seconds instead of resting for up to a minute at the old ones. A cycle costs about six requests, far below OKX's limits. A websocket would add reconnection and resynchronisation logic and buy nothing a 15-minute strategy needs.</p>
+</details>
+</div></section>
+
+<section id="candles" class="band plane"><div class="wrap">
+<h2>Candles: two series in memory, reloaded whole when anything is off</h2>
+<p class="sub">Both come from <code>GET /api/v5/market/candles</code>, a public endpoint. Only candles OKX marks as confirmed decide anything.</p>
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 820 230" role="img" aria-label="State diagram of one candle series: empty, then a full reload makes it fresh; every cycle a fresh series takes the last two rows; a stale last row, a hole or a failed check empties it.">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="30" y="80" width="200" height="70" rx="35"/>
+<text class="t" x="130" y="110" text-anchor="middle">Empty</text>
+<text class="s" x="130" y="128" text-anchor="middle">start, or emptied</text>
+<rect class="box" x="560" y="80" width="230" height="70" rx="35"/>
+<text class="t" x="675" y="110" text-anchor="middle">Fresh</text>
+<text class="s" x="675" y="128" text-anchor="middle">enough rows, no hole</text>
+<line class="ln" x1="230" y1="100" x2="558" y2="100" marker-end="url(#a3)"/>
+<text x="394" y="90" text-anchor="middle">full reload: 5 × 300 rows (15m) · 1 × 300 rows (1Dutc)</text>
+<line class="ln" x1="560" y1="132" x2="232" y2="132" marker-end="url(#a3)"/>
+<text x="394" y="152" text-anchor="middle">last confirmed row older than the previous candle,</text>
+<text x="394" y="168" text-anchor="middle">a hole, or a candle check failed</text>
+<path class="ln" d="M640,80 C640,20 710,20 710,78" marker-end="url(#a3)"/>
+<text x="675" y="16" text-anchor="middle">every cycle: last 2 rows</text>
+<text class="s" x="675" y="200" text-anchor="middle">forming row replaced; a new closed row</text>
+<text class="s" x="675" y="216" text-anchor="middle">appended, the oldest dropped</text>
+</svg>
+</div>
+<figcaption>One code path for a first start, a stuck bot and a hole: there is no logic that downloads only the missing stretch and stitches it in. A full reload is six requests and about a second.</figcaption>
+</figure>
+<table class="stack">
+<thead><tr><th>Series</th><th>Feeds</th><th>Held</th></tr></thead>
+<tbody>
+<tr><td>Traded instrument, <code>15m</code> (<code>BTC-USDT-SWAP</code> on the perpetual)</td><td>KAMA, ATR, bands, stop level</td><td>1,440 rows, the endpoint's maximum</td></tr>
+<tr><td>BTC daily in UTC, <code>BTC-USDT</code>, <code>1Dutc</code></td><td>G and the Turtle</td><td>300 rows</td></tr>
+</tbody></table>
+<h3>Why 1,440 rows are enough: how far the lower band sits from the backtest's</h3>
+<div class="rows" role="img" aria-label="Error of the lower band against the backtest's, by history length: 300 bars up to 40 basis points, 600 bars 0.52, 900 bars 0.008, 1,200 bars or more zero.">
+<div class="row"><span>300 bars</span><div class="bar"><i style="width:100%"></i></div><span>up to 40 bp</span></div>
+<div class="row"><span>600 bars</span><div class="bar"><i style="width:1.3%"></i></div><span>0.52 bp</span></div>
+<div class="row"><span>900 bars</span><div class="bar"><i style="width:0"></i></div><span>0.008 bp</span></div>
+<div class="row"><span>1,200+ bars</span><div class="bar"><i style="width:0"></i></div><span>0.000 bp</span></div>
+</div>
+<p style="font-size:15px;color:var(--mute)">Measured on BTC over 300 random dates (2026-12-08). The daily series needs 100 closes for G and at least 60 for the Turtle, whose flag depends on its last switch: started from 30 days it is wrong on 25 days out of 2,966, from 60 never.</p>
+<details class="hint"><summary>Why <code>1Dutc</code> and not <code>1D</code></summary>
+<p>OKX's plain daily candle closes at UTC+8. The backtest's G and Turtle read days in UTC, so the wrong bar would move every switch by eight hours. On OKX's own data, G switches on the same day as on Binance's on all 3,109 days measured, and the Turtle on all but 4.</p>
+</details>
+</div></section>
+
+<section id="account" class="band"><div class="wrap">
+<h2>Account and checks: read everything, act only if all of it is sound</h2>
+<div class="grid2">
+<div>
+<h3>What step 2 reads (private, with the key)</h3>
+<table class="stack">
+<thead><tr><th>What</th><th>Endpoint</th><th>When</th></tr></thead>
+<tbody>
+<tr><td>Balance</td><td><code>account/balance</code></td><td>every cycle</td></tr>
+<tr><td>Position</td><td><code>account/positions</code></td><td>every cycle (perpetual)</td></tr>
+<tr><td>Open orders</td><td><code>trade/orders-pending</code></td><td>every cycle</td></tr>
+<tr><td>History</td><td><code>trade/orders-history-archive</code></td><td>at start: 3 months</td></tr>
+<tr><td>New orders</td><td><code>trade/orders-history</code>, <code>before=</code> last id</td><td>every cycle</td></tr>
+</tbody></table>
+<p style="font-size:15px">On spot there is no position: the asset balance is the position.</p>
+</div>
+<div>
+<h3>What step 3 checks (any failure stops the cycle)</h3>
+<ul>
+<li>consecutive candles exactly 15 minutes (one day) apart;</li>
+<li>the last closed 15m candle is the one the clock expects, the last daily one is yesterday's;</li>
+<li>at least 1,200 closed 15m rows and 100 daily ones;</li>
+<li>every row has Low ≤ Open, Close ≤ High and positive prices;</li>
+<li>every order belongs to the configured instrument;</li>
+<li>every answer succeeded (<code>code = "0"</code>) and is complete;</li>
+<li><b>OKX status</b> (<code>system/status</code>): no maintenance or disruption ongoing on trading, or due within the next candle.</li>
+</ul>
+</div>
+</div>
+<details class="hint"><summary>Why the history is kept at all, if the wallet decides the position</summary>
+<p>The position comes from the account, but the history says what happened between two cycles: which order filled, whether a fill was the bot's (its <code>clOrdId</code> prefix) or yours, and whether an exit happened in the current candle, after which no new buy is allowed until the next one.</p>
+</details>
+</div></section>
+
+<section id="orders" class="band plane"><div class="wrap">
+<h2>Orders: one table decides what should rest; the reconciler makes it so</h2>
+<p class="sub">Every cycle: an order missing is placed, one at the wrong price or size is amended, one that should not be there is cancelled. The bot touches only its own orders.</p>
+<table class="stack">
+<thead><tr><th>Situation</th><th>Order that should rest</th><th>Fee</th></tr></thead>
+<tbody>
+<tr><td>Flat, armed, G open, no exit in this candle</td><td><b>post-only limit buy</b> at the last closed candle's lower band, sized from the free balance, rounded down to the lot</td><td>maker</td></tr>
+<tr><td>In position, Turtle off</td><td><b>post-only, reduce-only limit sell</b> of the whole position at the last closed candle's upper band, from the cycle that sees the fill</td><td>maker</td></tr>
+<tr><td>In position, Turtle on</td><td>no sell resting; the trade rides</td><td>—</td></tr>
+<tr><td>Close under KAMA − 6·ATR, in position</td><td>cancel the resting orders, <b>reduce-only market sell</b>, re-sent until flat</td><td>taker, the only one</td></tr>
+<tr><td>G closed, flat</td><td>nothing</td><td>—</td></tr>
+<tr><td>Short on the wallet (manual)</td><td>G closed: nothing. G open: <b>reduce-only market buy</b> until flat</td><td>taker</td></tr>
+</tbody></table>
+
+<h3>One candle, as the bot lives it</h3>
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 900 320" role="img" aria-label="Timeline of one 15-minute candle: at its start the orders move to the previous candle's bands within 10 seconds; the price falls to the lower band and the buy fills; within 10 seconds the take profit is placed at the upper band; the price may reach it in the same candle; at the close the unfilled rest of the buy is cancelled and the bands move again.">
+<defs>
+<marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+<pattern id="ticks" width="8.89" height="10" patternUnits="userSpaceOnUse"><line x1="0.5" y1="0" x2="0.5" y2="10" stroke="currentColor" stroke-width="1"/></pattern>
+</defs>
+<line class="band-up" x1="60" y1="70" x2="860" y2="70"/>
+<text x="70" y="60">upper band of the last closed candle: take profit</text>
+<line class="band-up" x1="60" y1="210" x2="860" y2="210"/>
+<text x="860" y="232" text-anchor="end">lower band of the last closed candle: buy</text>
+<polyline class="price" points="60,140 120,160 170,150 230,190 270,200 300,212 330,196 400,170 450,150 520,118 580,104 640,84 690,70 730,82 790,96 860,104"/>
+<circle cx="300" cy="211" r="7" class="hi"/>
+<text x="300" y="196" text-anchor="middle" class="t">buy fills</text>
+<circle cx="690" cy="70" r="7" class="hi"/>
+<text x="690" y="30" text-anchor="middle" class="t">take profit may fill</text>
+<text x="690" y="46" text-anchor="middle" class="s">in the same candle: a gain</text>
+<line class="ln" x1="326" y1="252" x2="326" y2="216" marker-end="url(#a4)"/>
+<text x="334" y="262">≤ 10 s later: take profit placed</text>
+<rect x="60" y="276" width="800" height="10" fill="url(#ticks)" opacity=".45"/>
+<text x="60" y="304">close of the last candle: bands move, stop decided,</text>
+<text x="60" y="318">orders amended within 10 s</text>
+<text x="860" y="304" text-anchor="end">close: unfilled buy cancelled,</text>
+<text x="860" y="318" text-anchor="end">bands move, stop decided</text>
+<line class="ln" x1="60" y1="66" x2="60" y2="290"/>
+<line class="ln" x1="860" y1="66" x2="860" y2="290"/>
+</svg>
+</div>
+<figcaption>The ticks are the 90 cycles of a 15-minute candle. The backtest never sells in the candle of the entry, because a 15-minute candle cannot say whether its low came before its high. The bot keeps the take profit there: if it fills, it is a gain (user, 2026-12-08). It happened on at most 8 of 573 BTC trades.</figcaption>
+</figure>
+<div class="grid2">
+<div>
+<h3>Inside a candle the reconciler acts only on change</h3>
+<ul>
+<li><b>a buy filled</b> → the take profit goes up in that cycle and grows with a partial fill; the rest of the buy waits for the close;</li>
+<li><b>the take profit filled</b> → no new buy until the next candle;</li>
+<li><b>an order is missing</b> (OKX cancelled a post-only, or a restart) → it is placed again.</li>
+</ul>
+</div>
+<div>
+<h3>An order exists only once it is read back</h3>
+<p>OKX's answer to place, amend or cancel only says the request arrived. A post-only that would cross is <em>accepted</em> and then cancelled. So the bot reads every order back before counting it.</p>
+</div>
+</div>
+<details class="hint"><summary>New to this? Maker, taker, post-only, reduce-only</summary>
+<ul>
+<li><b>Maker</b>: an order that rests on the book and waits; on the perpetual it pays 0.02%. <b>Taker</b>: an order that trades at once against resting ones; it pays 0.05%.</li>
+<li><b>Post-only</b>: a limit order the exchange refuses to let trade at once, so it can only ever be a maker.</li>
+<li><b>Reduce-only</b>: an order that can only shrink a position. A sell can never open a short by mistake.</li>
+</ul>
+</details>
+</div></section>
+
+<section id="states" class="band"><div class="wrap">
+<h2>States: the wallet decides where the bot stands</h2>
+<p class="sub">The position is read from the account every cycle, whoever made it. Arm and disarm come from the candles. <span class="open">open</span> How the strategy step rebuilds this state each cycle is the next piece to write.</p>
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 900 540" role="img" aria-label="State diagram: flat armed, flat disarmed, in position with the Turtle off, in position with the Turtle on, and a manual short. A buy fill moves flat armed to in position; a take-profit fill or a full manual sale moves back to flat; a close under KAMA minus 6 ATR sells and disarms; a high reaching KAMA re-arms; the Turtle switches between its two in-position states; a short is closed when G is open and left alone when G is closed.">
+<defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="frame" x="30" y="40" width="300" height="360"/>
+<text class="t" x="44" y="30">Flat</text>
+<rect class="frame" x="570" y="40" width="300" height="360"/>
+<text class="t" x="584" y="30">In position (long)</text>
+<rect class="box" x="50" y="70" width="260" height="76" rx="8"/>
+<text class="t" x="180" y="98" text-anchor="middle">Armed</text>
+<text x="180" y="116" text-anchor="middle">buy rests at the lower band</text>
+<text class="s" x="180" y="133" text-anchor="middle">only while G is open</text>
+<rect class="box" x="50" y="300" width="260" height="76" rx="8"/>
+<text class="t" x="180" y="328" text-anchor="middle">Disarmed</text>
+<text x="180" y="346" text-anchor="middle">no buy at all</text>
+<text class="s" x="180" y="363" text-anchor="middle">after a stop-level close</text>
+<rect class="box" x="590" y="70" width="260" height="76" rx="8"/>
+<text class="t" x="720" y="98" text-anchor="middle">Turtle off</text>
+<text x="720" y="116" text-anchor="middle">take profit at the upper band</text>
+<text class="s" x="720" y="133" text-anchor="middle">plus the 6-ATR stop</text>
+<rect class="box" x="590" y="300" width="260" height="76" rx="8"/>
+<text class="t" x="720" y="328" text-anchor="middle">Turtle on</text>
+<text x="720" y="346" text-anchor="middle">no take profit: the trade rides</text>
+<text class="s" x="720" y="363" text-anchor="middle">only the 6-ATR stop</text>
+<line class="ln" x1="110" y1="146" x2="110" y2="298" marker-end="url(#a5)"/>
+<text x="120" y="210">close &lt; KAMA − 6·ATR</text>
+<text class="s" x="120" y="226">disarms even when flat</text>
+<line class="ln" x1="270" y1="300" x2="270" y2="148" marker-end="url(#a5)"/>
+<text x="280" y="250">a high ≥</text>
+<text x="280" y="266">last KAMA</text>
+<line class="ln" x1="640" y1="146" x2="640" y2="298" marker-end="url(#a5)"/>
+<text x="650" y="210">Turtle on</text>
+<text class="s" x="650" y="226">20-day closing high</text>
+<line class="ln" x1="810" y1="300" x2="810" y2="148" marker-end="url(#a5)"/>
+<text x="800" y="250" text-anchor="end">Turtle off</text>
+<text class="s" x="800" y="266" text-anchor="end">10-day closing low</text>
+<line class="ln" x1="310" y1="92" x2="568" y2="92" marker-end="url(#a5)"/>
+<text x="440" y="82" text-anchor="middle">a buy fills (the bot's or yours)</text>
+<line class="ln" x1="590" y1="128" x2="312" y2="128" marker-end="url(#a5)"/>
+<text x="450" y="148" text-anchor="middle">take profit fills, or you sell all</text>
+<text class="s" x="450" y="164" text-anchor="middle">no new buy until the next candle</text>
+<line class="ln" x1="570" y1="338" x2="312" y2="338" marker-end="url(#a5)"/>
+<text x="440" y="328" text-anchor="middle">close &lt; KAMA − 6·ATR</text>
+<text class="s" x="440" y="356" text-anchor="middle">market sell, re-sent until flat</text>
+<rect class="box" x="330" y="444" width="240" height="64" rx="8"/>
+<text class="t" x="450" y="470" text-anchor="middle">Short (manual, perpetual)</text>
+<text x="450" y="490" text-anchor="middle">G closed: left open, no orders</text>
+<line class="ln dash" x1="220" y1="400" x2="340" y2="442" marker-end="url(#a5)"/>
+<line class="ln dash" x1="680" y1="400" x2="562" y2="442" marker-end="url(#a5)"/>
+<text x="450" y="428" text-anchor="middle">you sell more than is held</text>
+<polyline class="ln" points="330,490 90,490 90,402" marker-end="url(#a5)"/>
+<text x="210" y="510" text-anchor="middle">G open: market buy, reduce-only</text>
+</svg>
+</div>
+<figcaption>Dashed arrows are your manual orders. A manual buy from any flat state lands in position too; a partial manual buy or sale only resizes the take profit. Arm and disarm are tracked in every state; the drawing shows them where they change what the bot does.</figcaption>
+</figure>
+<details class="hint"><summary>Why a short is decided by G</summary>
+<p>The strategy is long only, so a short is never its own doing: on the perpetual it appears when you sell more than is held. G says whether the strategy would be looking for an entry. With G closed it would not, so the short is left alone. With G open it would, so the short is closed and the bot is flat from the next candle. G alone decides; a disarmed stop does not keep a short open.</p>
+</details>
+</div></section>
+
+<section id="safety" class="band plane"><div class="wrap">
+<h2>Safety: checks at four moments, and one bot at a time</h2>
+<div class="grid2">
+<div>
+<h3>Once, on the account (you, on OKX)</h3>
+<ul>
+<li>a dedicated sub-account with only the bot's capital;</li>
+<li>an API key with trade permission only, never withdraw; key, secret and passphrase only in Render's secrets;</li>
+<li>no IP binding: OKX deletes such a key only after 14 days of inactivity, and the bot calls every 10 s;</li>
+<li>Futures mode, net position mode, isolated margin, leverage 1. The first switch to Futures mode is done on the website, not by API.</li>
+</ul>
+<h3>At every start: refuse to trade if any fails</h3>
+<ul>
+<li>the account configuration read back through the API is the one above;</li>
+<li>contract value, lot, minimum size and tick read from the API, never written in the code;</li>
+<li>the clock within a few seconds of OKX's (it rejects requests 30 s off).</li>
+</ul>
+</div>
+<div>
+<h3>Before every order: the gates</h3>
+<ul>
+<li><b>exposure cap</b>: nothing above <code>BOT_MAX_NOTIONAL</code> or the free balance;</li>
+<li><b>lot size</b>: size rounded down to the lot, price to the tick, nothing under the minimum;</li>
+<li><b>plausible price</b>: nothing more than X% from the last price <span class="open">X to set</span>;</li>
+<li><b>action cap</b>: at most N orders a minute; beyond it the bot stops trading and alerts <span class="open">N to set</span>.</li>
+</ul>
+<h3>Every cycle, on the account</h3>
+<ul>
+<li>the bot <b>aligns to the wallet</b> and never touches an order without its <code>clOrdId</code> prefix;</li>
+<li><b>OKX status</b>: maintenance or disruption stops trading for the cycle;</li>
+<li>errors: transient ones retry next cycle; permanent ones (KYC, balance, permissions) stop trading and alert.</li>
+</ul>
+</div>
+</div>
+
+<h3>When the bot is gone: Cancel All After, on the buys only</h3>
+<p>The bot renews a timer on OKX every cycle. If it stops renewing it, OKX cancels every order carrying the buys' tag after 10-120 s. No buy can fill with nobody to run the stop, and the take profit stays on the book, still working.</p>
+
+<h3>One bot at a time: what a deploy looks like</h3>
+<div class="rows" role="img" aria-label="Deploy timeline over 150 seconds: the old instance trades for 60 seconds, then gets SIGTERM, stops sending orders and is killed by 90 seconds; the new instance starts at 0, runs its cycles without orders until 120 seconds, then trades.">
+<div class="row dep"><span>old instance</span><div class="bar"><i style="width:40%;background:var(--hi)"></i><i style="left:40%;width:20%;background:var(--mute)"></i></div><span>SIGTERM at 60 s</span></div>
+<div class="row dep"><span>new instance</span><div class="bar"><i style="width:80%;background:var(--mute)"></i><i style="left:80%;width:20%;background:var(--hi)"></i></div><span>orders from 120 s</span></div>
+<div class="row dep"><span></span><div class="axis"><span style="left:0">0 s</span><span style="left:40%">60</span><span style="left:60%">90</span><span style="left:80%">120</span><span style="left:100%">150</span></div><span></span></div>
+</div>
+<p style="font-size:15px;color:var(--mute)">Yellow: sending orders. Grey: running, no orders. Render starts the new worker before stopping the old one, then sends SIGTERM after about 60 s and kills it after a 30 s shutdown delay (Render docs, checked 2026-12-08). Deploys of the worker are manual.</p>
+
+<h3>Decided against, for now</h3>
+<ul>
+<li><b>no emergency stop resting on the exchange</b>: it would only act on a position opened before the bot died, during a crash. The fix is getting the bot back up <span class="open">restart design</span>;</li>
+<li><b>no watchdog and no external ping yet</b>: Render restarts a process that exits, not one that hangs.</li>
+</ul>
+</div></section>
+
+<section id="hosting" class="band"><div class="wrap">
+<h2>Hosting: one worker, secrets in the environment, nothing on disk</h2>
+<div class="grid2">
+<div>
+<ul>
+<li>Render <b>background worker</b>, region Frankfurt, smallest paid instance (about $7 a month);</li>
+<li>a Dockerfile stage <code>bot</code>, placed above <code>web</code>, which must stay last;</li>
+<li>a second service in <code>render.yaml</code>, <code>type: worker</code>, <code>autoDeployTrigger: off</code>;</li>
+<li>on SIGTERM: no further order, finish the cycle, exit; orders stay on the book.</li>
+</ul>
+</div>
+<div>
+<dl>
+<dt><code>OKX_API_KEY</code>, <code>OKX_API_SECRET</code>, <code>OKX_PASSPHRASE</code></dt><dd>the trade-only key, as Render secrets</dd>
+<dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
+<dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
+<dt><code>BOT_SYMBOL</code>, <code>BOT_MAX_NOTIONAL</code></dt><dd>the instrument and the exposure cap</dd>
+</dl>
+</div>
+</div>
+<details class="hint"><summary>Why the perpetual and not spot</summary>
+<p>OKX spot costs 0.08% maker and 0.10% taker, and at those fees the backtest halves. The USDT perpetual at leverage 1 costs 0.02% and 0.05%. After funding, measured with Binance's funding as a proxy over 2021-2026, it still beats spot on all 15 symbols: BTC +174% against +160%. Leverage 1 is allowed by the API. <span class="open">your call</span></p>
+</details>
+</div></section>
+
+<section id="plan" class="band plane"><div class="wrap">
+<h2>Plan: parity first, money last</h2>
+<div class="steps">
+<div><b>0 · Decisions</b><small>spot or perpetual, asset, capital</small></div>
+<div><b>1 · Parity</b><small>the strategy step replays the store and matches every backtest trade</small></div>
+<div><b>2 · OKX candles</b><small>the backtest on OKX's data and fees, beside Binance's</small></div>
+<div><b>3 · Dry run</b><small>on Render, <code>TRADING_ENABLED=0</code>, a week of logged decisions</small></div>
+<div><b>4 · Demo</b><small>2-4 weeks of OKX demo fills: fill rate at the band, stop slippage</small></div>
+<div><b>5 · Live</b><small>small capital, sub-account, your call</small></div>
+</div>
+<h3>Still open</h3>
+<ul>
+<li><span class="open">open</span> how the strategy step rebuilds its state every cycle: the position from the wallet, the disarm from the candles (at most 1.6 days back), an exit already in this candle;</li>
+<li><span class="open">open</span> spot or the perpetual at leverage 1, which asset, how much capital;</li>
+<li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>
+<li><span class="open">later</span> restarting a bot that died or hangs.</li>
+</ul>
+<details class="hint"><summary>What the real book can change against the backtest</summary>
+<p>The backtest fills on a touch of the band. A real order waits in a queue and fills for sure only when the price trades through it. Requiring the price to pass the band by 1 bp takes BTC's whole-store result from +2,892% to +2,725%, by 2 bp to +2,502%. One tick on BTC is about 0.01 bp, so the 1-bp row is already conservative; the demo phase measures the real fill rate.</p>
+</details>
+</div></section>
+
+<section id="glossary" class="band"><div class="wrap">
+<h2>Glossary</h2>
+<dl>
+<dt>Band</dt><dd>KAMA ± 3·ATR on the last closed 15m candle; the buy rests at the lower, the take profit at the upper.</dd>
+<dt>Cancel All After</dt><dd>an OKX timer that cancels tagged orders if the bot stops renewing it; here only the buys carry the tag.</dd>
+<dt><code>clOrdId</code></dt><dd>the bot's own id for each order; its prefix tells the bot's orders from yours.</dd>
+<dt>Confirmed candle</dt><dd>a candle OKX marks as closed (<code>confirm = 1</code>); only these decide.</dd>
+<dt>Disarm</dt><dd>after a close under KAMA − 6·ATR no entry is taken until a candle's high reaches the last closed KAMA.</dd>
+<dt>Funding</dt><dd>the periodic payment between longs and shorts on a perpetual, every 8 hours on BTC-USDT-SWAP.</dd>
+<dt>G</dt><dd>the bear gate: entries only while BTC's daily close is above its 100-day mean.</dd>
+<dt>Perpetual</dt><dd>a futures contract with no expiry; at leverage 1 it holds the same exposure as owning the coin.</dd>
+<dt>Reconcile</dt><dd>compare the orders that should rest with those that do, and place, amend or cancel the difference.</dd>
+<dt>Sub-account</dt><dd>a separate OKX account under yours, holding only the bot's capital.</dd>
+<dt>Turtle</dt><dd>a daily trend flag on BTC, on at a 20-day closing high and off at a 10-day closing low; while on, the take profit is suspended.</dd>
+</dl>
+</div></section>
+
+<footer class="band plane"><div class="wrap">
+<p>Every rule here is written, with its measurement and its date, in <code>.claude/docs/live-bot-okx.md</code>. When the two disagree, the document wins.</p>
+</div></footer>
+
+</body>
+</html>

@@ -4,7 +4,8 @@ The user's brief: put «ATR Bands» long (spot, ATR + G + Turtle + the 6-ATR sto
 `HANDOFF.md` and `atr-trend-capture.md`) into a bot that runs 24/7. The broker is **OKX**, not
 Binance. The host is a **Render background worker**. Orders go through OKX's API.
 
-This is the architecture and the work plan. **Nothing in it is built yet.** Facts about OKX and
+This is the architecture and the work plan. **Nothing in it is built yet.** The same design drawn as
+diagrams for a newcomer is `reports/live_bot_architecture.html`; this document stays the source of truth. Facts about OKX and
 Render were checked on 2026-12-07 and are marked where they still need confirming on the account.
 
 ## 1. What exists, and why it is replaced rather than adapted
