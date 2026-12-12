@@ -17,6 +17,7 @@ more than 30 seconds off.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from okxbot.config import Ripiego, Utente
@@ -55,7 +56,7 @@ def verifica_asset(client, inst_id: str) -> Strumento:
     if valuta not in VALUTE_USD:
         raise Rifiuto(f"{inst_id} settles in {valuta!r}, not a USD coin: the sizing and the cap assume USD")
     try:
-        return Strumento(
+        s = Strumento(
             inst_id=inst_id,
             inst_type=tipo,
             ct_val=float(d["ctVal"]),
@@ -65,8 +66,16 @@ def verifica_asset(client, inst_id: str) -> Strumento:
             leva_max=int(float(d.get("lever") or 1)),
             valuta=valuta,
         )
-    except (KeyError, ValueError) as e:
+    except (KeyError, ValueError, OverflowError) as e:
         raise Rifiuto(f"{inst_id}: an incomplete specification ({e})") from e
+    # Sizes and prices are divided by these: a zero, a NaN or an infinity must take the asset down, not
+    # reach the rounding of an order.
+    if not all(math.isfinite(x) and x > 0 for x in (s.ct_val, s.lot_sz, s.min_sz, s.tick_sz)) or s.leva_max < 1:
+        raise Rifiuto(
+            f"{inst_id}: an implausible specification (ctVal {s.ct_val}, lotSz {s.lot_sz}, minSz {s.min_sz}, "
+            f"tickSz {s.tick_sz}, lever {s.leva_max})"
+        )
+    return s
 
 
 def leva_da_usare(utente: Utente, strumento: Strumento) -> tuple[int, Ripiego | None]:

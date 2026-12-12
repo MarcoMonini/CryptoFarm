@@ -41,6 +41,7 @@ class Esecutore:
         self.client, self.nome, self.s, self.pref = client, nome, strumento, pref
         self._azioni: deque[int] = deque()
         self._progressivo = 0
+        self._sospesi: dict[tuple, str] = {}  # a desired order whose placement got no answer -> its clOrdId
         self._log = logger(f"utente.{nome}")
 
     def _conta(self, ora_ms: int) -> None:
@@ -107,8 +108,11 @@ class Esecutore:
         v = op.voluto
         if v.tipo != "market":
             self._conta(ora_ms)
-        self._progressivo += 1
-        cl = id_ordine(self.pref, v.ruolo, barra, self._progressivo)
+        chiave = (v.ruolo, v.lato, v.tipo, v.prezzo, v.sz)
+        cl = self._sospesi.pop(chiave, None)
+        if cl is None:
+            self._progressivo += 1
+            cl = id_ordine(self.pref, v.ruolo, barra, self._progressivo)
         parametri = dict(
             instId=self.s.inst_id,
             tdMode="isolated",
@@ -122,8 +126,23 @@ class Esecutore:
             parametri["px"] = formato(v.prezzo, self.s.tick_sz)
         if v.ruolo == COMPRA_BANDA:
             parametri["tag"] = TAG_ACQUISTI  # only the buys: Cancel All After takes them off a dead bot
-        self.client.piazza(**parametri)
-        letto = self._rileggi(cl)
+        try:
+            self.client.piazza(**parametri)
+        except ErroreOkx as e:
+            if e.classe != TRANSITORIO:
+                raise
+            # No answer does not mean no order: OKX may have taken it and the answer been lost.
+            letto = self._rileggi(cl)
+            if letto is None:
+                # Not readable either: the same clOrdId goes out next time, and OKX refuses a second order
+                # with the clOrdId of a pending one, so a lost answer can never become two orders.
+                if len(self._sospesi) >= 8:
+                    self._sospesi.clear()
+                self._sospesi[chiave] = cl
+                raise
+            self._log.info(kv("risposta_persa", cl_ord_id=cl, stato=letto.stato, nota="the order exists: not resent"))
+        else:
+            letto = self._rileggi(cl)
         stato = letto.stato if letto else "unread"
         self._log.info(
             kv(

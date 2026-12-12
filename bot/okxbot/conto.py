@@ -17,6 +17,7 @@ old position was closed by hand. The orders that arrive while the bot runs are c
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from okxbot.okx import tipo_strumento
@@ -41,14 +42,19 @@ class ErroreConto(Exception):
 
 
 def _f(x, default: float = 0.0) -> float:
+    """A number from OKX, or `default`: "nan" and "inf" parse as floats and would slip through every gate."""
     try:
-        return float(x) if x not in (None, "") else default
+        valore = float(x) if x not in (None, "") else default
     except (TypeError, ValueError):
         return default
+    return valore if math.isfinite(valore) else default
 
 
 def _i(x) -> int | None:
-    return int(x) if x not in (None, "") else None
+    try:
+        return int(x) if x not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 @dataclass(frozen=True)

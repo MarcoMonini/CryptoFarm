@@ -272,33 +272,56 @@ def riconcilia(desiderati: list[Voluto], propri: list[Ordine], pref: str, s: Str
 # ---------------------------------------------------------------------------------------------- gates
 
 
-def controlla(op: Operazione, snap: Istantanea, s: Strumento, u: Utente, leva: int, ultimo_prezzo: float) -> str | None:
-    """Why this order must not be sent, or None. Cancels always pass."""
+def controlla(
+    op: Operazione, snap: Istantanea, s: Strumento, u: Utente, leva: int, ultimo_prezzo: float, pref: str
+) -> str | None:
+    """Why this order must not be sent, or None. Cancels always pass.
+
+    Every check **fails closed**: a comparison with NaN is False, so each one is written as "not within the
+    limit" and a missing number blocks the order instead of waving it through. The exposure cap counts the
+    whole long side, the position and every own resting buy plus this order: a buy duplicated by a lost
+    answer, or one placed beside a position, cannot take it past `USER<n>_MAX_NOTIONAL`.
+    """
     if op.tipo == "annulla" or op.voluto is None:
         return None
     v = op.voluto
-    if not v.sz > 0 or v.sz < s.min_sz:
+    riempito = op.ordine.riempito if op.ordine is not None else 0.0
+    if not (v.sz - riempito > 0 and v.sz >= s.min_sz):
         return f"size {v.sz:g} under minSz {s.min_sz:g}"
-    if abs(v.sz / s.lot_sz - round(v.sz / s.lot_sz)) > 1e-6:
+    if not abs(v.sz / s.lot_sz - round(v.sz / s.lot_sz)) <= 1e-6:
         return f"size {v.sz:g} not a multiple of lotSz {s.lot_sz:g}"
     if v.tipo == "market":
-        return None  # reduce-only: it can only shrink the position
-    if v.prezzo is None or not math.isfinite(v.prezzo) or v.prezzo <= 0:
+        # A market order only ever closes: the stop, a short, /flat. One that could open is a bug.
+        return None if v.solo_riduzione else "a market order that is not reduce-only"
+    if v.prezzo is None or not (math.isfinite(v.prezzo) and v.prezzo > 0):
         return f"no valid price ({v.prezzo})"
-    if abs(v.prezzo / s.tick_sz - round(v.prezzo / s.tick_sz)) > 1e-6:
+    if not abs(v.prezzo / s.tick_sz - round(v.prezzo / s.tick_sz)) <= 1e-6:
         return f"price {v.prezzo} not a multiple of tickSz {s.tick_sz:g}"
-    if math.isfinite(ultimo_prezzo) and abs(v.prezzo / ultimo_prezzo - 1) > PREZZO_PLAUSIBILE:
-        return f"price {v.prezzo} is {abs(v.prezzo / ultimo_prezzo - 1):.1%} from the last {ultimo_prezzo}: bad data?"
+    if not (math.isfinite(ultimo_prezzo) and ultimo_prezzo > 0):
+        return f"no last price to check {v.prezzo} against"
+    scarto = abs(v.prezzo / ultimo_prezzo - 1)
+    if not scarto <= PREZZO_PLAUSIBILE:
+        return f"price {v.prezzo} is {scarto:.1%} from the last {ultimo_prezzo}: bad data?"
     if v.solo_riduzione:
         return None
-    nozionale = v.sz * v.prezzo * s.ct_val
-    gia = op.ordine.sz * op.ordine.prezzo * s.ct_val if op.ordine is not None else 0.0  # margin it already holds
-    if nozionale > u.max_notional * (1 + 1e-9):
-        return f"notional {nozionale:.2f} over USER{u.n}_MAX_NOTIONAL {u.max_notional:g}"
-    if nozionale > snap.equity * u.wallet / 100 * leva * (1 + 1e-9):
-        return f"notional {nozionale:.2f} over {u.wallet:g}% of equity {snap.equity:.2f} x {leva}"
-    if nozionale > (snap.margine_libero * leva + gia) * (1 + 1e-9):
-        return f"notional {nozionale:.2f} over what the free margin {snap.margine_libero:.2f} carries at {leva}x"
+    ct = s.ct_val
+    aggiunge = (v.sz - riempito) * v.prezzo * ct  # what this order adds to the long side once it fills
+    tiene = (op.ordine.sz - riempito) * op.ordine.prezzo * ct if op.ordine is not None else 0.0
+    altri = sum(
+        (o.sz - o.riempito) * o.prezzo * ct
+        for o in snap.propri(pref)
+        if o.lato == "buy" and (op.ordine is None or o.cl_ord_id != op.ordine.cl_ord_id)
+    )
+    posizione = max(snap.pos, 0.0) * v.prezzo * ct
+    totale = posizione + altri + aggiunge
+    parti = f"position {posizione:.2f} + resting buys {altri:.2f} + this {aggiunge:.2f}"
+    if not totale <= u.max_notional * (1 + 1e-9):
+        return f"exposure {totale:.2f} ({parti}) over USER{u.n}_MAX_NOTIONAL {u.max_notional:g}"
+    tetto = snap.equity * u.wallet / 100 * leva
+    if not totale <= tetto * (1 + 1e-9):
+        return f"exposure {totale:.2f} ({parti}) over {u.wallet:g}% of equity {snap.equity:.2f} x {leva}"
+    if not aggiunge <= (snap.margine_libero * leva + tiene) * (1 + 1e-9):
+        return f"notional {aggiunge:.2f} over what the free margin {snap.margine_libero:.2f} carries at {leva}x"
     return None
 
 

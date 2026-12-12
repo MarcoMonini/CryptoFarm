@@ -192,24 +192,25 @@ def test_a_market_order_cancels_every_own_order_first() -> None:
 
 def test_gates_block_the_one_order_that_breaks_them() -> None:
     ok = Operazione("piazza", COMPRA_BANDA, voluto=compra())
-    assert controlla(ok, snap(), S, U, 1, 100_000.0) is None
+    assert controlla(ok, snap(), S, U, 1, 100_000.0, PREF) is None
     grande = Operazione("piazza", COMPRA_BANDA, voluto=compra(sz=60.0))  # 582 USD
-    assert "MAX_NOTIONAL" in controlla(grande, snap(), S, U, 1, 100_000.0)
+    assert "MAX_NOTIONAL" in controlla(grande, snap(), S, U, 1, 100_000.0, PREF)
     lontano = Operazione("piazza", COMPRA_BANDA, voluto=compra(px=90_000.0))
-    assert "bad data" in controlla(lontano, snap(), S, U, 1, 100_000.0)
+    assert "bad data" in controlla(lontano, snap(), S, U, 1, 100_000.0, PREF)
     piccolo = Operazione("piazza", COMPRA_BANDA, voluto=compra(sz=0.5))
-    assert "minSz" in controlla(piccolo, snap(), S, U, 1, 100_000.0)
+    assert "minSz" in controlla(piccolo, snap(), S, U, 1, 100_000.0, PREF)
     storto = Operazione("piazza", COMPRA_BANDA, voluto=compra(px=97_000.05))
-    assert "tickSz" in controlla(storto, snap(), S, U, 1, 100_000.0)
+    assert "tickSz" in controlla(storto, snap(), S, U, 1, 100_000.0, PREF)
     povero = Operazione("piazza", COMPRA_BANDA, voluto=compra(sz=20.0))
-    assert "free margin" in controlla(povero, snap(equity=1000, libero=100), S, U, 1, 100_000.0)
+    assert "free margin" in controlla(povero, snap(equity=1000, libero=100), S, U, 1, 100_000.0, PREF)
     # Reduce-only and cancels are never blocked by the exposure cap.
     tp = Operazione(
         "piazza", PRESA_PROFITTO, voluto=Voluto(PRESA_PROFITTO, "sell", "post_only", 500.0, 103_000.0, True, "")
     )
-    assert controlla(tp, snap(), S, U, 1, 100_000.0) is None
+    assert controlla(tp, snap(), S, U, 1, 100_000.0, PREF) is None
     assert (
-        controlla(Operazione("annulla", COMPRA_BANDA, ordine=ordine(COMPRA_BANDA)), snap(), S, U, 1, math.nan) is None
+        controlla(Operazione("annulla", COMPRA_BANDA, ordine=ordine(COMPRA_BANDA)), snap(), S, U, 1, math.nan, PREF)
+        is None
     )
 
 
@@ -225,3 +226,24 @@ def test_an_amend_asks_for_the_rest_plus_what_already_filled() -> None:
     assert riconcilia([voluto], [tp], PREF, S) == []  # 7 still rest: nothing to change
     ops = riconcilia([Voluto(PRESA_PROFITTO, "sell", "post_only", 9.0, 103_000.0, True, "")], [tp], PREF, S)
     assert [(o.tipo, o.voluto.sz, o.motivo) for o in ops] == [("modifica", 12.0, "new size")]
+
+
+def test_the_gates_fail_closed_on_missing_numbers() -> None:
+    ok = Operazione("piazza", COMPRA_BANDA, voluto=compra())
+    assert "no last price" in controlla(ok, snap(), S, U, 1, math.nan, PREF)
+    assert "equity" in controlla(ok, snap(equity=math.nan), S, U, 1, 100_000.0, PREF)
+    assert "free margin" in controlla(ok, snap(libero=math.nan), S, U, 1, 100_000.0, PREF)
+    sbagliato = Operazione("piazza", STOP, voluto=Voluto(STOP, "sell", "market", 5.0, None, False, ""))
+    assert "reduce-only" in controlla(sbagliato, snap(pos=5.0), S, U, 1, 100_000.0, PREF)
+
+
+def test_the_cap_counts_the_position_and_every_resting_buy() -> None:
+    """A second buy beside one already resting (an answer lost on the way back) cannot double the exposure."""
+    gia = ordine(COMPRA_BANDA, prezzo=97_000.0, sz=51.0)
+    doppio = Operazione("piazza", COMPRA_BANDA, voluto=compra(px=96_900.0))
+    assert "resting buys 494.70" in controlla(doppio, snap(aperti=[gia]), S, U, 1, 100_000.0, PREF)
+    accanto = Operazione("piazza", COMPRA_BANDA, voluto=compra(sz=20.0))  # 388 + 194 > 500
+    assert "position 388.00" in controlla(accanto, snap(pos=40.0), S, U, 1, 100_000.0, PREF)
+    # Moving the resting buy itself is not counted twice.
+    sposta = Operazione("modifica", COMPRA_BANDA, voluto=compra(px=96_900.0), ordine=gia)
+    assert controlla(sposta, snap(aperti=[gia]), S, U, 1, 100_000.0, PREF) is None

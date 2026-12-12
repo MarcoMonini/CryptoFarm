@@ -10,7 +10,7 @@ import pytest
 from fake_okx import QUINDICI, FakeOkx
 from okxbot.ciclo import ATTESA_AVVIO_MS, Bot
 from okxbot.config import Config, Utente
-from okxbot.okx import PERMANENTE, ErroreOkx
+from okxbot.okx import PERMANENTE, TRANSITORIO, ErroreOkx
 from okxbot.registro import leggi_kv
 
 INST = "BTC-USD_UM_XPERP-310404"
@@ -245,3 +245,39 @@ def test_the_daily_replay_line_agrees_with_the_live_decisions(log) -> None:
     *_, riga = log.eventi("replay_giornaliero")  # a short first day, then a whole one
     assert riga["barre_confrontate"] == "96" and riga["differenze"] == "0"
     assert log.eventi("replay_utente")
+
+
+def test_a_lost_answer_never_becomes_two_orders(log) -> None:
+    b, fake = bot()
+    b.ciclo()
+    originale = fake.piazza
+
+    def accetta_e_tace(**p):
+        originale(**p)
+        raise ErroreOkx("rete", "ReadTimeout", "/api/v5/trade/order", TRANSITORIO)
+
+    fake.piazza = accetta_e_tace
+    avanza(b, fake, 130)
+    assert len(fake.aperti) == 1 and log.eventi("risposta_persa")[0]["stato"] == "live"
+    fake.piazza = originale
+    avanza(b, fake, 10, cicli=2)
+    assert len(fake.aperti) == 1 and len(piazzati(fake)) == 1
+
+
+def test_an_unreadable_placement_is_retried_with_the_same_id(log) -> None:
+    b, fake = bot()
+    b.ciclo()
+    fake.errori["piazza"] = ErroreOkx("rete", "ReadTimeout", "/api/v5/trade/order", TRANSITORIO)
+    avanza(b, fake, 130)
+    avanza(b, fake, 10)
+    primo, secondo = piazzati(fake)
+    assert primo["clOrdId"] == secondo["clOrdId"] and len(fake.aperti) == 1
+
+
+def test_one_users_unexpected_exception_does_not_stop_the_others(log) -> None:
+    b, fake = bot(utenti=1)
+    b.ciclo()
+    b.persone[0].conto.leggi = lambda ora: 1 / 0
+    avanza(b, fake, 130)
+    assert log.eventi("problema", "WARNING")[0]["chiave"] == "imprevisto:USER1"
+    assert b.asset["ASSET1"].mercato is not None, "the asset step still ran"

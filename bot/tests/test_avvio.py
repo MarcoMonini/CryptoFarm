@@ -26,6 +26,11 @@ def test_the_instrument_is_read_from_the_api() -> None:
         (dict(state="suspend"), "not live"),
         (dict(ctType="inverse"), "linear"),
         (dict(settleCcy="BTC"), "USD coin"),
+        (dict(lotSz="0"), "implausible"),
+        (dict(tickSz="nan"), "implausible"),
+        (dict(ctVal="inf"), "implausible"),
+        (dict(minSz="-1"), "implausible"),
+        (dict(lotSz="abc"), "incomplete"),
     ],
 )
 def test_an_unusable_asset_is_refused(cambio, motivo) -> None:

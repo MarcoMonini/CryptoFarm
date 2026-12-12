@@ -136,7 +136,8 @@ class Bot:
         try:
             self.notifica(utente, testo)
         except Exception as e:  # noqa: BLE001 - the notifier is someone else's code
-            self._log.info(kv("notifica_fallita", errore=f"{type(e).__name__}: {e}"))
+            # The type only: an HTTP library's message carries the URL, and Telegram's URL carries the token.
+            self._log.info(kv("notifica_fallita", errore=type(e).__name__))
 
     def _per_nome(self, nome: str | None) -> list[Persona]:
         return [p for p in self.persone if nome is None or p.nome == nome]
@@ -282,12 +283,25 @@ class Bot:
             self._log.info(kv("richieste_fallite", errore=f"{type(e).__name__}: {e}"))
         self.commercio = self._stato_okx(ora) & self._controlla_orologio(ora)
         self._giornaliera(ora)
+        # An unexpected exception costs only the asset or the user it happened in: the others still run,
+        # and an asset that failed leaves no market behind, so its users place and move nothing.
         for a in self.asset.values():
-            self._asset(a, ora)
+            try:
+                self._asset(a, ora)
+            except Exception as e:  # noqa: BLE001
+                a.mercato = None
+                self._imprevisto(f"asset:{a.inst_id}", e, None)
         for p in self.persone:
-            self._persona(p, ora)
+            try:
+                self._persona(p, ora)
+            except Exception as e:  # noqa: BLE001
+                self._imprevisto(f"imprevisto:{p.nome}", e, p.nome)
         self._giornaliero(ora)
         self._log.debug(kv("ciclo", ms=self.ora() - ora, commercio=self.commercio))
+
+    def _imprevisto(self, chiave: str, e: Exception, utente: str | None) -> None:
+        self._log.exception(kv("eccezione", dove=chiave, errore=f"{type(e).__name__}: {e}"))
+        self.allarmi.segnala(chiave, f"exception in {chiave}: {type(e).__name__}: {str(e)[:200]}", utente, self._log)
 
     def _stato_okx(self, ora: int) -> bool:
         try:
@@ -518,7 +532,7 @@ class Bot:
 
         consentite = []
         for op in ops:
-            motivo = controlla(op, snap, s, p.u, p.leva, a.mercato.ultimo_prezzo)
+            motivo = controlla(op, snap, s, p.u, p.leva, a.mercato.ultimo_prezzo, pref)
             chiave = f"cancello:{p.nome}:{op.ruolo}"
             if motivo:
                 self.allarmi.segnala(
@@ -783,7 +797,7 @@ class Bot:
                 self.ciclo()
             except Exception as e:  # noqa: BLE001 - the loop must survive any one cycle
                 self._log.exception(kv("eccezione", errore=f"{type(e).__name__}: {e}"))
-                self._notifica_sicura(None, f"⚠️ exception in a cycle: {type(e).__name__}: {e}")
+                self._notifica_sicura(None, f"⚠️ exception in a cycle: {type(e).__name__}: {str(e)[:200]}")
             resto = self.cfg.ciclo_secondi - (time.monotonic() - inizio)
             while resto > 0 and not self.fermati:
                 dormi(min(resto, 1.0))
