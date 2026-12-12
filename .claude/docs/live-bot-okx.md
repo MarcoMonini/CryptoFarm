@@ -292,7 +292,7 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
    | ETH total | +8,124% | +7,356% | +6,344% | +5,063% | +3,789% |
 
    One tick on BTC-USDT is about 0.01 bp, so on BTC a trade-through is a fraction of a basis point and
-   the 1-bp row is already conservative. On a thin altcoin the margin is wider. The demo phase (§5)
+   the 1-bp row is already conservative. On a thin altcoin the margin is wider. The small-capital phase (§5)
    measures the real fill rate at the band. This is the number to watch.
 3. **Partial fills.** A buy half filled when its bar ends: cancel the rest and hold what was bought.
    The position is always the real balance, never the intended one.
@@ -379,8 +379,8 @@ checked 2026-12-08). So for about a minute on every deploy two bots would trade 
 - Render's docs do not say whether a restart after a crash can overlap the old process. The 2-minute wait
   covers that case too.
 
-**Switches in the environment**: `TRADING_ENABLED` (off: compute and log, no orders), `OKX_DEMO` (OKX demo
-trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_MAX_NOTIONAL`.
+**Switches in the environment**: `TRADING_ENABLED` (off: compute and log, no orders), `USER<n>_MAX_NOTIONAL`.
+There is no `OKX_DEMO`: the demo phase was dropped (user, 2026-12-12; §5).
 
 **Not done, decided** (user, 2026-12-08):
 - **no emergency stop resting on the exchange.** Cancel All After already removes the buys of a dead
@@ -411,7 +411,7 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_
   `dockerContext: ./bot`, with the secrets declared `sync: false`.
 - Environment (§3.8): `ASSET1`-`ASSET3`, OKX `instId`s such as `BTC-USD_UM_XPERP-310404`; per user
   `USER<n>_OKX_API_KEY`, `_OKX_SECRET_KEY`, `_OKX_PASSPHRASE`, `_ASSET`, `_MAX_NOTIONAL` and optionally
-  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`,
+  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `TRADING_ENABLED`,
   `CYCLE_SECONDS` (default 10, §3.2), `LOG_LEVEL` (default `INFO`, §3.5); and, only if Telegram is wanted,
   `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9).
 
@@ -705,10 +705,14 @@ key reaches.
 | 1 | `passo` + the parity test against `trade_book.costruisci` | every trade of the store matches, bar for bar |
 | 2 | the batch backtest on **OKX's** candles at OKX's fees, side by side with Binance's | the user has seen the difference and still wants to go on |
 | 3 | the exchange adapter and the loop, `TRADING_ENABLED=0`, on Render | a week of logged decisions that match a replay of the same days |
-| 4 | OKX demo trading | 2-4 weeks of demo fills compared with the replay: fill rate at the band, taker fills, slippage on stops |
-| 5 | live, small capital, sub-account | the user's call, after phase 4 |
+| 4 | live, small capital, sub-account (no demo phase) | 2-4 weeks of real fills compared with the replay: fill rate at the band, taker fills, slippage on stops |
+| 5 | live, normal capital | the user's call, after phase 4 |
 
 Phases 1 and 2 need no key and no money.
+
+**No demo phase** (user, 2026-12-12). OKX demo trading is not used: the bot is verified on the real
+account with a small `USER<n>_MAX_NOTIONAL`, after the dry week of phase 3 and one post-only test order per
+asset placed, read back and cancelled. The plan is `tasks/plan.md`.
 
 ## 6. What OKX's API documentation says, read against this design (2026-12-07)
 

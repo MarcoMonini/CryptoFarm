@@ -596,7 +596,6 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <dt><code>CYCLE_SECONDS</code></dt><dd>the cadence, 1-120 s; default 10. Near 120 a slow cycle lets Cancel All After take the buys off</dd>
 <dt><code>LOG_LEVEL</code></dt><dd><code>DEBUG</code>, <code>INFO</code> (default) or <code>WARNING</code></dd>
 <dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
-<dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
 <dt><code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_CHAT_ID</code></dt><dd>optional: set both to turn the Telegram module on; one bot serves every chat</dd>
 </dl>
 </div>
@@ -682,8 +681,8 @@ tests/test_bot_parity.py   in the project</code></pre>
 <div><b>1 · Parity</b><small>the strategy step replays the store and matches every backtest trade</small></div>
 <div><b>2 · OKX candles</b><small>the backtest on OKX's data and fees, beside Binance's</small></div>
 <div><b>3 · Dry run</b><small>on Render, <code>TRADING_ENABLED=0</code>, a week of logged decisions</small></div>
-<div><b>4 · Demo</b><small>2-4 weeks of OKX demo fills: fill rate at the band, stop slippage</small></div>
-<div><b>5 · Live</b><small>small capital, sub-account, your call</small></div>
+<div><b>4 · Small capital</b><small>2-4 weeks live with a small cap, no demo: fill rate at the band, stop slippage</small></div>
+<div><b>5 · Live</b><small>normal capital, your call</small></div>
 </div>
 <h3>Still open</h3>
 <ul>
@@ -692,7 +691,7 @@ tests/test_bot_parity.py   in the project</code></pre>
 <li><span class="open">later</span> restarting a bot that died or hangs.</li>
 </ul>
 <details class="hint"><summary>What the real book can change against the backtest</summary>
-<p>The backtest fills on a touch of the band. A real order waits in a queue and fills for sure only when the price trades through it. Requiring the price to pass the band by 1 bp takes BTC's whole-store result from +2,892% to +2,725%, by 2 bp to +2,502%. One tick on BTC is about 0.01 bp, so the 1-bp row is already conservative; the demo phase measures the real fill rate.</p>
+<p>The backtest fills on a touch of the band. A real order waits in a queue and fills for sure only when the price trades through it. Requiring the price to pass the band by 1 bp takes BTC's whole-store result from +2,892% to +2,725%, by 2 bp to +2,502%. One tick on BTC is about 0.01 bp, so the 1-bp row is already conservative; the small-capital phase measures the real fill rate.</p>
 </details>
 </div></section>
 
