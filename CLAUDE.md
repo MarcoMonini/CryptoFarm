@@ -159,8 +159,7 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   sub-account linked to one asset by `USER<n>_ASSET`. A down asset stops only its users; a user is refused
   if its account holds another instrument or shares an account with another user. Per user,
   `USER<n>_WALLET` (share of capital per trade, 1-100, default 100) and `USER<n>_LEVERAGE` (default 1;
-  above 1 unmeasured: inside-trade drops reached −17% on BTC and −20% on ETH, so 10× would have been
-  liquidated). §4: an
+  above 1 unmeasured, and it brings a liquidation price). §4: an
   EEA account may only have the X-Perp (`BTC-USD_UM_XPERP-310404`, USD-settled); the X-Perp voucher
   (main account, one full-amount position, ≤5×) does not fit the bot. The account has no USDT perpetual, so the
   X-Perp is the instrument (margin USDC). §3.1: the state rebuilt every cycle (a missed stop executed late, a

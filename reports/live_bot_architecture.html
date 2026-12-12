@@ -340,15 +340,7 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <tr><td><code>USER&lt;n&gt;_WALLET</code></td><td>the percentage of the account's capital a trade uses, 1 to 100</td><td>100</td></tr>
 <tr><td><code>USER&lt;n&gt;_LEVERAGE</code></td><td>the leverage, a whole number from 1 to the instrument's maximum (50 on BTC)</td><td>1</td></tr>
 </tbody></table>
-<p>A buy is <code>equity × WALLET% × LEVERAGE</code>, never above <code>USER&lt;n&gt;_MAX_NOTIONAL</code> or what the free margin carries, rounded down to the lot. A value that falls back to its default is announced at start, in the log and on Telegram: for <code>WALLET</code> a typo means the whole account. The leverage is set by hand on OKX and checked: if the account's leverage on the instrument differs from <code>USER&lt;n&gt;_LEVERAGE</code>, the user is refused.</p>
-<h3>Leverage above 1 is not measured: how deep the price went inside a trade</h3>
-<table class="stack">
-<thead><tr><th>Asset</th><th>Trades</th><th>Worst</th><th>1st pct</th><th>Liquidated at 5×</th><th>at 10×</th><th>at 20×</th></tr></thead>
-<tbody>
-<tr><td>BTC</td><td>385</td><td>−17.2%</td><td>−10.6%</td><td>0</td><td>6</td><td>27</td></tr>
-<tr><td>ETH</td><td>391</td><td>−19.6%</td><td>−11.2%</td><td>0</td><td>5</td><td>41</td></tr>
-</tbody></table>
-<p style="font-size:15px;color:var(--mute)">«ATR Bands» with G, the Turtle and the stop, 2021-2026, measured 2026-12-12. An isolated long is liquidated about 1/L under its entry, a little sooner with the maintenance margin, and the 6-ATR stop only acts at a 15m close. Up to 3× no trade came near; from 10× trades are liquidated. Every other number on this page is at leverage 1.</p>
+<p>A buy is <code>equity × WALLET% × LEVERAGE</code>, never above <code>USER&lt;n&gt;_MAX_NOTIONAL</code> or what the free margin carries, rounded down to the lot. A value that falls back to its default is announced at start, in the log and on Telegram: for <code>WALLET</code> a typo means the whole account. The leverage is set by hand on OKX and checked: if the account's leverage on the instrument differs from <code>USER&lt;n&gt;_LEVERAGE</code>, the user is refused. <b>Leverage above 1 is not measured</b>, and it brings a liquidation price: an isolated long is liquidated about 1/L under its entry, while the 6-ATR stop only acts at a 15m close.</p>
 <div class="grid2">
 <div>
 <h3>What step 2 reads (private, with the key)</h3>

@@ -68,7 +68,7 @@ beats spot on all 15 symbols** over this window. VIP 1 adds a few points. On BTC
 close (+174% against +160%); on the median symbol the perpetual is a third better.
 
 Leverage 1 on an isolated-margin long puts liquidation near zero. Leverage above 1 is a per-user
-option, unmeasured, with the liquidation depths of §3.8.
+option, unmeasured, which brings a liquidation price (§3.8).
 
 ## 3. The shape of the bot
 
@@ -509,16 +509,7 @@ each trade's gain and loss are about L times larger on the account, and so are t
 paid on it; the drawdowns compound worse than L times. And it brings what leverage 1 does not have, a
 **liquidation**: an isolated long is liquidated about `1/L` under its entry, a little sooner because of
 the maintenance margin. The 6-ATR stop is decided at a 15m close, so a fall inside one bar can reach the
-liquidation price first. How deep the price went inside a trade, «ATR Bands» with G, the Turtle and the
-stop, 2021-2026 (measured 2026-12-12 on the store):
-
-| | trades | median | 5th percentile | 1st percentile | worst | liquidated at 5× (−20%) | at 10× (−10%) | at 20× (−5%) |
-|---|---|---|---|---|---|---|---|---|
-| BTC | 385 | −1.4% | −6.1% | −10.6% | **−17.2%** | 0 | 6 | 27 |
-| ETH | 391 | −1.9% | −6.0% | −11.2% | **−19.6%** | 0 | 5 | 41 |
-
-Up to 3× no trade came within reach of the liquidation price; at 5× one trade on each came within 20% of
-it (a fall past −16%); from 10× trades are liquidated. These are two assets and one cycle, not a bound.
+liquidation price first.
 
 
 **What makes an asset unusable, and what follows.** At start, and again whenever its series is reloaded,
