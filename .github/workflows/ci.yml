@@ -144,3 +144,28 @@ jobs:
           docker logs cryptofarm-web
           docker rm -f cryptofarm-web
           exit 1
+
+      # The live bot's own image (bot/Dockerfile, context bot/): it must build, import its modules,
+      # and carry none of the page's weight (live-bot-okx.md §3.10).
+      - name: Build okxbot
+        uses: docker/build-push-action@v6
+        with:
+          context: ./bot
+          push: false
+          load: true
+          tags: okxbot:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: okxbot imports, without Streamlit or pyarrow
+        run: |
+          docker run --rm okxbot:ci python -c "import okxbot.__main__, okxbot.ciclo, okxbot.telegram; print('okxbot ok')"
+          if docker run --rm okxbot:ci python -c "import streamlit" 2>/dev/null; then
+            echo "Streamlit is in the bot's image" >&2
+            exit 1
+          fi
+          if docker run --rm okxbot:ci python -c "import pyarrow" 2>/dev/null; then
+            echo "pyarrow is in the bot's image" >&2
+            exit 1
+          fi
+          docker image ls okxbot:ci --format 'okxbot image: {{.Size}}'
