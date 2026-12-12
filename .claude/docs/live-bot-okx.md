@@ -101,8 +101,32 @@ reasons. Without that test the bot is a second, untested implementation of the s
 first costs nothing that touches the exchange.
 
 The bot keeps **no saved state**: what the step needs comes, at every cycle, from the candles and
-from the exchange (§3.2). How the step's state is rebuilt from those two is the next piece of the
-design, not written yet.
+from the exchange (§3.2).
+
+**How the state is rebuilt every cycle** (user, 2026-12-12):
+
+| piece of state | rebuilt from | shared or per account |
+|---|---|---|
+| bands, stop level, G, Turtle | the candles in memory | shared |
+| armed / disarmed | the stop rule replayed over the 15m candles in memory. A disarm lasts at most 1.6 days and memory holds 15, so the start of the replay does not matter | shared |
+| flat / long / short and the size | the wallet (`account/positions`, or the asset balance on spot) | per account |
+| when the position opened | the position's `cTime` | per account |
+| an exit already in this candle | the order history: any sell filled inside the current candle, the bot's or the owner's | per account |
+
+Four rules settle what the bot does after an absence or an odd open:
+- **a missed stop is executed late.** In position, and a close under `KAMA − 6·ATR` happened after the
+  position opened (`cTime`): sell at market now. That is what the backtest would have done. A manual buy
+  made *after* that close is not sold;
+- **a missed entry is never recovered.** The band has moved; chasing the price is not the strategy;
+- **an exit in this candle blocks a buy until the next one**, whoever made the exit (the bot, the stop,
+  the owner);
+- **a price already through the band gets no special case.** The backtest fills at the open, a post-only
+  that would cross is cancelled; the reconciler re-places it every cycle and it rests as soon as the price
+  is back at the band. It happens on 1 of 573 BTC entries and 0 of 295 take profits (ETH: 2 of 573, 2
+  of 285; store, ATR + G + Turtle + stop).
+
+Orders rest before they are needed, so a short absence loses nothing: the orders on the book work
+without the bot. What an absence costs is set by Cancel All After (§3.4).
 
 ### 3.2 The cycle: every 10 seconds, as if it were a start (user, 2026-12-08)
 
@@ -324,6 +348,13 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
 takes a `tag`: it cancels only the orders carrying that tag if the bot does not renew the timer within
 10-120 seconds. The buys carry the tag, the take profit does not. If the bot dies, no buy can fill with
 nobody to run the stop, and the take profit keeps working on the book. Renewed every cycle.
+- **`timeOut` = 120 s, OKX's maximum** (user, 2026-12-12). The user asked for about 5 minutes, to give a
+  crashed bot time to come back; the API does not allow more than 120 s;
+- **a new instance renews it from its first cycle**, during its 2-minute wait too: renewing places no
+  order, so it is safe while two instances overlap. A worker that Render restarts within 120 s of the last
+  renewal finds its buys still resting;
+- an absence longer than that cancels the buys, and the reconciler places them again on return. What is
+  lost is only a fill during the absence, which is the fill the switch exists to prevent.
 
 **One bot at a time.** Render starts the new instance of a worker **before** stopping the old one: during a
 deploy the old instance keeps running for about 60 seconds, then gets SIGTERM, then SIGKILL after the
@@ -430,8 +461,8 @@ leverage 1, trade-only key).
 pair" and a successor contract at expiry (OKX's EEA expiry-futures agreement). Its 15m candles are
 served by the same public endpoint. Whether the account can trade `BTC-USDT-SWAP` at all is **to check
 in the app**: if it cannot, the bot's instrument is the X-Perp, and §2.2's funding proxy (Binance's
-USDT perpetual) and the 0.02 / 0.05 fees (third-party figures for X-Perps; OKX's own page links only
-the general schedule) need checking against it. The design does not change: an X-Perp is ordered,
+USDT perpetual) needs checking against it. The fees are 0.02% maker / 0.05% taker, as the user read
+them on OKX's page (confirmed 2026-12-12). The design does not change: an X-Perp is ordered,
 read and closed through the same endpoints.
 
 **The X-Perp voucher does not fit the bot** (OKX help pages, read 2026-12-12). It is main-account
