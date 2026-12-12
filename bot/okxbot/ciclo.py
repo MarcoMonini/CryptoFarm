@@ -327,7 +327,7 @@ class Bot:
         try:
             scarto = scarto_orologio_ms(self.pubblico, ora)
         except ErroreOkx as e:
-            self._log.info(kv("orologio_illeggibile", codice=e.codice))
+            self._log.debug(kv("orologio_illeggibile", codice=e.codice))
             return self._orologio_ok
         self._orologio_ms = ora
         self._orologio_ok = abs(scarto) <= SCARTO_MAX_MS
@@ -738,10 +738,10 @@ class Bot:
 
     # ------------------------------------------------------------------ status and the loop
 
-    def stato_testo(self, nome: str | None = None) -> str:
+    def stato_testo(self, nomi: list[str] | None = None) -> str:
         """What `/status` shows: per user its asset, position, resting orders, G, Turtle, arm, last cycle."""
         righe = []
-        for p in self._per_nome(nome):
+        for p in (p for p in self.persone if nomi is None or p.nome in nomi):
             a = self.asset[p.u.slot]
             m = a.mercato
             if not p.pronto:
