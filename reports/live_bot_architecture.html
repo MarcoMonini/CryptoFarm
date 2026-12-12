@@ -326,13 +326,29 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <ul>
 <li><b>G and the Turtle stay BTC's for every asset</b>, as they were measured on all fifteen symbols. The strategy's parameters are one set for every asset: nothing measured a per-asset tuning.</li>
 <li><b>An asset that fails is down</b>: unknown or not live on OKX, not a USD-settled linear contract, under 1,439 closed 15m candles (listed less than 15 days ago), or stale candles. Its users stop trading, with one alert naming them; the other assets' users carry on. BTC's daily series failing stops new entries for everyone.</li>
-<li><b>A user is refused at start</b> if the asset is not in its account's own instrument list, the account is not at leverage 1 isolated <em>on that instrument</em>, the account holds a position on any other instrument, or another user's key reaches the same account. The third check catches a changed <code>USER1_ASSET</code> while USER1 still holds the old asset, which would otherwise be left with no stop.</li>
+<li><b>A user is refused at start</b> if the asset is not in its account's own instrument list, the account's isolated leverage <em>on that instrument</em> is not <code>USER&lt;n&gt;_LEVERAGE</code> (1 by default), the account holds a position on any other instrument, or another user's key reaches the same account. The third check catches a changed <code>USER1_ASSET</code> while USER1 still holds the old asset, which would otherwise be left with no stop.</li>
 <li><b>Users may diverge</b> on the same asset: one buy fills, another's post-only is cancelled, one owner sells by hand. Each follows its own wallet.</li>
 <li><b>Limits</b>: market data per IP, one request per asset and one for BTC's daily each cycle; private endpoints per account, about six per user.</li>
 </ul>
 <details class="hint"><summary>What has been measured, and what has not</summary>
 <p>All fifteen symbols of the backtest store have an X-Perp: BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, LINK, DOT, LTC, TRX, ATOM, NEAR, UNI. OKX lists about 280 X-Perps, shares and gold among them. The bot accepts any of them, but nothing in this project has measured the strategy outside the fifteen.</p>
 </details>
+<h3>Capital and leverage, per user</h3>
+<table class="stack">
+<thead><tr><th>Variable</th><th>Meaning</th><th>Unset or invalid</th></tr></thead>
+<tbody>
+<tr><td><code>USER&lt;n&gt;_WALLET</code></td><td>the percentage of the account's capital a trade uses, 1 to 100</td><td>100</td></tr>
+<tr><td><code>USER&lt;n&gt;_LEVERAGE</code></td><td>the leverage, a whole number from 1 to the instrument's maximum (50 on BTC)</td><td>1</td></tr>
+</tbody></table>
+<p>A buy is <code>equity × WALLET% × LEVERAGE</code>, never above <code>USER&lt;n&gt;_MAX_NOTIONAL</code> or what the free margin carries, rounded down to the lot. A value that falls back to its default is announced at start, in the log and on Telegram: for <code>WALLET</code> a typo means the whole account. The leverage is set by hand on OKX and checked: if the account's leverage on the instrument differs from <code>USER&lt;n&gt;_LEVERAGE</code>, the user is refused.</p>
+<h3>Leverage above 1 is not measured: how deep the price went inside a trade</h3>
+<table class="stack">
+<thead><tr><th>Asset</th><th>Trades</th><th>Worst</th><th>1st pct</th><th>Liquidated at 5×</th><th>at 10×</th><th>at 20×</th></tr></thead>
+<tbody>
+<tr><td>BTC</td><td>385</td><td>−17.2%</td><td>−10.6%</td><td>0</td><td>6</td><td>27</td></tr>
+<tr><td>ETH</td><td>391</td><td>−19.6%</td><td>−11.2%</td><td>0</td><td>5</td><td>41</td></tr>
+</tbody></table>
+<p style="font-size:15px;color:var(--mute)">«ATR Bands» with G, the Turtle and the stop, 2021-2026, measured 2026-12-12. An isolated long is liquidated about 1/L under its entry, a little sooner with the maintenance margin, and the 6-ATR stop only acts at a 15m close. Up to 3× no trade came near; from 10× trades are liquidated. Every other number on this page is at leverage 1.</p>
 <div class="grid2">
 <div>
 <h3>What step 2 reads (private, with the key)</h3>
@@ -370,7 +386,7 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <table class="stack">
 <thead><tr><th>Situation</th><th>Order that should rest</th><th>Fee</th></tr></thead>
 <tbody>
-<tr><td>Flat, armed, G open, no exit in this candle</td><td><b>post-only limit buy</b> at the last closed candle's lower band, sized from the free balance, rounded down to the lot</td><td>maker</td></tr>
+<tr><td>Flat, armed, G open, no exit in this candle</td><td><b>post-only limit buy</b> at the last closed candle's lower band, sized as <code>WALLET%</code> of the equity × <code>LEVERAGE</code>, capped, rounded down to the lot</td><td>maker</td></tr>
 <tr><td>In position, Turtle off</td><td><b>post-only, reduce-only limit sell</b> of the whole position at the last closed candle's upper band, from the cycle that sees the fill</td><td>maker</td></tr>
 <tr><td>In position, Turtle on</td><td>no sell resting; the trade rides</td><td>—</td></tr>
 <tr><td>Close under KAMA − 6·ATR, in position</td><td>cancel the resting orders, <b>reduce-only market sell</b>, re-sent until flat</td><td>taker, the only one</td></tr>
@@ -520,7 +536,7 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <h3>Once, on the account (you, on OKX)</h3>
 <ul>
 <li>a dedicated sub-account per user, holding only its capital in <b>USDC</b>; deposits off, funded by internal transfer from the main account;</li>
-<li>Futures mode, one-way (net) position mode, isolated margin, <b>leverage 1</b> on the user's X-Perp (OKX keeps leverage per instrument), all set on the website;</li>
+<li>Futures mode, one-way (net) position mode, isolated margin, <b>leverage 1</b> (or the user's <code>USER&lt;n&gt;_LEVERAGE</code>) on the user's X-Perp (OKX keeps leverage per instrument), all set on the website;</li>
 <li>an API key created on the sub-account: <b>Read + Trade</b> only (no Earn, Loan, Transfer, Withdraw), market <b>Expiry</b>, crypto: the asset's coin (<b>BTC</b>). If the first order is refused for permissions, USD and USDC are added to the key <span class="open">to test</span>;</li>
 <li>no IP binding: OKX expires such a key only after 14 days of inactivity, and the bot calls every 10 s. Key, secret and passphrase only in Render's secrets.</li>
 </ul>
@@ -534,7 +550,7 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <div>
 <h3>Before every order: the gates</h3>
 <ul>
-<li><b>exposure cap</b>: nothing above <code>USER&lt;n&gt;_MAX_NOTIONAL</code> or the free balance;</li>
+<li><b>exposure cap</b>: nothing above <code>USER&lt;n&gt;_MAX_NOTIONAL</code>, the <code>WALLET</code> share × leverage, or what the free margin carries;</li>
 <li><b>lot size</b>: size rounded down to the lot, price to the tick, nothing under the minimum;</li>
 <li><b>plausible price</b>: nothing more than X% from the last price <span class="open">X to set</span>;</li>
 <li><b>action cap</b>: at most N orders a minute; beyond it the bot stops trading and alerts <span class="open">N to set</span>.</li>
@@ -583,6 +599,7 @@ USER1_ASSET=ASSET1   USER2_ASSET=ASSET1   USER3_ASSET=ASSET2   …</pre>
 <dt><code>ASSET1</code>, <code>ASSET2</code>, <code>ASSET3</code></dt><dd>the assets, as OKX <code>instId</code>s, e.g. <code>BTC-USD_UM_XPERP-310404</code>; any may be unset</dd>
 <dt><code>USER&lt;n&gt;_OKX_API_KEY</code>, <code>_OKX_SECRET_KEY</code>, <code>_OKX_PASSPHRASE</code></dt><dd>each user's trade-only key, as Render secrets; any <code>n</code>, gaps allowed</dd>
 <dt><code>USER&lt;n&gt;_ASSET</code>, <code>USER&lt;n&gt;_MAX_NOTIONAL</code></dt><dd>the asset slot it trades (<code>ASSET2</code>) and its exposure cap in USD</dd>
+<dt><code>USER&lt;n&gt;_WALLET</code>, <code>USER&lt;n&gt;_LEVERAGE</code></dt><dd>optional: the share of capital per trade, 1-100 (default 100), and the leverage (default 1)</dd>
 <dt><code>USER&lt;n&gt;_TELEGRAM_CHAT_ID</code></dt><dd>optional: a chat for that user only</dd>
 <dt><code>TRADING_ENABLED</code></dt><dd>off: compute and log, send nothing</dd>
 <dt><code>OKX_DEMO</code></dt><dd>OKX demo trading, with its own key</dd>
@@ -667,7 +684,7 @@ tests/test_bot_parity.py   in the project</code></pre>
 <section id="plan" class="band"><div class="wrap">
 <h2>Plan: parity first, money last</h2>
 <div class="steps">
-<div><b>0 · Decisions</b><small>X-Perp, sub-account and key: done. Capital: open</small></div>
+<div><b>0 · Decisions</b><small>X-Perp, sub-account, key, assets and users, capital per user: done</small></div>
 <div><b>1 · Parity</b><small>the strategy step replays the store and matches every backtest trade</small></div>
 <div><b>2 · OKX candles</b><small>the backtest on OKX's data and fees, beside Binance's</small></div>
 <div><b>3 · Dry run</b><small>on Render, <code>TRADING_ENABLED=0</code>, a week of logged decisions</small></div>
@@ -676,7 +693,6 @@ tests/test_bot_parity.py   in the project</code></pre>
 </div>
 <h3>Still open</h3>
 <ul>
-<li><span class="open">open</span> how much capital per user, on which assets;</li>
 <li><span class="open">to test</span> whether the API key needs USD and USDC besides the asset's coin: one order far from the price, then cancelled, per asset;</li>
 <li><span class="open">to check</span> the backtest with the X-Perp's own funding instead of Binance's;</li>
 <li><span class="open">open</span> the values of X (plausible price) and N (action cap);</li>

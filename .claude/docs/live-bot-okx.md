@@ -67,7 +67,8 @@ exactly in the rising stretches, which is when funding is highest. **Even so, th
 beats spot on all 15 symbols** over this window. VIP 1 adds a few points. On BTC the two routes are
 close (+174% against +160%); on the median symbol the perpetual is a third better.
 
-Leverage 1 on an isolated-margin long puts liquidation near zero.
+Leverage 1 on an isolated-margin long puts liquidation near zero. Leverage above 1 is a per-user
+option, unmeasured, with the liquidation depths of §3.8.
 
 ## 3. The shape of the bot
 
@@ -257,7 +258,7 @@ is a gain.
 
 | rule | order | fee |
 |---|---|---|
-| entry: flat, armed, G open, no exit in this bar | **post-only limit buy** at the last closed bar's lower band. Size: the whole free balance minus a fee margin, rounded down to `lotSz` / `tickSz`, skipped under `minSz` | maker |
+| entry: flat, armed, G open, no exit in this bar | **post-only limit buy** at the last closed bar's lower band. Size: `USER<n>_WALLET`% of the account's equity × `USER<n>_LEVERAGE`, capped by `USER<n>_MAX_NOTIONAL` and the free margin less a fee margin, rounded down to `lotSz` / `tickSz`, skipped under `minSz` (§3.8) | maker |
 | target: in position, Turtle off | **post-only reduce-only limit sell** of the whole position at the last closed bar's upper band, from the cycle that sees the fill | maker |
 | Turtle on | **no sell order resting**: the Turtle does not exit, it only suspends the target. Nothing else changes | — |
 | the 6-ATR stop | decided **at the close only**, executed as a **reduce-only market sell** at once, re-sent until flat on the perpetual (§6.2) | **taker, the only one** |
@@ -299,7 +300,8 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
 - **no IP binding** (user, 2026-12-07). OKX deletes a trade key with no bound IP only after 14 days of
   inactivity (OKX API FAQ), and the bot calls it every 10 seconds. The cost is that a leaked key works
   from anywhere: withdrawals stay off and the capital stays in the sub-account;
-- the account in **Futures mode**, net position mode, isolated margin, leverage 1 (§6.1).
+- the account in **Futures mode**, net position mode, isolated margin, leverage 1 on the user's
+  instrument (§6.1), or the `USER<n>_LEVERAGE` it is configured with (§3.8).
 
 **At every start the bot refuses to trade if any of these fails:**
 - the account's configuration read through the API (`GET /api/v5/account/config`, the leverage) is the
@@ -310,7 +312,8 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
   more than 30 seconds off (error 50102).
 
 **Before every order, every cycle.** A check that fails stops that order, not only the cycle:
-- **exposure cap**: no order above `USER<n>_MAX_NOTIONAL` or above the available balance;
+- **exposure cap**: no order above `USER<n>_MAX_NOTIONAL`, above `USER<n>_WALLET`% of the equity ×
+  `USER<n>_LEVERAGE`, or above what the free margin carries at that leverage;
 - **lot size**: the size is rounded down to `lotSz`, the price to `tickSz`, and an order under `minSz`
   is not sent;
 - **plausible price**: an order more than X% from the last price is not sent. It means bands computed
@@ -401,7 +404,7 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_
   `dockerContext: ./bot`, with the secrets declared `sync: false`.
 - Environment (§3.8): `ASSET1`-`ASSET3`, OKX `instId`s such as `BTC-USD_UM_XPERP-310404`; per user
   `USER<n>_OKX_API_KEY`, `_OKX_SECRET_KEY`, `_OKX_PASSPHRASE`, `_ASSET`, `_MAX_NOTIONAL` and optionally
-  `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`; and, only if Telegram is wanted,
+  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`; and, only if Telegram is wanted,
   `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9).
 
 ### 3.7 The client library
@@ -424,7 +427,7 @@ six requests every 10 seconds, few of them orders, is far from any limit.
 The bot takes **up to three assets** and **any number of users**. An asset is a market: its candles, its
 indicators, its signal, computed once. A user is an OKX sub-account with its own keys: it trades the one
 asset it is linked to, with its own state and its own checks. Every user's account is configured as §3.4
-describes (its own sub-account, Futures mode, net, isolated, leverage 1, trade-only key).
+describes (its own sub-account, Futures mode, net, isolated, its configured leverage, trade-only key).
 
 ```
   ASSET1=BTC-USD_UM_XPERP-310404 ──► dataset: 15m candles, KAMA/ATR/bands, arm, stop ──┐
@@ -459,12 +462,64 @@ parameter exists.
 | `USER<n>_OKX_API_KEY`, `USER<n>_OKX_SECRET_KEY`, `USER<n>_OKX_PASSPHRASE` | the user's key, in OKX's own three names. `<n>` is any positive integer |
 | `USER<n>_ASSET` | `ASSET1`, `ASSET2` or `ASSET3`: the link between the user and a dataset |
 | `USER<n>_MAX_NOTIONAL` | the user's exposure cap, in USD (§3.4) |
+| `USER<n>_WALLET` | optional: the percentage of the account a trade uses, 1-100; default **100** if unset or invalid (below) |
+| `USER<n>_LEVERAGE` | optional: the leverage, a whole number from 1 to the instrument's maximum; default **1** if unset or invalid (below) |
 | `USER<n>_TELEGRAM_CHAT_ID` | optional: the chat that receives and commands this user only (§3.9) |
 
 - **Users are found by scanning** the environment for `USER<n>_OKX_API_KEY`, any `<n>`. Gaps are allowed:
   removing `USER2` must not silently drop `USER3`, which a "stop at the first gap" rule would do. A user
   is named `USER<n>` in logs and in Telegram.
 - **An asset no user links to is not loaded**: no requests, no dataset.
+
+**Capital and leverage per user** (user, 2026-12-12). Two optional variables say how much of a user's
+account one trade uses:
+
+- `USER<n>_WALLET`: the **percentage of the account's capital** a trade uses, a number from 1 to 100.
+  **Default 100**, also when the value is not a number or lies outside 1-100;
+- `USER<n>_LEVERAGE`: the leverage, a whole number from 1 to the instrument's maximum (OKX's `lever`,
+  50 on the BTC X-Perp, 10-20 on many others). **Default 1**, also when the value is not a whole number,
+  is under 1, or exceeds the instrument's maximum.
+
+A value that falls back to its default is **said aloud at start**: one log line and, with Telegram, one
+message naming the variable, the value read and the value used. It matters most for `WALLET`, where a
+typo means the whole account: `5O` instead of `50` trades 100%. `USER<n>_MAX_NOTIONAL` stays the hard cap
+above both.
+
+The size of a buy, computed each time it is placed or re-placed (every close, §3.3):
+
+```
+equity    = the account's equity in its margin coin (USDC), read this cycle
+notional  = min( equity × WALLET / 100 × LEVERAGE ,
+                 USER<n>_MAX_NOTIONAL ,
+                 free margin × LEVERAGE − a fee margin )
+contracts = floor( notional / (band price × ctVal) / lotSz ) × lotSz      skipped under minSz
+```
+
+With `WALLET` under 100 the rest of the account stays idle in USDC; the bot holds one position at a time,
+so it is not used for a second one. The take profit and the stop always cover the **whole** position,
+whatever its size, as for a manual buy (§3.4).
+
+**The leverage on the account is set by hand and checked, never set by the bot**, as leverage 1 was
+(§3.4): at start the leverage of the user's instrument, isolated, must equal `USER<n>_LEVERAGE`, or the
+user is refused with a message saying which value to set on the website. So a `USER<n>_LEVERAGE` that
+falls back to 1 on an account set to 3 refuses the user rather than trading at a size nobody asked for.
+
+**Leverage above 1 has not been measured.** Every number in this project is at leverage 1. At leverage L
+each trade's gain and loss are about L times larger on the account, and so are the fees and the funding
+paid on it; the drawdowns compound worse than L times. And it brings what leverage 1 does not have, a
+**liquidation**: an isolated long is liquidated about `1/L` under its entry, a little sooner because of
+the maintenance margin. The 6-ATR stop is decided at a 15m close, so a fall inside one bar can reach the
+liquidation price first. How deep the price went inside a trade, «ATR Bands» with G, the Turtle and the
+stop, 2021-2026 (measured 2026-12-12 on the store):
+
+| | trades | median | 5th percentile | 1st percentile | worst | liquidated at 5× (−20%) | at 10× (−10%) | at 20× (−5%) |
+|---|---|---|---|---|---|---|---|---|
+| BTC | 385 | −1.4% | −6.1% | −10.6% | **−17.2%** | 0 | 6 | 27 |
+| ETH | 391 | −1.9% | −6.0% | −11.2% | **−19.6%** | 0 | 5 | 41 |
+
+Up to 3× no trade came within reach of the liquidation price; at 5× one trade on each came within 20% of
+it (a fall past −16%); from 10× trades are liquidated. These are two assets and one cycle, not a bound.
+
 
 **What makes an asset unusable, and what follows.** At start, and again whenever its series is reloaded,
 an asset is checked:
@@ -486,8 +541,8 @@ G and the Turtle cannot be read; an asset's own failure stops only that asset's 
 **What makes a user unusable.** At start, per user, besides §3.4's account checks:
 - **the asset is in the account's own list**, `GET /api/v5/account/instruments` (instruments available to
   this account): an EEA account sees X-Perps, not every market;
-- **leverage 1, isolated, on that instrument**, read with the leverage endpoint: OKX keeps leverage per
-  instrument, so a sub-account set to 1× on BTC is not set on ETH;
+- **`USER<n>_LEVERAGE` (1 by default), isolated, on that instrument**, read with the leverage endpoint:
+  OKX keeps leverage per instrument, so a sub-account set to 1× on BTC is not set on ETH;
 - **the key's crypto filter includes the asset's coin.** OKX documents nothing about it (§4); the first
   far-away test order per asset decides it. A key restricted to BTC will not trade ETH;
 - **no position on any other instrument.** One user trades one asset, and the account is dedicated to
@@ -608,7 +663,8 @@ or be given up. The build time is the same either way, because it is set by the 
    Futures mode set once on the website, KYC level 2, and for an EEA account the permission to trade
    derivatives.
 2. ~~Which asset~~: decided, up to three assets per worker and one asset per user (user, 2026-12-12;
-   §3.8). **How much capital** per user is still open.
+   §3.8). ~~How much capital~~: decided, `USER<n>_WALLET` and `USER<n>_LEVERAGE` per user (user, 2026-12-12;
+   §3.8).
 3. ~~How to bind the API key's IP~~: decided, no binding (user, 2026-12-07; §3.4).
 4. ~~Plain limit or post-only~~: decided, post-only maker on the bands, market only on the stop (user,
    2026-12-07; §3.3).
