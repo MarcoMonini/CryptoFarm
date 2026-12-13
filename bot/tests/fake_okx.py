@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 
 import pandas as pd
-from okxbot.okx import ErroreOkx
+from okxbot.okx import RIFIUTATO, ErroreOkx
 
 QUINDICI = 15 * 60 * 1000
 GIORNO = 86_400_000
@@ -49,12 +49,19 @@ class FakeOkx:
         self.stato: list[dict] = []
         self.chiamate: list[tuple] = []
         self.caa: list[tuple] = []
+        self.caa_scade: tuple[int, str] | None = None  # (deadline ms, tag) of the armed Cancel All After
         self.errori: dict[str, ErroreOkx] = {}  # method -> error raised at its next call
         self._id = itertools.count(1)
 
     # ------------------------------------------------------------------ helpers
 
     def _chiama(self, nome: str, *args) -> None:
+        if self.caa_scade and self.ora_ms >= self.caa_scade[0]:  # the timer ran out unrenewed
+            for cl in [cl for cl, o in self.aperti.items() if o["tag"] == self.caa_scade[1]]:
+                o = self.aperti.pop(cl)
+                o["state"] = "canceled"
+                self.storico.append(o)
+            self.caa_scade = None
         self.chiamate.append((nome, *args))
         if nome in self.errori:
             raise self.errori.pop(nome)
@@ -150,6 +157,9 @@ class FakeOkx:
 
     def piazza(self, **p):
         self._chiama("piazza", p)
+        attuale = float(self.pos.get(p["instId"], {}).get("pos", "0"))
+        if p.get("reduceOnly") and (attuale <= 0 if p["side"] == "sell" else attuale >= 0):
+            raise ErroreOkx("51169", "no position in this direction to reduce", "/api/v5/trade/order", RIFIUTATO)
         o = {
             "ordId": str(next(self._id)),
             "clOrdId": p["clOrdId"],
@@ -197,6 +207,7 @@ class FakeOkx:
     def annulla_tutto_dopo(self, secondi, tag):
         self._chiama("annulla_tutto_dopo", secondi, tag)
         self.caa.append((self.ora_ms, secondi, tag))
+        self.caa_scade = (self.ora_ms + secondi * 1000, tag) if secondi else None
         return {"triggerTime": str(self.ora_ms + secondi * 1000), "tag": tag}
 
     # ------------------------------------------------------------------ the market moving

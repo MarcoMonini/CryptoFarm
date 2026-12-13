@@ -28,6 +28,40 @@ the working directory as literal `KEY=VALUE` lines (no shell: a `$` in a passphr
 variable set in the real environment wins over the file, and on Render there is no file. A user without `USER<n>_MAX_NOTIONAL`
 does not trade; a value that is not valid falls back to its default and is said aloud at start.
 
+### Testing every order on the real account: `python -m okxbot.prova`
+
+While G is closed the strategy places nothing, so the orders cannot be seen working. `okxbot.prova` runs every
+call and every kind of order the bot sends, one step at a time, at the smallest size the wallet carries
+(temporary and local only: Render's worker runs `python -m okxbot` and never this). The orders go through the
+bot's own reconcile, gates, sender and account reader, and each step is checked by reading OKX back:
+
+| step | what | proves |
+|---|---|---|
+| 0 | clock, status, instrument, account checks, balance, positions, orders, history, funding, candles; Cancel All After disarmed | every read the bot makes |
+| 1 | the bot's orders cancelled, a position left open closed at market | starting flat |
+| 2 | post-only buy 2% under the price, tag `cfbbuy` | the band buy placed and read back |
+| 3 | its price amended to 1.5% under | an amend of the price |
+| 4 | its size amended to one contract | an amend of the size |
+| 5 | cancelled | a cancel |
+| 6 | a post-only buy over the price | OKX accepts and cancels it; nothing fills |
+| 7 | a reduce-only sell while flat | OKX refuses it; the sender logs it and goes on |
+| 8 | a tagged buy and a 10 s Cancel All After not renewed | the dead-man switch cancels it |
+| 9 | maker buy at the touch, moved every 10 s until filled | the entry and the fill |
+| 10 | maker reduce-only sell of all but one contract | the take profit |
+| 11 | market reduce-only sell of the rest | the stop |
+| 12 | maker sell at the touch that opens a short | a manual short, which the bot adopts |
+| 13 | market reduce-only buy that closes it | closing a short while G is open |
+| 14 | flat, nothing of the bot's left, equity before and after | the account is as it was, less fees |
+
+```bash
+cd bot && ../.venv312/bin/python -m okxbot.prova        # TRADING_ENABLED off: step 0 only, nothing written
+cd bot && TRADING_ENABLED=1 ../.venv312/bin/python -m okxbot.prova   # about 5 minutes, a few cents of fees
+```
+
+Stop the bot first: two processes on one account fight over the orders, and OKX's `system/status` allows one
+call in 5 s per IP. It pauses 15 s between steps, stops at the first that fails, and whatever happens (a failed
+step, Ctrl-C, the IDE's stop button) it ends by cancelling its own orders and closing any position at market.
+
 ## Security
 
 The keys are trade-only: an attacker's prize is orders, never transfers. The review of 2026-12-12 and what
@@ -60,6 +94,7 @@ line; the image installs `requirements.lock` exactly and CI audits it.
 | `okxbot/ciclo.py` | the bot: the cycle, assets, users, `/status`, the daily replay line |
 | `okxbot/telegram.py` | optional: notifications and `/status` `/pause` `/resume` `/flat`; loaded only by `__main__` |
 | `okxbot/__main__.py` | `python -m okxbot`: the environment, Telegram if configured, SIGTERM |
+| `okxbot/prova.py` | `python -m okxbot.prova`: every order and call on the real account, one step at a time |
 | `tests/` | the bot's own tests, against `tests/fake_okx.py`, an in-memory exchange |
 
 ## Reading the log

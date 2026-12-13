@@ -357,6 +357,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 # TRADING_ENABLED unset is the dry run: every order is logged as simulated, none is sent.
 pip install -e ./bot && .venv312/bin/python -m pytest bot/tests
 cd bot && ../.venv312/bin/python -m okxbot                        # reads bot/.env (copy of bot/.env.example)
+cd bot && ../.venv312/bin/python -m okxbot.prova                  # every order on the real account; bot stopped
 .venv312/bin/python -m scripts.okx_candles --selfcheck            # OKX candle/funding history, no network
 .venv312/bin/python -m scripts.okx_candles                        # into market_data/okx/
 ```
