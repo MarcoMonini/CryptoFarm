@@ -44,7 +44,7 @@ from okxbot.conto import RUOLI, Conto, ErroreConto, Istantanea, prefisso
 from okxbot.eventi import Allarmi, Notifica, nessuna_notifica
 from okxbot.invio import Esecutore, UtenteFermo
 from okxbot.okx import ErroreOkx, Okx
-from okxbot.ordini import TAG_ACQUISTI, Mercato, Richieste, controlla, riconcilia, voluti
+from okxbot.ordini import TAG_ACQUISTI, Mercato, Richieste, controlla, riconcilia, voluti, voluti_prova
 from okxbot.passo import riarma, scatta_lo_stop
 from okxbot.registro import kv, logger
 from okxbot.replay import barre, ripeti
@@ -96,6 +96,7 @@ class Persona:
     perche: str = ""
     ultima_barra: pd.Timestamp | None = None
     ultimo_tentativo: object = None
+    obiettivo_prova: str | None = None  # TEST_ORDERS: "long" or "flat", decided at the first read
     ultimi_simulati: tuple = ()
     ultimo_ciclo_ms: int | None = None
     ultima_bolletta: str | None = None
@@ -178,6 +179,7 @@ class Bot:
             kv(
                 "avvio",
                 trading=cfg.trading_abilitato,
+                prova=cfg.prova_ordini,
                 ciclo_s=cfg.ciclo_secondi,
                 asset=",".join(cfg.asset.values()) or "none",
                 utenti=",".join(u.nome for u in cfg.utenti) or "none",
@@ -192,6 +194,10 @@ class Bot:
         for nome, perche in cfg.esclusi:
             self._log.warning(kv("utente_escluso", utente=nome, motivo=perche))
             self._notifica_sicura(nome, f"⚠️ {nome} cannot run: {perche}")
+        if cfg.prova_ordini:
+            self._log.warning(
+                kv("prova_ordini_attiva", nota="TEST_ORDERS: no strategy; a user buys if flat, sells if long, once")
+            )
         if not cfg.utenti:
             self._log.warning(kv("nessun_utente", nota="no USER<n> can run: the bot reads markets and trades nothing"))
         modo = "trading" if cfg.trading_abilitato else "dry run: TRADING_ENABLED is off, no order is sent"
@@ -511,7 +517,16 @@ class Bot:
             return
 
         s = a.strumento
-        desiderati, p.perche = voluti(a.mercato, snap, s, p.u, p.leva, pref, Richieste(p.pausa, p.azzera))
+        if self.cfg.prova_ordini:
+            if p.obiettivo_prova is None:
+                p.obiettivo_prova = "flat" if snap.pos > 0 else "long"
+                log.warning(kv("prova_ordini", obiettivo=p.obiettivo_prova, pos=snap.pos, equity=snap.equity))
+            prima = p.perche
+            desiderati, p.perche = voluti_prova(a.mercato, snap, s, p.u, p.leva, pref, p.obiettivo_prova)
+            if p.perche != prima:
+                log.info(kv("prova_stato", stato=p.perche, ultimo=a.mercato.ultimo_prezzo))
+        else:
+            desiderati, p.perche = voluti(a.mercato, snap, s, p.u, p.leva, pref, Richieste(p.pausa, p.azzera))
         ops = riconcilia(desiderati, snap.propri(pref), pref, s)
         if a.mercato.barra.apertura != p.ultima_barra:
             p.ultima_barra = a.mercato.barra.apertura

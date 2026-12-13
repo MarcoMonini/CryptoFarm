@@ -225,6 +225,38 @@ def voluti(
     ], "flat, buy at the lower band"
 
 
+def voluti_prova(
+    m: Mercato, snap: Istantanea, s: Strumento, u: Utente, leva: int, pref: str, obiettivo: str
+) -> tuple[list[Voluto], str]:
+    """`TEST_ORDERS` (temporary, local only): the strategy replaced by one action, decided once at the first
+    read of the wallet, sent through the same reconcile, gates and sender as the real orders.
+
+    - `obiettivo` "long" (flat at start): a post-only buy one tick under the last price, sized like the band
+      buy, moved to the price every cycle until something fills;
+    - `obiettivo` "flat" (long at start): the whole position sold at market, reduce-only, re-sent until flat.
+
+    Done, it wants nothing: a filled buy is left without a target or a stop.
+    """
+    pos = snap.pos
+    if obiettivo == "flat":
+        if pos > 0:
+            return [Voluto(AZZERA, "sell", "market", pos, None, True, "test: close the position")], (
+                f"test: long {pos:g}, selling at market"
+            )
+        return [], f"test done: {'flat' if pos == 0 else f'short {pos:g}, left alone'}"
+    if pos != 0:
+        return [], f"test done: {'long' if pos > 0 else 'short'} {abs(pos):g}"
+    px = _passi(m.ultimo_prezzo - s.tick_sz, s.tick_sz, math.floor)  # at the last price it could cross
+    esistente = next((o for o in snap.propri(pref) if o.ruolo(pref) == COMPRA_BANDA), None)
+    # A resting buy keeps its size and only moves: its frozen margin would shrink a size computed again.
+    sz = esistente.sz - esistente.riempito if esistente is not None else dimensiona(snap, px, s, u, leva)
+    if sz < s.min_sz:
+        return [], f"test: a buy of {sz:g} contracts is under minSz {s.min_sz:g}: none placed"
+    return [Voluto(COMPRA_BANDA, "buy", "post_only", sz, px, False, "test: buy one tick under the last price")], (
+        f"test: buying {sz:g} at {px:g}"
+    )
+
+
 # ---------------------------------------------------------------------------------------------- reconcile
 
 

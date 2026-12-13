@@ -28,6 +28,21 @@ the working directory as literal `KEY=VALUE` lines (no shell: a `$` in a passphr
 variable set in the real environment wins over the file, and on Render there is no file. A user without `USER<n>_MAX_NOTIONAL`
 does not trade; a value that is not valid falls back to its default and is said aloud at start.
 
+### Testing the order path: `TEST_ORDERS`
+
+While G is closed the strategy places nothing, so the order path cannot be seen working on the real account.
+`TEST_ORDERS=1` (temporary, local only, **never on Render**) replaces the strategy with one action per start,
+decided at the first read of the wallet and sent through the same reconcile, gates and sender:
+
+- **flat** → a post-only buy one tick under the last price, sized like the band buy (all the equity, the
+  cap, the free margin), moved to the price every cycle until something fills. It exercises the post-only
+  placement, the read-back, the amend, Cancel All After and the fill;
+- **long** → the whole position sold at market, reduce-only, re-sent until flat: the stop's path.
+
+Then it wants nothing: a filled buy has no target and no stop until the mode is switched off. It still waits
+the 2 minutes after a start, and with `TRADING_ENABLED` off it only logs `ordine_simulato`. Each step is an
+INFO `prova_stato` line.
+
 ## Security
 
 The keys are trade-only: an attacker's prize is orders, never transfers. The review of 2026-12-12 and what
