@@ -727,7 +727,13 @@ post-only test order per asset before `TRADING_ENABLED=1`.
 pair" and a successor contract at expiry (OKX's EEA expiry-futures agreement). Its 15m candles are
 served by the same public endpoint. **The account cannot trade `BTC-USDT-SWAP`** (user, 2026-12-12), so
 the bot's instrument is the X-Perp: the sub-account's margin is a USD-equivalent coin (USDC), not USDT,
-and in the API key's markets it is **Expiry** (an X-Perp is a FUTURES instrument). Its funding is paid
+and in the API key's markets it is **Expiry** (an X-Perp is a FUTURES instrument). **Which coin is the
+account's, not the instrument's** (first real run, 2026-12-13): the X-Perp's `settleCcy` reads `"USD"`, which
+names the class of USD-margined contracts (USD, USDC, USDG), and the coin is the account's own `settleCcy`
+in `GET /api/v5/account/config` (changed on the website or with `set-settle-currency`, refused while USD
+contracts hold positions or orders). The bot looked the balance up in "USD" and found nothing; it now reads
+it in the account's coin and refuses a user whose setting is not a USD coin. The balance it reads is the
+**trading** account's: funds left in the funding account, or held in EUR, do not count. Its funding is paid
 every 8 hours: the last 100 payments (from 2026-11-09) average +0.0049% each, i.e. a long pays about
 0.015% a day. The daily G and Turtle keep reading `BTC-USDT` `1Dutc`, which the EEA host serves as public
 data. And §2.2's funding proxy (Binance's

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from okxbot.config import Ripiego, Utente
 from okxbot.okx import tipo_strumento
 
-VALUTE_USD = {"USDC", "USDT", "USD"}
+VALUTE_USD = {"USDC", "USDT", "USDG", "USD"}
 SCARTO_MAX_MS = 5_000
 
 
@@ -85,8 +85,13 @@ def leva_da_usare(utente: Utente, strumento: Strumento) -> tuple[int, Ripiego | 
     return utente.leva, None
 
 
-def verifica_utente(client, utente: Utente, strumento: Strumento, leva: int) -> str:
-    """The user's account checks. Returns the account's `uid`; raises `Rifiuto` with what to fix."""
+def verifica_utente(client, utente: Utente, strumento: Strumento, leva: int) -> tuple[str, str]:
+    """The user's account checks. Returns the account's `uid` and the coin its margin is held in; raises
+    `Rifiuto` with what to fix.
+
+    A USD-margined contract (the X-Perp: instrument `settleCcy` "USD") is not margined in a coin called
+    USD: "USD" there names the class (USD, USDC, USDG), and the account's own `settleCcy` picks the coin.
+    """
     cfg = client.config_conto()
     if str(cfg.get("acctLv")) != "2":
         raise Rifiuto(
@@ -97,6 +102,14 @@ def verifica_utente(client, utente: Utente, strumento: Strumento, leva: int) -> 
     kyc = cfg.get("kycLv")
     if kyc not in (None, "") and int(kyc) < 2:
         raise Rifiuto(f"KYC level {kyc}: OKX requires level 2 to place orders through the API")
+    valuta = strumento.valuta
+    if valuta == "USD":
+        valuta = str(cfg.get("settleCcy") or "")
+        if valuta not in VALUTE_USD:
+            raise Rifiuto(
+                f"the account's settle currency for USD-margined contracts is {valuta or 'unset'!r}: "
+                f"choose one of {cfg.get('settleCcyList') or 'USDC, USDG'} on OKX's website"
+            )
 
     righe = client.leva(strumento.inst_id)
     letta = {float(r.get("lever") or 0) for r in righe if r.get("mgnMode", "isolated") == "isolated"}
@@ -120,7 +133,7 @@ def verifica_utente(client, utente: Utente, strumento: Strumento, leva: int) -> 
             f"the account holds {pos} contracts of {inst}: close that position by hand, "
             f"the bot trades only {strumento.inst_id}"
         )
-    return str(cfg.get("uid", ""))
+    return str(cfg.get("uid", "")), valuta
 
 
 def scarto_orologio_ms(client, ora_ms: int) -> int:

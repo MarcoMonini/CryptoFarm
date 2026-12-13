@@ -23,7 +23,7 @@ def strumento_btc(**extra) -> dict:
         "instType": "FUTURES",
         "state": "live",
         "ctType": "linear",
-        "settleCcy": "USDC",
+        "settleCcy": "USD",  # USD-margined: the account picks the coin
         "ctVal": "0.0001",
         "lotSz": "1",
         "minSz": "1",
@@ -39,7 +39,7 @@ class FakeOkx:
         self.ora_ms = ora_ms
         self.ora_server_scarto_ms = 0
         self.strumenti = {"BTC-USD_UM_XPERP-310404": strumento_btc()}
-        self.config = {"acctLv": "2", "posMode": "net_mode", "uid": uid, "kycLv": "2"}
+        self.config = {"acctLv": "2", "posMode": "net_mode", "uid": uid, "kycLv": "2", "settleCcy": "USDC"}
         self.leve = {"BTC-USD_UM_XPERP-310404": "1"}
         self.conto_strumenti = {"BTC-USD_UM_XPERP-310404"}
         self.saldo_usdc = {"eq": "1000", "availEq": "1000"}

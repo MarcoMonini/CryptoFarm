@@ -247,7 +247,7 @@ class Bot:
                 self._notifica_sicura(
                     p.nome, f"⚠️ {ripiego.variabile}={ripiego.letto} exceeds the instrument's maximum: 1 is used"
                 )
-            uid = verifica_utente(p.client, p.u, a.strumento, leva)
+            uid, valuta = verifica_utente(p.client, p.u, a.strumento, leva)
             doppio = next((q for q in self.persone if q is not p and q.pronto and q.uid == uid), None)
             if doppio is not None:
                 raise Rifiuto(f"its keys reach the same account as {doppio.nome}: one account, one user")
@@ -256,13 +256,14 @@ class Bot:
             self.allarmi.segnala(f"rifiuto:{p.nome}", f"{p.nome} refused: {e}", p.nome, log)
             return
         p.uid, p.leva, p.pronto, p.rifiuto = uid, leva, True, None
-        p.conto = Conto(p.client, a.inst_id, a.strumento.valuta, p.nome)
+        p.conto = Conto(p.client, a.inst_id, valuta, p.nome)
         p.esecutore = Esecutore(p.client, p.nome, a.strumento, prefisso(p.u.n))
         self.allarmi.risolvi(f"rifiuto:{p.nome}", p.nome, log)
         log.info(
             kv(
                 "utente_pronto",
                 asset=a.inst_id,
+                margine=valuta,
                 leva=leva,
                 wallet=p.u.wallet,
                 max_notional=p.u.max_notional,

@@ -16,7 +16,7 @@ def utente(**kw) -> Utente:
 
 def test_the_instrument_is_read_from_the_api() -> None:
     s = verifica_asset(FakeOkx(), INST)
-    assert (s.ct_val, s.lot_sz, s.min_sz, s.tick_sz, s.leva_max, s.valuta) == (0.0001, 1, 1, 0.1, 50, "USDC")
+    assert (s.ct_val, s.lot_sz, s.min_sz, s.tick_sz, s.leva_max, s.valuta) == (0.0001, 1, 1, 0.1, 50, "USD")
 
 
 @pytest.mark.parametrize(
@@ -42,7 +42,17 @@ def test_an_unusable_asset_is_refused(cambio, motivo) -> None:
 
 def test_a_good_account_passes_and_gives_its_uid() -> None:
     f = FakeOkx(uid="42")
-    assert verifica_utente(f, utente(), verifica_asset(f, INST), 1) == "42"
+    assert verifica_utente(f, utente(), verifica_asset(f, INST), 1) == ("42", "USDC")
+
+
+def test_the_margin_coin_of_a_usd_margined_contract_is_the_accounts_settle_currency() -> None:
+    # The X-Perp's instrument says "USD", the class; the coin is the account's. A balance looked up in
+    # "USD" found nothing on the first real run (2026-12-13).
+    f = FakeOkx(uid="42")
+    f.config["settleCcy"] = "USDG"
+    assert verifica_utente(f, utente(), verifica_asset(f, INST), 1) == ("42", "USDG")
+    f.strumenti[INST] = strumento_btc(settleCcy="USDC")  # a contract margined in one coin keeps it
+    assert verifica_utente(f, utente(), verifica_asset(f, INST), 1) == ("42", "USDC")
 
 
 @pytest.mark.parametrize(
@@ -51,6 +61,8 @@ def test_a_good_account_passes_and_gives_its_uid() -> None:
         (lambda f: f.config.update(acctLv="1"), "Futures mode"),
         (lambda f: f.config.update(posMode="long_short_mode"), "net mode"),
         (lambda f: f.config.update(kycLv="1"), "KYC"),
+        (lambda f: f.config.pop("settleCcy"), "settle currency for USD-margined contracts is 'unset'"),
+        (lambda f: f.config.update(settleCcy="EUR"), "choose one of"),
         (lambda f: f.leve.update({INST: "3"}), "set it to 1"),
         (lambda f: f.conto_strumenti.clear(), "may trade"),
         (lambda f: f.pos.update({"ETH-X": {"pos": "2", "cTime": "1"}}), "close that position by hand"),
