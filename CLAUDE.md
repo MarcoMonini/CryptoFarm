@@ -356,7 +356,7 @@ streamlit run src/cryptofarm/trading/decomposer.py
 # The new live bot on OKX (bot/, its own package; see bot/README.md and .claude/docs/live-bot-okx.md).
 # TRADING_ENABLED unset is the dry run: every order is logged as simulated, none is sent.
 pip install -e ./bot && .venv312/bin/python -m pytest bot/tests
-cd bot && ../.venv312/bin/python -m okxbot                        # reads bot/.env.example's variables
+cd bot && ../.venv312/bin/python -m okxbot                        # reads bot/.env (copy of bot/.env.example)
 .venv312/bin/python -m scripts.okx_candles --selfcheck            # OKX candle/funding history, no network
 .venv312/bin/python -m scripts.okx_candles                        # into market_data/okx/
 ```
@@ -844,7 +844,8 @@ so the `web`-last rule above is untouched.
 
 Binance credentials and the bot's parameters come from environment variables — see `.env.example`.
 Nothing in the repo loads `.env` on its own (there is no `python-dotenv`): export them in the shell
-or in the IDE's run configuration.
+or in the IDE's run configuration. The one exception is the new bot, which reads `.env` from its working
+directory (`bot/.env`, gitignored, kept out of its image) with the real environment winning over it.
 
 - `API_KEY`, `API_SECRET` — only `trading/live_bot.py`.
 - The new bot (`python -m okxbot`) reads its own variables, listed with their defaults in

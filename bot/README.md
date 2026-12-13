@@ -12,7 +12,8 @@ over the candle store against the backtest's trade book.
 ```bash
 pip install -e ./bot                                   # from the repository root
 .venv312/bin/python -m pytest bot/tests                # no store, no network
-cd bot && ../.venv312/bin/python -m okxbot             # reads the environment: see .env.example
+cp bot/.env.example bot/.env && chmod 600 bot/.env    # once; fill it in (gitignored)
+cd bot && ../.venv312/bin/python -m okxbot             # reads ./.env, then the environment
 docker build -t okxbot bot && docker run --rm --env-file bot/.env okxbot
 ```
 
@@ -22,7 +23,9 @@ A new instance sends nothing for 2 minutes (Render overlaps the old and the new 
 and SIGTERM stops every further order. Resting orders stay on the book; Cancel All After takes the
 buys off two minutes after the last cycle that renewed it.
 
-The variables are listed, with their defaults, in `.env.example`. A user without `USER<n>_MAX_NOTIONAL`
+The variables are listed, with their defaults, in `.env.example`. Locally they sit in `bot/.env`, read from
+the working directory as literal `KEY=VALUE` lines (no shell: a `$` in a passphrase stays as it is); a
+variable set in the real environment wins over the file, and on Render there is no file. A user without `USER<n>_MAX_NOTIONAL`
 does not trade; a value that is not valid falls back to its default and is said aloud at start.
 
 ## Security

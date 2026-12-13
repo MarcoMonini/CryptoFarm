@@ -117,15 +117,18 @@ def test_the_core_never_imports_the_module() -> None:
             assert "telegram import" not in f.read_text() and "import telegram" not in f.read_text(), f.name
 
 
-def test_python_m_okxbot_without_network_fails_cleanly_and_stops_on_sigterm() -> None:
-    env = {"PATH": os.environ.get("PATH", ""), "OKX_BASE_URL": "http://127.0.0.1:9", "CYCLE_SECONDS": "1"}
+def test_python_m_okxbot_without_network_fails_cleanly_and_stops_on_sigterm(tmp_path) -> None:
+    # The variables come from a .env in the working directory, and the real environment wins over it.
+    # Not bot/: that is where a developer's real .env lives.
+    (tmp_path / ".env").write_text("OKX_BASE_URL=https://eea.okx.com\nCYCLE_SECONDS=1\n")
+    env = {"PATH": os.environ.get("PATH", ""), "OKX_BASE_URL": "http://127.0.0.1:9"}
     p = subprocess.Popen(
         [sys.executable, "-m", "okxbot"],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        cwd=PACCHETTO.parent,
+        cwd=tmp_path,
     )
     time.sleep(4)
     p.send_signal(signal.SIGTERM)
@@ -133,6 +136,7 @@ def test_python_m_okxbot_without_network_fails_cleanly_and_stops_on_sigterm() ->
     assert p.returncode == 0, uscita
     assert "Traceback" not in uscita
     assert "avvio" in uscita and "sigterm" in uscita and "uscita" in uscita
+    assert "file_env" in uscita and "ciclo_s=1" in uscita and "url=http://127.0.0.1:9" in uscita
     assert uscita.count("giornaliera") <= 2, "a problem repeated every cycle is said once"
 
 
@@ -152,3 +156,18 @@ def test_a_stranger_is_logged_once_at_info_and_never_answered(caplog) -> None:
     righe = [r for r in caplog.records if "chat_ignorata" in r.getMessage()]
     assert [r.levelname for r in righe] == ["INFO", "DEBUG", "DEBUG", "DEBUG", "DEBUG"]
     assert s.inviati == [] and t.bot.chiamate == []
+
+
+def test_the_env_file_is_read_literally(tmp_path) -> None:
+    f = tmp_path / ".env"
+    f.write_text(
+        "# a comment\n\nUSER1_OKX_PASSPHRASE=a$b #c d=e\nexport LOG_LEVEL='DEBUG'\n"
+        'TELEGRAM_CHAT_ID="-100"\nnot a pair\nCYCLE_SECONDS=\n'
+    )
+    assert principale.leggi_file_env(str(f)) == {
+        "USER1_OKX_PASSPHRASE": "a$b #c d=e",
+        "LOG_LEVEL": "DEBUG",
+        "TELEGRAM_CHAT_ID": "-100",
+        "CYCLE_SECONDS": "",
+    }
+    assert principale.leggi_file_env(str(tmp_path / "missing")) == {}
