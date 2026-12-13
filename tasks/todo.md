@@ -13,7 +13,7 @@ Commands assume the repository root and `.venv312` with `pip install -e ./bot` a
 | T6-T13 config, client, candles, account, start-up checks, orders, cycle, entry point | done, against the fake exchange |
 | T14 image, Render worker, CI | done in the repository; the image is built by the CI only (no Docker on the dev machine); the worker is not deployed |
 | T15 daily replay line, funding log | done |
-| T16-T18 sending, events seam, Telegram | done, against the fake exchange; the manual post-only test order per asset is **open** |
+| T16-T18 sending, events seam, Telegram | done, against the fake exchange; the orders on the real account **done for BTC** (2026-12-13, `python -m okxbot.prova`, 15 of 15 steps) |
 | T19-T20 small capital, normal capital | **open**: live money, the user's |
 
 Common verification for every task, not repeated below:

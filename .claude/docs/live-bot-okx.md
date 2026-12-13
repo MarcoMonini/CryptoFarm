@@ -694,9 +694,19 @@ Left as they are, knowingly: the base image is a tag, not a digest, and the lock
 (both need the first CI build); whoever holds the Telegram token or phone can pause and flatten; Render's
 logs hold equity and positions at INFO (the logs are private to the account, messages carry no balance).
 
+**The orders on the real account (2026-12-13).** `python -m okxbot.prova` ran its fifteen steps on the BTC
+X-Perp with 2 contracts, all passed: every read, a post-only placed far, amended in price and in size, and
+cancelled; a post-only over the price accepted and cancelled by OKX; a reduce-only sell refused while flat
+(51169, classed as rejected, the sender went on); a Cancel All After left to expire cancelling the tagged
+buy; the maker buy filled in 22 s, the maker reduce-only sell, the market sell, a short opened by a maker
+sell in 45 s (three post-onlys cancelled as crossing first) and closed at market. Equity 10.7028 → 10.6876
+USDC, −0.0152: about 0.012 of fees, the rest price. Two things found on the way and fixed: the X-Perp's
+margin coin is the account's settle currency, not the instrument's "USD" (§4), and the balance read is the
+trading account's.
+
 Still open: the batch backtest on OKX's candles (phase 2, `tasks/todo.md` T5), the first build of the
-image (by the CI; there is no Docker on the development machine), the dry week on Render, and the one
-post-only test order per asset before `TRADING_ENABLED=1`.
+image (by the CI; there is no Docker on the development machine) and the dry week on Render. The one test
+order per asset is done for BTC (above); an ETH user would need the same run.
 
 ## 4. Open decisions for the user
 
