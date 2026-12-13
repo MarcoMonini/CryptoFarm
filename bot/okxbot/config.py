@@ -51,7 +51,6 @@ class Config:
     asset: dict[str, str]  # slot -> instId, only the slots some user links to
     utenti: tuple[Utente, ...]
     trading_abilitato: bool = False
-    prova_ordini: bool = False  # TEST_ORDERS: the strategy replaced by one buy or close (temporary, local only)
     ciclo_secondi: int = 10
     livello_log: str = "INFO"
     url_base: str = URL_EEA
@@ -166,7 +165,6 @@ def leggi(env) -> Config:
         asset={s: slot_definiti[s] for s in SLOT if any(u.slot == s for u in utenti)},
         utenti=tuple(utenti),
         trading_abilitato=_vero(env.get("TRADING_ENABLED")),
-        prova_ordini=_vero(env.get("TEST_ORDERS")),
         ciclo_secondi=_intero(env, "CYCLE_SECONDS", 10, 1, 120, ripieghi),
         livello_log=livello,
         url_base=_url_okx(env, ripieghi),

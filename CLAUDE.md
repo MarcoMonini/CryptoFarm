@@ -851,8 +851,7 @@ directory (`bot/.env`, gitignored, kept out of its image) with the real environm
 - The new bot (`python -m okxbot`) reads its own variables, listed with their defaults in
   `bot/.env.example`: `ASSET1`-`ASSET3`, per user `USER<n>_OKX_API_KEY` / `_SECRET_KEY` / `_PASSPHRASE` /
   `_ASSET` / `_MAX_NOTIONAL` (required) / `_WALLET` / `_LEVERAGE` / `_TELEGRAM_CHAT_ID`, `TRADING_ENABLED`,
-  `CYCLE_SECONDS`, `LOG_LEVEL`, `OKX_BASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `TEST_ORDERS`
-  (temporary, local only: one buy if flat or one market close if long, instead of the strategy).
+  `CYCLE_SECONDS`, `LOG_LEVEL`, `OKX_BASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
 - `live_bot.py` also reads `ASSET`, `CURRENCY`, `CANDLES_TIME`, `SMA_WINDOW`, `ATR_WINDOW`,
   `ATR_MULTIPLIER`, `RSI_WINDOW`, `RSI_BUY_LIMIT`, `RSI_SELL_LIMIT`, `NUM_CONDITIONS`.
 - `MARKET_DATA_CSV` — path of the historical CSV in the Streamlit page (`trading/config.py`).

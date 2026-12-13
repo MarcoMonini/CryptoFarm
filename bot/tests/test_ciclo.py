@@ -73,11 +73,11 @@ def log():
     radice.setLevel(prima)
 
 
-def bot(trading=True, utenti=1, barra=1440, cala=True, prova=False):
+def bot(trading=True, utenti=1, barra=1440, cala=True):
     fake = FakeOkx({INST: quindici(), "BTC-USDT": giorni(cala)})
     fake.ora_ms = ms(INIZIO + pd.Timedelta(minutes=15 * (barra + 1))) + 5_000  # 5 s after bar `barra` closed
     us = tuple(Utente(n=i, slot="ASSET1", inst_id=INST, max_notional=500.0, api_key="k") for i in range(1, utenti + 1))
-    cfg = Config(asset={"ASSET1": INST}, utenti=us, trading_abilitato=trading, prova_ordini=prova)
+    cfg = Config(asset={"ASSET1": INST}, utenti=us, trading_abilitato=trading)
     b = Bot(cfg, fabbrica=lambda *a: fake, ora=lambda: fake.ora_ms)
     return b, fake
 
@@ -281,40 +281,3 @@ def test_one_users_unexpected_exception_does_not_stop_the_others(log) -> None:
     avanza(b, fake, 130)
     assert log.eventi("problema", "WARNING")[0]["chiave"] == "imprevisto:USER1"
     assert b.asset["ASSET1"].mercato is not None, "the asset step still ran"
-
-
-def test_test_orders_buys_when_flat_and_a_restart_sells_it_at_market(log) -> None:
-    b, fake = bot(prova=True)
-    b.ciclo()
-    avanza(b, fake, 130)
-    (acquisto,) = piazzati(fake)
-    assert log.eventi("prova_ordini", "WARNING")[0]["obiettivo"] == "long"
-    assert acquisto["side"] == "buy" and acquisto["ordType"] == "post_only" and acquisto["tag"] == "cfbbuy"
-    ultimo = fake.ultimo_prezzo(INST)
-    assert ultimo - 0.2 < float(acquisto["px"]) < ultimo and not acquisto["reduceOnly"]
-    assert 0 < float(acquisto["sz"]) * float(acquisto["px"]) * 0.0001 <= 500
-
-    avanza(b, fake, 900)  # the next bar: a new last price, and the buy follows it at the same size
-    (spostato,) = [c[1] for c in fake.chiamate if c[0] == "modifica"]
-    assert spostato["newSz"] == acquisto["sz"] and float(spostato["newPx"]) < fake.ultimo_prezzo(INST)
-
-    fake.esegui(INST, alto=0, basso=float(spostato["newPx"]))
-    avanza(b, fake, 10, cicli=3)
-    assert len(piazzati(fake)) == 1, "filled: no target, no new buy"
-    assert b.persone[0].perche == f"test done: long {float(acquisto['sz']):g}"
-
-    riavvio = Bot(b.cfg, fabbrica=lambda *a: fake, ora=lambda: fake.ora_ms)
-    riavvio.ciclo()
-    avanza(riavvio, fake, 130)
-    vendita = piazzati(fake)[-1]
-    assert vendita["side"] == "sell" and vendita["ordType"] == "market" and vendita["reduceOnly"]
-    assert vendita["sz"] == acquisto["sz"] and fake.pos == {}
-    avanza(riavvio, fake, 10, cicli=3)
-    assert len(piazzati(fake)) == 2 and riavvio.persone[0].perche == "test done: flat"
-
-
-def test_test_orders_in_the_dry_run_sends_nothing(log) -> None:
-    b, fake = bot(trading=False, prova=True)
-    b.ciclo()
-    avanza(b, fake, 130)
-    assert piazzati(fake) == [] and log.eventi("ordine_simulato", "INFO")[0]["motivo"].startswith("test:")
