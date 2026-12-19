@@ -83,22 +83,23 @@ def test_without_trading_it_only_reads(passi) -> None:
 
 def test_every_fill_reaches_telegram_in_the_bots_own_words(passi, caplog) -> None:
     fake, p = prova()
+    caplog.set_level(logging.DEBUG, logger="okxbot")
     s = Sessione()
     cfg = replace(p.bot.cfg, telegram_token="T0K", telegram_chat_id="999")
     Telegram(cfg, p.bot, s).collega()
     assert p.esegui()
-    n = [c[1] for c in fake.chiamate if c[0] == "piazza"][-1]["sz"]
-    assert int(n) > 2
+    n = int([c[1] for c in fake.chiamate if c[0] == "piazza"][-1]["sz"])
     attesi = [
-        f"order test on {INST} started: real orders",
-        f"USER1: bought {n} contracts of {INST} at PX (buy at the lower band)",
-        f"USER1: sold {int(n) - 1} contracts of {INST} at PX (take profit at the upper band)",
-        f"USER1: stop on {INST}: sold 1 of 1 contracts at market (filled)",
-        f"USER1: sold 1 contracts of {INST} at PX (stop)",
-        f"USER1: sold {n} contracts of {INST} at PX (test: opens a short)",
-        f"USER1: close a short on {INST}: bought {n} of {n} contracts at market (filled)",
-        f"USER1: bought {n} contracts of {INST} at PX (close a short)",
-        "order test finished: ok",
+        ("🧪 Order test started · BTC", "Mode: real orders"),
+        ("🟢 Bought at the lower band · USER1", f"Position now: long {n * 0.0001:.10g} BTC ({n} contracts)"),
+        ("💰 Take profit · USER1", "Position now: long 0.0001 BTC (1 contract)"),
+        ("🛑 Stop · USER1", "Position now: flat"),
+        ("🧪 Test short opened · USER1", f"Position now: short {n * 0.0001:.10g} BTC ({n} contracts)"),
+        ("🔄 Short closed · USER1", "Position now: flat"),
+        ("✅ Order test passed", "All 15 steps passed"),
     ]
-    assert [re.sub(r"at \d[\d.]*", "at PX", t) for chat, t in s.inviati if chat == "999"] == attesi
+    righe = [t.split("\n") for chat, t in s.inviati if chat == "999"]
+    assert [(r[0], r[-1]) for r in righe] == attesi
+    assert re.fullmatch(rf"Bought {n * 0.0001:.10g} BTC at [\d,.]+", righe[1][1])
+    assert re.fullmatch(rf"Value: [\d,.]+ USDC \({n} contracts\)", righe[1][2])
     assert caplog.text.count("messaggio_inviato") == len(attesi)

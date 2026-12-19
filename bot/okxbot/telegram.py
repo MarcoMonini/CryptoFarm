@@ -15,7 +15,7 @@ Security, since these commands can pause and flatten (never withdraw):
   bot was down, and a `/flat confirm` or a `/resume` from hours ago must not act now;
 - any chat can write to the bot: an unknown one is logged at INFO the first time, then at DEBUG, so a stranger
   cannot flood the log; it gets no answer;
-- replies are plain text (no `parse_mode`), so nothing in them is interpreted as markup.
+- nothing in a message is interpreted as markup (no `parse_mode`): the bold titles are explicit entities.
 
 | command | effect |
 |---|---|
@@ -31,6 +31,7 @@ import time
 
 import requests
 
+from okxbot import testi
 from okxbot.registro import kv, logger
 
 API = "https://api.telegram.org/bot{token}/{metodo}"
@@ -38,7 +39,6 @@ TIMEOUT_S = 3
 LUNGHEZZA_MAX = 4000  # Telegram refuses a message over 4,096 characters
 ETA_MAX_S = 120  # a command older than this is not obeyed
 CHAT_RICORDATE = 1000
-AIUTO = "commands: /status [USERn] · /pause [USERn] · /resume [USERn] · /flat [USERn] confirm"
 
 _log = logger("telegram")
 
@@ -56,6 +56,7 @@ class Telegram:
         self.sessione = sessione or requests.Session()
         self.offset: int | None = None
         self._giu = False
+        self._rifiuto: str | None = None  # the last refusal said: one repeated every cycle is said once
         self.ora = ora
         self._estranee: set[str] = set()
 
@@ -79,13 +80,17 @@ class Telegram:
             _log.info(kv("telegram_tornato"))
             self._giu = False
         if not risposta.get("ok"):
-            _log.info(kv("telegram_rifiuto", metodo=metodo, descrizione=risposta.get("description")))
+            motivo = f"{metodo}: {risposta.get('description')}"
+            scrivi = _log.debug if motivo == self._rifiuto else _log.warning
+            scrivi(kv("telegram_rifiuto", metodo=metodo, descrizione=risposta.get("description")))
+            self._rifiuto = motivo
             return None
         return risposta.get("result")
 
     def _scrivi(self, chat: str, testo: str) -> None:
-        if self._chiama("sendMessage", chat_id=chat, text=testo[:LUNGHEZZA_MAX]) is not None:
-            _log.info(kv("messaggio_inviato", testo=testo[:160]))
+        testo = testo[:LUNGHEZZA_MAX]
+        if self._chiama("sendMessage", chat_id=chat, text=testo, entities=titoli(testo)) is not None:
+            _log.debug(kv("messaggio_inviato", testo=testo[:160]))
 
     # ------------------------------------------------------------------ events out
 
@@ -119,7 +124,7 @@ class Telegram:
             eta = self.ora() - float(messaggio.get("date") or 0)
             if not eta <= ETA_MAX_S:
                 _log.info(kv("comando_scaduto", chat=chat, testo=testo[:40], eta_s=int(eta)))
-                self._scrivi(chat, f"not obeyed: «{testo[:40]}» was sent {int(eta)} s ago. Send it again")
+                self._scrivi(chat, f"⌛ Not obeyed: too old\n{testo[:40]} was sent {int(eta)} s ago. Send it again")
                 continue
             self._scrivi(chat, self.comando(testo, permessi))
 
@@ -129,9 +134,9 @@ class Telegram:
         argomenti = [p.upper() for p in parole[1:]]
         utenti = [p for p in argomenti if p.startswith("USER")]
         if any(u not in permessi for u in utenti):
-            return f"this chat commands only {', '.join(permessi) or 'no user'}"
+            return f"⛔ Not allowed\nThis chat commands only {', '.join(permessi) or 'no user'}"
         bersagli = utenti or permessi
-        _log.info(kv("comando", comando=nome, utenti=",".join(bersagli), conferma="CONFIRM" in argomenti))
+        _log.debug(kv("comando", comando=nome, utenti=",".join(bersagli), conferma="CONFIRM" in argomenti))
         if not bersagli:
             return "no user"
         if nome == "/status":
@@ -139,18 +144,29 @@ class Telegram:
         if nome == "/pause":
             for u in bersagli:
                 self.bot.pausa(u)
-            return f"paused: {', '.join(bersagli)}. No new buys; an open position stays managed"
+            return f"⏸️ Paused: {', '.join(bersagli)}\nNo new buys; an open position stays managed\n/resume to go back"
         if nome == "/resume":
             for u in bersagli:
                 self.bot.riprendi(u)
-            return f"resumed from the next cycle: {', '.join(bersagli)}"
+            return f"▶️ Resumed: {', '.join(bersagli)}\nBack to normal from the next check"
         if nome == "/flat":
             if "CONFIRM" not in argomenti:
-                return (
-                    f"/flat would cancel the bot's orders, close the whole position at market and pause: "
-                    f"{', '.join(bersagli)}. Send /flat {' '.join(utenti) + ' ' if utenti else ''}confirm"
-                )
+                return testi.conferma_azzera(", ".join(bersagli), " ".join(["/flat", *utenti, "confirm"]))
             for u in bersagli:
                 self.bot.azzera(u)
-            return f"flattening at market, then paused: {', '.join(bersagli)}"
-        return AIUTO
+            return f"🏁 Closing at market: {', '.join(bersagli)}\nA message follows when it is flat and paused"
+        return testi.AIUTO
+
+
+def titoli(testo: str) -> list[dict]:
+    """Bold on the first line of every block (blocks are split by a blank line). Telegram counts UTF-16 units."""
+    entita, inizio = [], 0
+    for blocco in testo.split("\n\n"):
+        if lunga := _utf16(blocco.split("\n", 1)[0]):  # Telegram refuses an empty entity
+            entita.append({"type": "bold", "offset": inizio, "length": lunga})
+        inizio += _utf16(blocco) + 2
+    return entita
+
+
+def _utf16(s: str) -> int:
+    return len(s.encode("utf-16-le")) // 2

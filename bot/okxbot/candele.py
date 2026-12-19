@@ -118,7 +118,7 @@ class Serie:
         self.confermate = confermate.iloc[-(self.righe - 1) :]
         self.in_formazione = formazione
         if not self.confermate.empty:
-            self._log.info(
+            self._log.debug(
                 kv(
                     "candele_ricaricate",
                     bar=self.bar,

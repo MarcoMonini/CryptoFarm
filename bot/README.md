@@ -18,7 +18,7 @@ docker build -t okxbot bot && docker run --rm --env-file bot/.env okxbot
 ```
 
 With `TRADING_ENABLED` unset or `0` it is the **dry run**: candles, account, checks and decisions run
-in full, and every order it would send is logged as `ordine_simulato`; nothing reaches the exchange.
+in full, and every order it would send is logged (`would place ...`); nothing reaches the exchange.
 A new instance sends nothing for 2 minutes (Render overlaps the old and the new worker on a deploy),
 and SIGTERM stops every further order. Resting orders stay on the book; Cancel All After takes the
 buys off two minutes after the last cycle that renewed it.
@@ -63,21 +63,20 @@ call in 5 s per IP. It pauses 15 s between steps, stops at the first that fails,
 step, Ctrl-C, the IDE's stop button) it ends by cancelling its own orders and closing any position at market.
 
 With Telegram configured the chat gets **the bot's own messages**: fills, stop and covers go through the same
-code the bot uses. A full run sends nine, in this order (N is the size the wallet carries):
+code the bot uses. A full run sends seven, in this order:
 
-| step | message |
+| step | title of the message |
 |---|---|
-| start | `order test on <instrument> started: real orders` |
-| 9 | `USER1: bought N contracts of … at … (buy at the lower band)` |
-| 10 | `USER1: sold N-1 contracts of … at … (take profit at the upper band)` |
-| 11 | `USER1: stop on …: sold 1 of 1 contracts at market (filled)`, then `USER1: sold 1 contracts of … at … (stop)` |
-| 12 | `USER1: sold N contracts of … at … (test: opens a short)` |
-| 13 | `USER1: close a short on …: bought N of N contracts at market (filled)`, then `USER1: bought N contracts of … at … (close a short)` |
-| end | `order test finished: ok` |
+| start | 🧪 Order test started |
+| 9 | 🟢 Bought at the lower band |
+| 10 | 💰 Take profit |
+| 11 | 🛑 Stop |
+| 12 | 🧪 Test short opened |
+| 13 | 🔄 Short closed |
+| end | ✅ Order test passed |
 
-A market order sends two: one when it is sent and read back, one when its fill reaches the order history. Steps
-2-8 fill nothing and send nothing. A position left open at the start, or one split over several orders, adds its
-own. `messaggio_inviato` in the log is a message Telegram accepted. Commands are not read during the test.
+Steps 2-8 fill nothing and send nothing. A position left open at the start, or one split over several orders,
+adds its own. Commands are not read during the test.
 
 ## Security
 
@@ -99,7 +98,8 @@ line; the image installs `requirements.lock` exactly and CI audits it.
 | `okxbot/indicatori.py` | KAMA, ATR, the bands, the stop level, G and the Turtle, equal to the backtest's |
 | `okxbot/passo.py` | the strategy step: the only place the rules live |
 | `okxbot/replay.py` | `passo` replayed over candles with the fills simulated on them |
-| `okxbot/registro.py` | the log: three levels, one `key=value` line per event, readable back |
+| `okxbot/registro.py` | the log: three levels; short sentences at INFO, every field as `key=value` at DEBUG |
+| `okxbot/testi.py` | every sentence a person reads: the log's INFO lines and the Telegram messages |
 | `okxbot/config.py` | the environment read once at start: assets, users, fallbacks |
 | `okxbot/okx.py` | the OKX v5 client: every answer checked, every error classified (transient, permanent, rejected) |
 | `okxbot/candele.py` | the 15m and `1Dutc` series in memory, reloaded whole when stale or holed |
@@ -116,17 +116,28 @@ line; the image installs `requirements.lock` exactly and CI audits it.
 
 ## Reading the log
 
+```
+2026-12-19 16:30:06  BTC          close 47150.6 · bands 46446.8 - 47485.5 · stop 45927.4 · G closed · Turtle off
+2026-12-19 16:30:06  USER1        flat, G closed · equity 10.69 USDC
+2026-12-19 16:42:03  USER1        lower-band buy 2 @ 47145.3 placed #09
+2026-12-19 16:42:15  USER1        lower-band buy moved 47145.3 -> 47153.7 #09
+2026-12-19 16:42:38  USER1     🟢 BOUGHT 2 @ 47168.6 (lower-band buy) · now long 2 #09
+2026-12-19 16:40:22  USER1     ⚠️ WARNING OKX refused the take profit: ... (51169)
+```
+
+Times are UTC. The source is one word: `BOT`, an asset's coin, a user, `TELEGRAM`, `TEST` (`okxbot.prova`).
+**An icon marks what matters**: a fill (🟢 buy, 💰 take profit, 🛑 stop, 🔄 short closed, 🏁 closed on request,
+✋ by hand), a problem (⚠️) and its end (✅), G or the Turtle switching, a start and a stop. `#09` is the counter
+that ends the order's `clOrdId`: it follows one order from line to line.
+
 `LOG_LEVEL` picks how much it says (`okxbot/registro.py` has the full list):
 
 - **WARNING** — only what needs a person: a refused user, an asset down, BTC's daily series unreadable,
-  a blocked or rejected order, a permanent error, the action cap, a fallback, an exception;
-- **INFO** (default) — what the bot does: one `barra` line per 15m close per asset (candle, KAMA, bands,
-  stop level, G, Turtle, arm, and what it would do flat and in position), one `utente_barra` line per user
-  (equity, position, state, the orders it wants), every order placed, amended, cancelled or simulated,
-  every fill (`eseguito`, the bot's or by hand), every switch of G, the Turtle or the arm, the daily
-  `replay_giornaliero` / `replay_utente` lines and the funding payments;
-- **DEBUG** — every cycle in full: each request with its timing, the account snapshot, the desired orders
-  against the resting ones even when nothing changes.
-
-Loggers are named by what they speak for: `okxbot.ciclo`, `okxbot.asset.<instId>`,
-`okxbot.utente.USER<n>`, `okxbot.okx`, `okxbot.telegram`. A line reads back with `registro.leggi_kv`.
+  a blocked or rejected order, the action cap, a fallback, an exception, Telegram not answering;
+- **INFO** (default) — what the bot does: per 15m close one line per asset and one per user; every order
+  placed, moved, cancelled or simulated; every fill; every switch of G, the Turtle or the arm; the daily
+  check against the backtest and the funding payments;
+- **DEBUG** — every field of every event, as `event key=value`, with milliseconds and full order ids: the
+  requests and their timing, the candles loaded, the account snapshot, the desired orders against the
+  resting ones even when nothing changes, each Telegram message sent. Use it to investigate; a line reads
+  back with `registro.leggi_kv`.

@@ -103,7 +103,7 @@ def test_dry_run_logs_every_order_it_would_send_and_sends_none(log) -> None:
     assert utente["stato"] == "flat, buy at the lower band" and utente["pos"] == "0"
     (simulato,) = log.eventi("ordine_simulato", "INFO")  # once at INFO, then only at DEBUG while unchanged
     assert simulato["ruolo"] == "b" and simulato["perche_non_inviato"] == "dry run"
-    assert "dry run" in b.stato_testo()
+    assert "Dry run" in b.stato_testo()
 
 
 def test_no_order_in_the_first_two_minutes_then_the_buy_rests_read_back(log) -> None:
@@ -164,7 +164,7 @@ def test_a_buy_filled_while_the_account_is_read_is_not_bought_twice(log, metodo)
     riempie_al_prossimo(fake, metodo)
     avanza(b, fake, 10, cicli=3)
     assert [o["side"] for o in piazzati(fake)] == ["buy", "sell"], "the take profit, never a second buy"
-    assert len(messaggi) == 1 and "(buy at the lower band)" in messaggi[0], messaggi
+    assert len(messaggi) == 1 and messaggi[0].startswith("🟢 Bought at the lower band · USER1\n"), messaggi
 
 
 def test_an_order_that_completes_after_a_newer_one_is_still_seen(log) -> None:
@@ -179,7 +179,7 @@ def test_an_order_that_completes_after_a_newer_one_is_still_seen(log) -> None:
     avanza(b, fake, 10)
     fake.esegui(INST, alto=0, basso=float(piazzati(fake)[0]["px"]))
     avanza(b, fake, 10, cicli=3)
-    assert len(messaggi) == 1 and "(buy at the lower band)" in messaggi[0], messaggi
+    assert len(messaggi) == 1 and messaggi[0].startswith("🟢 Bought at the lower band · USER1\n"), messaggi
 
 
 def test_a_manual_buy_is_managed_and_said_aloud(log) -> None:
@@ -264,7 +264,7 @@ def test_an_asset_down_stops_only_its_users_and_comes_back(log) -> None:
     avanza(b, fake, QUINDICI / 1000)
     assert b.asset["ASSET1"].mercato is None and b.asset["ASSET1"].giu
     assert log.eventi("problema", "WARNING")[0]["chiave"] == f"asset:{INST}"
-    assert len(piazzati(fake)) == n and "down: " + INST in b.stato_testo()
+    assert len(piazzati(fake)) == n and INST + " is down" in b.stato_testo()
     fake.mercati[INST] = completo
     avanza(b, fake, 10)
     assert b.asset["ASSET1"].mercato is not None and log.eventi("risolto")[0]["chiave"] == f"asset:{INST}"

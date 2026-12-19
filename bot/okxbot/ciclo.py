@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from okxbot import indicatori
+from okxbot import indicatori, testi
 from okxbot.avvio import (
     SCARTO_MAX_MS,
     Rifiuto,
@@ -40,7 +40,7 @@ from okxbot.avvio import (
 )
 from okxbot.candele import GIORNO_MS, QUINDICI_MS, ErroreCandele, Serie
 from okxbot.config import Config, Utente
-from okxbot.conto import RUOLI, Conto, ErroreConto, Istantanea, prefisso
+from okxbot.conto import Conto, ErroreConto, Istantanea, prefisso
 from okxbot.eventi import Allarmi, Notifica, nessuna_notifica
 from okxbot.invio import Esecutore, UtenteFermo
 from okxbot.okx import ErroreOkx, Okx
@@ -188,14 +188,14 @@ class Bot:
         )
         for r in cfg.ripieghi:
             self._log.warning(kv("valore_ripiegato", variabile=r.variabile, letto=r.letto, usato=r.usato))
-            self._notifica_sicura(None, f"⚠️ {r.variabile}={r.letto!r} is not valid: {r.usato} is used")
+            self._notifica_sicura(None, testi.problema(f"{r.variabile}={r.letto!r} is not valid: {r.usato} is used"))
         for nome, perche in cfg.esclusi:
             self._log.warning(kv("utente_escluso", utente=nome, motivo=perche))
-            self._notifica_sicura(nome, f"⚠️ {nome} cannot run: {perche}")
+            self._notifica_sicura(nome, testi.problema(f"{nome} cannot run: {perche}"))
         if not cfg.utenti:
             self._log.warning(kv("nessun_utente", nota="no USER<n> can run: the bot reads markets and trades nothing"))
-        modo = "trading" if cfg.trading_abilitato else "dry run: TRADING_ENABLED is off, no order is sent"
-        self._notifica_sicura(None, f"started, {modo}")
+        chi = [f"{u.nome}: {testi.base(u.inst_id)}" for u in cfg.utenti]
+        self._notifica_sicura(None, testi.avviato(cfg.trading_abilitato, chi))
         self._controlla_orologio(self.avvio_ms, forza=True)
         for a in self.asset.values():
             self._verifica_asset(a)
@@ -211,7 +211,7 @@ class Bot:
             return
         a.ricariche_verificate = a.serie.ricariche
         s = a.strumento
-        logger(f"asset.{a.inst_id}").info(
+        logger(f"asset.{a.inst_id}").debug(
             kv(
                 "strumento",
                 tipo=s.inst_type,
@@ -245,7 +245,8 @@ class Bot:
                     kv("valore_ripiegato", variabile=ripiego.variabile, letto=ripiego.letto, usato=ripiego.usato)
                 )
                 self._notifica_sicura(
-                    p.nome, f"⚠️ {ripiego.variabile}={ripiego.letto} exceeds the instrument's maximum: 1 is used"
+                    p.nome,
+                    testi.problema(f"{ripiego.variabile}={ripiego.letto} exceeds the instrument's maximum: 1 is used"),
                 )
             uid, valuta = verifica_utente(p.client, p.u, a.strumento, leva)
             doppio = next((q for q in self.persone if q is not p and q.pronto and q.uid == uid), None)
@@ -301,8 +302,10 @@ class Bot:
         self._log.debug(kv("ciclo", ms=self.ora() - ora, commercio=self.commercio))
 
     def _imprevisto(self, chiave: str, e: Exception, utente: str | None) -> None:
-        self._log.exception(kv("eccezione", dove=chiave, errore=f"{type(e).__name__}: {e}"))
-        self.allarmi.segnala(chiave, f"exception in {chiave}: {type(e).__name__}: {str(e)[:200]}", utente, self._log)
+        testo = f"exception in {chiave}: {type(e).__name__}: {str(e)[:200]}"
+        if self.allarmi.attivi.get(chiave) != testo:  # the traceback once, not at every cycle it repeats
+            self._log.exception(kv("eccezione", dove=chiave, errore=f"{type(e).__name__}: {e}"))
+        self.allarmi.segnala(chiave, testo, utente, self._log)
 
     def _stato_okx(self, ora: int) -> bool:
         try:
@@ -374,11 +377,7 @@ class Bot:
                     self._log.info(
                         kv("filtro_cambiato", filtro=nome, giorno=dopo.index[-1], acceso=bool(dopo.iloc[-1]))
                     )
-                    self._notifica_sicura(
-                        None,
-                        f"{nome} is now {'on' if dopo.iloc[-1] else 'off'} "
-                        f"(BTC daily close of {dopo.index[-1]:%Y-%m-%d})",
-                    )
+                    self._notifica_sicura(None, testi.filtro(nome, bool(dopo.iloc[-1]), f"{dopo.index[-1]:%Y-%m-%d}"))
         self.g_giorni, self.t_giorni = g, t
 
     def _asset(self, a: Asset, ora: int) -> None:
@@ -504,7 +503,7 @@ class Bot:
         if p.azzera and snap.pos == 0:
             p.azzera = False
             log.info(kv("azzerato", nota="flat; the user stays paused until /resume"))
-            self._notifica_sicura(p.nome, f"{p.nome} is flat and paused")
+            self._notifica_sicura(p.nome, testi.azzerato(p.nome))
         if a.in_attesa:
             log.debug(kv("in_attesa", nota="OKX has not confirmed the candle that just closed"))
             self._rinnova_caa(p, log)
@@ -537,7 +536,10 @@ class Bot:
             chiave = f"cancello:{p.nome}:{op.ruolo}"
             if motivo:
                 self.allarmi.segnala(
-                    chiave, f"{p.nome}: {op.tipo} of the {RUOLI.get(op.ruolo, op.ruolo)} blocked: {motivo}", p.nome, log
+                    chiave,
+                    f"{p.nome}: {op.tipo} of the {testi.RUOLI.get(op.ruolo, op.ruolo)} blocked: {motivo}",
+                    p.nome,
+                    log,
                 )
             else:
                 self.allarmi.risolvi(chiave, p.nome, log)
@@ -592,7 +594,7 @@ class Bot:
                     break
                 except ErroreOkx:
                     break  # transient: logged by the sender; the next cycle reconciles again
-                self._notifica_mercato(p, a, op, letto)
+                self._notifica_mercato(p, op, letto)
         self._rinnova_caa(p, log)
 
     def _rinnova_caa(self, p: Persona, log) -> None:
@@ -605,18 +607,16 @@ class Bot:
         except ErroreOkx as e:
             log.info(kv("caa_fallito", codice=e.codice, messaggio=e.messaggio))
 
-    def _notifica_mercato(self, p: Persona, a: Asset, op, letto) -> None:
-        if letto is None or op.voluto is None or op.voluto.tipo != "market":
+    def _notifica_mercato(self, p: Persona, op, letto) -> None:
+        """A market order read back not filled. A filled one is told once, by `_fill`, with its price."""
+        if letto is None or op.voluto is None or op.voluto.tipo != "market" or letto.stato == "filled":
             return
-        verbo = "bought" if op.voluto.lato == "buy" else "sold"
         self._notifica_sicura(
-            p.nome,
-            f"{p.nome}: {RUOLI.get(op.ruolo, op.ruolo)} on {a.inst_id}: {verbo} {letto.riempito:g} "
-            f"of {op.voluto.sz:g} contracts at market ({letto.stato})",
+            p.nome, testi.mercato_incompleto(p.nome, op.ruolo, letto.riempito, op.voluto.sz, letto.stato)
         )
 
     def _fill(self, p: Persona, snap: Istantanea, a: Asset, pref: str, log) -> None:
-        propri_riempiti = False
+        propri_riempiti, detti = False, 0
         for o in p.conto.nuovi:
             if o.riempito <= 0:
                 continue
@@ -633,23 +633,22 @@ class Bot:
                     prezzo_medio=o.prezzo_medio,
                     cl_ord_id=o.cl_ord_id or None,
                     ord_id=o.ord_id,
+                    pos=snap.pos,
                 )
             )
-            verbo = "bought" if o.lato == "buy" else "sold"
-            chi = RUOLI.get(ruolo, ruolo) if ruolo else "by hand"
-            self._notifica_sicura(
-                p.nome, f"{p.nome}: {verbo} {o.riempito:g} contracts of {a.inst_id} at {o.prezzo_medio:g} ({chi})"
-            )
+            detti += 1
+            self._notifica_sicura(p.nome, testi.eseguito(p.nome, o, ruolo, snap.pos, a.strumento, snap.valuta))
         propri_riempiti |= any(o.riempito > 0 for o in snap.propri(pref))
         if p.pos is not None and snap.pos != p.pos:
-            log.info(kv("posizione", da=p.pos, a=snap.pos, apertura_pos=snap.apertura_pos_ms))
+            # A fill's line and message already say the position: alone, this is an order filled in part.
+            scrivi = log.debug if detti or not propri_riempiti else log.info
+            scrivi(kv("posizione", da=p.pos, a=snap.pos, apertura_pos=snap.apertura_pos_ms))
             if not propri_riempiti:
                 log.info(
                     kv("allineato_al_portafoglio", da=p.pos, a=snap.pos, nota="changed by hand: the bot manages it")
                 )
-                self._notifica_sicura(
-                    p.nome, f"{p.nome}: the position changed by hand from {p.pos:g} to {snap.pos:g}; the bot manages it"
-                )
+                if not detti:
+                    self._notifica_sicura(p.nome, testi.cambiata_a_mano(p.nome, a.inst_id, p.pos, snap.pos))
         p.pos = snap.pos
 
     # ------------------------------------------------------------------ once a day
@@ -759,39 +758,39 @@ class Bot:
 
     def stato_testo(self, nomi: list[str] | None = None) -> str:
         """What `/status` shows: per user its asset, position, resting orders, G, Turtle, arm, last cycle."""
-        righe = []
+        blocchi = []
         for p in (p for p in self.persone if nomi is None or p.nome in nomi):
             a = self.asset[p.u.slot]
             m = a.mercato
             if not p.pronto:
-                righe.append(f"{p.nome} · {a.inst_id}: refused — {p.rifiuto}")
+                blocchi.append(f"⛔ {p.nome} · {testi.base(a.inst_id)}\nCannot trade: {p.rifiuto}")
                 continue
-            ordini = ", ".join(
-                f"{RUOLI.get(o.ruolo(prefisso(p.u.n)), '?')} {o.sz - o.riempito:g}@{o.prezzo:g}"
+            ordini = [
+                f"{testi.RUOLI.get(o.ruolo(prefisso(p.u.n)), '?')} {o.sz - o.riempito:g} at {o.prezzo:,.10g}"
                 for o in (p.snap.propri(prefisso(p.u.n)) if p.snap else [])
-            )
+            ]
             quando = (
                 pd.Timestamp(p.ultimo_ciclo_ms, unit="ms").strftime("%H:%M:%S UTC") if p.ultimo_ciclo_ms else "never"
             )
-            filtri = (
-                "asset down"
-                if m is None
-                else f"G {_si(m.g)}, Turtle {_si(m.turtle)}, armed {_si(riarma(m.armato_prima, m.barra))}"
+            armato = m is None or riarma(m.armato_prima, m.barra)
+            blocchi.append(
+                testi.stato_utente(
+                    p.nome, a.inst_id, a.strumento, p.pos, p.perche, ordini, m, armato, quando, p.pausa, p.fermo
+                )
             )
-            stato = " · STOPPED: " + p.fermo if p.fermo else (" · paused" if p.pausa else "")
-            righe.append(
-                f"{p.nome} · {a.inst_id}: position {p.pos if p.pos is not None else '?'}; {p.perche or '-'}; "
-                f"orders: {ordini or 'none'}; {filtri}; last cycle {quando}{stato}"
-            )
-        giu = [a.inst_id for a in self.asset.values() if a.giu]
-        if giu:
-            righe.append("down: " + ", ".join(giu))
-        problemi = list(self.allarmi.attivi.values())
+        # A stopped or refused user says it in its own block; a chat of one user does not read the others' problems.
+        visti = [p.nome for p in self.persone if nomi is None or p.nome in nomi]
+        problemi = [
+            testo
+            for chiave, testo in self.allarmi.attivi.items()
+            if not chiave.startswith(("fermo:", "rifiuto:"))
+            and all(p.nome in visti or p.nome not in chiave.split(":") for p in self.persone)
+        ]
         if problemi:
-            righe.append("open problems: " + " | ".join(problemi))
+            blocchi.append("\n".join(["⚠️ Open problems", *problemi]))
         if not self.cfg.trading_abilitato:
-            righe.append("dry run: TRADING_ENABLED is off")
-        return "\n".join(righe) or "no user"
+            blocchi.append("🧪 Dry run\nNo order is sent: TRADING_ENABLED is off")
+        return "\n\n".join(blocchi) or "no user"
 
     def esegui(self, dormi: Callable[[float], None] = time.sleep) -> None:
         """The loop: a cycle every `CYCLE_SECONDS` until SIGTERM. An exception costs one cycle, never the bot."""
@@ -802,12 +801,12 @@ class Bot:
                 self.ciclo()
             except Exception as e:  # noqa: BLE001 - the loop must survive any one cycle
                 self._log.exception(kv("eccezione", errore=f"{type(e).__name__}: {e}"))
-                self._notifica_sicura(None, f"⚠️ exception in a cycle: {type(e).__name__}: {str(e)[:200]}")
+                self._notifica_sicura(None, testi.problema(f"exception in a cycle: {type(e).__name__}: {str(e)[:200]}"))
             resto = self.cfg.ciclo_secondi - (time.monotonic() - inizio)
             while resto > 0 and not self.fermati:
                 dormi(min(resto, 1.0))
                 resto -= 1.0
-        self._log.info(kv("uscita", nota="the loop ended; resting orders stay on the book"))
+        self._log.debug(kv("uscita", nota="the loop ended; resting orders stay on the book"))
 
 
 def _riassunto(voluti) -> str:
@@ -821,7 +820,3 @@ def _rel(a: float, b: float) -> float:
     if not (math.isfinite(a) and math.isfinite(b)):
         return 0.0 if (math.isnan(a) and math.isnan(b)) else math.inf
     return abs(a / b - 1) if b else abs(a)
-
-
-def _si(x: bool | None) -> str:
-    return "?" if x is None else ("on" if x else "off")

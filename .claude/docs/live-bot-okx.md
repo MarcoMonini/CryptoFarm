@@ -392,8 +392,13 @@ There is no `OKX_DEMO`: the demo phase was dropped (user, 2026-12-12; §5).
 ### 3.5 Observability
 
 - `LOG_LEVEL` (default `INFO`; `DEBUG` for a dry run, `WARNING` for less) sets how much the log says.
-- One structured log line per bar: the candle, KAMA, the bands, the stop level, G, the Turtle, the
-  state, the action, and the order ids. Render keeps the logs. A trade can be rebuilt from the log alone.
+- One log line per bar and asset (close, bands, stop level, G, the Turtle) and one per user (position, what
+  it wants, equity), then one per order and per fill. Render keeps the logs. A trade can be rebuilt from the
+  log alone.
+- **The log is read by a person at INFO and by a program at DEBUG** (user, 2026-12-19). The code logs
+  `event key=value`; DEBUG prints that line whole, INFO turns it into a short sentence. Icons mark only what
+  matters (a fill, a problem, a filter switching), so the routine lines recede. Every sentence, the Telegram
+  messages included, is in `bot/okxbot/testi.py`, and a test fails if an event above DEBUG has none.
 - **Alerts and commands through Telegram, an optional module** (§3.9) on: a fill, a stop, an order
   rejected, a difference between the strategy and the exchange, no candle for more than two bars, an
   exception. Without it the log is the only record. (A daily heartbeat waits with the watchdog, §3.4.)
@@ -606,8 +611,12 @@ Rules:
   the cycle goes on. A cycle never waits for Telegram;
 - **no bursts.** Telegram takes about one message a second per chat. A problem repeated every cycle is
   sent once, then again only when it changes or clears. No message carries a key or a full balance;
+- **a message is a bold title with an icon and one fact per line** (user, 2026-12-19). The bold is an explicit
+  entity, not markup, so no text from outside is interpreted. A market order that fills is told once, with its
+  price; before, it was told when sent and again when filled. An order only partly filled at market is told at
+  once;
 - **a pause lives in memory and does not survive a restart** (the bot keeps no disk, §3.1). Every start
-  sends "started, trading" so a lost pause is visible. A stop that survives restarts is
+  sends "Bot started: real orders" so a lost pause is visible. A stop that survives restarts is
   `TRADING_ENABLED=0` on Render.
 
 The commands are a security surface: whoever holds the bot token or the phone can pause or flatten,

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from okxbot import testi
 from okxbot.registro import kv, logger
 
 Notifica = Callable[[str | None, str], None]
@@ -37,11 +38,11 @@ class Allarmi:
             return
         self.attivi[chiave] = testo
         (log or _log).warning(kv("problema", chiave=chiave, testo=testo))
-        self.notifica(utente, f"⚠️ {testo}")
+        self.notifica(utente, testi.problema(testo))
 
     def risolvi(self, chiave: str, utente: str | None = None, log=None) -> None:
         testo = self.attivi.pop(chiave, None)
         if testo is None:
             return
         (log or _log).info(kv("risolto", chiave=chiave, era=testo))
-        self.notifica(utente, f"✅ resolved: {testo}")
+        self.notifica(utente, testi.risolto(testo))

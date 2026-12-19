@@ -1,16 +1,21 @@
-"""The bot's log: three levels, one line per event, `key=value` so a line can be read back (§3.5).
+"""The bot's log: three levels, one line per event (§3.5).
+
+The code logs every event as `key=value` (`kv`). At DEBUG the line is printed whole, and `leggi_kv` reads it
+back; at INFO and WARNING it is printed as the short sentence `testi.py` has for it, with the source in one
+word (`BOT`, `BTC`, `USER1`, `TELEGRAM`), an icon only on what matters, and no milliseconds.
 
 `LOG_LEVEL` picks how much it says:
 
 - **WARNING** — only what needs a person: a failed check, a refused user, an asset down, a rejected
-  order, a permanent error, a value that fell back to its default, the action cap, an exception;
+  order, a permanent error, a value that fell back to its default, the action cap, an exception, Telegram
+  refusing or not answering;
 - **INFO** (default) — what the bot does, once per event: the start-up summary; per 15m close one line
-  per asset (candle, KAMA, bands, stop level, G, Turtle, arm, decision) and one per user (wallet,
-  position, the orders it wants, what it changed); every order placed, amended, cancelled or that
-  would be (dry run); every fill and every stop; every switch of G, the Turtle or the arm; the daily
-  replay line and the funding payments. A trade can be rebuilt from INFO alone;
-- **DEBUG** — every cycle in full: each request with its timing, the candles appended, the account
-  snapshot, each check passed, the desired orders against the resting ones even when nothing changes.
+  per asset (close, bands, stop level, G, Turtle) and one per user (position, what it wants, equity);
+  every order placed, moved, cancelled or that would be (dry run); every fill; every switch of G, the
+  Turtle or the arm; the daily check and the funding payments. A trade can be rebuilt from INFO alone;
+- **DEBUG** — every cycle in full, every field of every event: each request with its timing, the candles
+  read, the contract's specification, the account snapshot, each check passed, the desired orders against
+  the resting ones even when nothing changes, each Telegram message sent.
 
 Loggers are named by what they speak for: `okxbot.ciclo`, `okxbot.asset.<instId>`,
 `okxbot.utente.USER<n>`, `okxbot.okx`, `okxbot.telegram`. Render keeps stdout.
@@ -24,6 +29,8 @@ import math
 import sys
 import time
 
+from okxbot import testi
+
 LIVELLI = ("DEBUG", "INFO", "WARNING")
 
 
@@ -34,6 +41,35 @@ class _FormatoUtc(logging.Formatter):
         return time.strftime("%Y-%m-%dT%H:%M:%S", self.converter(record.created)) + f".{int(record.msecs):03d}Z"
 
 
+class _FormatoLeggibile(logging.Formatter):
+    """INFO and WARNING: `2026-12-19 16:42:38  USER1     ✅ BOUGHT 2 @ 47168.6 (lower-band buy) · now long 2 #09`."""
+
+    converter = time.gmtime
+
+    def formatMessage(self, record) -> str:  # noqa: N802 - logging's own name
+        testo = record.message
+        try:
+            testo = testi.frase(*leggi_kv(testo)) or testo
+        except Exception:  # noqa: BLE001 - a wording mistake must not lose the line: it goes out as key=value
+            pass
+        fonte = _fonte(record.name)
+        testo = testo.removeprefix(f"{fonte}: ")
+        # The values were escaped in key=value; in a sentence, a newline from outside would forge a line.
+        testo = "".join(c if c.isprintable() else " " for c in testo)
+        if record.levelno >= logging.WARNING:
+            testo = f"{'⚠️' if record.levelno == logging.WARNING else '❌'} {record.levelname} {testo}"
+        elif testo[:1].isascii():
+            testo = f"   {testo}"
+        return f"{record.asctime}  {fonte:<8}  {testo}"
+
+
+def _fonte(nome: str) -> str:
+    _, tipo, resto = (nome.split(".", 2) + ["", ""])[:3]
+    if tipo in ("asset", "utente"):
+        return testi.base(resto)
+    return {"ciclo": "BOT", "avvio": "BOT", "eventi": "BOT", "prova": "TEST"}.get(tipo, tipo.upper())
+
+
 def configura(livello: str = "INFO") -> None:
     """One stdout handler on the `okxbot` logger. Safe to call twice."""
     radice = logging.getLogger("okxbot")
@@ -42,7 +78,10 @@ def configura(livello: str = "INFO") -> None:
     for h in list(radice.handlers):
         radice.removeHandler(h)
     gestore = logging.StreamHandler(sys.stdout)
-    gestore.setFormatter(_FormatoUtc("%(asctime)s %(levelname)-7s %(name)s | %(message)s"))
+    if livello == "DEBUG":
+        gestore.setFormatter(_FormatoUtc("%(asctime)s %(levelname)-7s %(name)s | %(message)s"))
+    else:
+        gestore.setFormatter(_FormatoLeggibile("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
     radice.addHandler(gestore)
     # Third-party loggers stay at WARNING whatever the root says: urllib3 logs each request's path at DEBUG,
     # and Telegram's path carries the bot token. (python-okx's loguru sink is removed in `okx.py`.)

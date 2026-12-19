@@ -23,13 +23,6 @@ from dataclasses import dataclass
 from okxbot.okx import tipo_strumento
 from okxbot.registro import kv, logger
 
-RUOLI = {
-    "b": "buy at the lower band",
-    "t": "take profit at the upper band",
-    "s": "stop",
-    "c": "close a short",
-    "f": "flat",
-}
 TRE_MESI_MS = 92 * 86_400_000
 LETTURE_MAX = 3  # readings of the account in one cycle while its position keeps moving
 
@@ -147,7 +140,7 @@ class Conto:
             if self._posizione()[0] == snap.pos:
                 self._completa = True
                 return snap
-            self._log.info(kv("conto_riletto", nota="the position moved while the account was read"))
+            self._log.debug(kv("conto_riletto", nota="the position moved while the account was read"))
         raise ErroreConto("the position kept moving while the account was read")
 
     def _posizione(self) -> tuple[float, int | None, float | None, list[tuple[str, float]]]:
@@ -223,7 +216,7 @@ class Conto:
             propri = [o for o in tutti if o.inst_id == self.inst_id]
             self.storico = sorted(propri, key=lambda o: int(o.ord_id or 0), reverse=True)
             self._caricato = True
-            self._log.info(
+            self._log.debug(
                 kv("storico_caricato", ordini=len(self.storico), altri_strumenti_ignorati=len(tutti) - len(propri))
             )
             return

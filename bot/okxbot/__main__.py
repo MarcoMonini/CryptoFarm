@@ -55,7 +55,7 @@ def main() -> None:
     da_file = leggi_file_env()
     bot = costruisci({**da_file, **os.environ})
     if da_file:
-        registro.logger("avvio").info(kv("file_env", file=os.path.abspath(".env"), variabili=len(da_file)))
+        registro.logger("avvio").info(kv("file_env", variabili=len(da_file)))
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: bot.ferma())
     bot.esegui()

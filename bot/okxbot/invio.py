@@ -78,7 +78,7 @@ class Esecutore:
                 classe=e.classe,
             )
             if e.classe == PERMANENTE:
-                self._log.warning(kv("errore_permanente", **campi))
+                self._log.debug(kv("errore_permanente", **campi))  # the alarm says it
                 raise UtenteFermo(f"OKX refused with a permanent error {e.codice}: {e.messaggio}") from e
             if e.classe == TRANSITORIO:
                 self._log.info(kv("errore_transitorio", **campi))
@@ -158,15 +158,6 @@ class Esecutore:
                 motivo=v.motivo,
             )
         )
-        if letto and v.tipo == "post_only" and stato == "canceled" and letto.riempito == 0:
-            self._log.info(
-                kv(
-                    "post_only_annullato",
-                    ruolo=v.ruolo,
-                    prezzo=v.prezzo,
-                    nota="it would have crossed; re-placed next cycle",
-                )
-            )
         return letto
 
     def _modifica(self, op: Operazione, ora_ms: int) -> Ordine | None:

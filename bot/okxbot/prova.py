@@ -44,11 +44,11 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from okxbot import registro
+from okxbot import registro, testi
 from okxbot.__main__ import costruisci, leggi_file_env
 from okxbot.avvio import Rifiuto, leva_da_usare, verifica_asset, verifica_utente
 from okxbot.ciclo import Bot
-from okxbot.conto import RUOLI, Conto, ErroreConto, Ordine, prefisso
+from okxbot.conto import Conto, ErroreConto, Ordine, prefisso
 from okxbot.invio import Esecutore, UtenteFermo
 from okxbot.okx import TRANSITORIO, ErroreOkx, tipo_strumento
 from okxbot.ordini import (
@@ -71,7 +71,7 @@ ATTESA_FILL_S = 300  # how long a maker step chases the price before it fails
 CAA_S = 10  # OKX's shortest Cancel All After
 LONTANO, MENO_LONTANO, SOPRA = 0.02, 0.015, 0.002  # under / over the last price (the gate allows 5%)
 APRI_SHORT = "x"  # the role letter of the sell that opens a short: no strategy order does that
-RUOLI[APRI_SHORT] = "test: opens a short"  # its name in the messages
+testi.RUOLI[APRI_SHORT] = "test short"  # its name in the log and in the messages
 
 _log = registro.logger("prova")
 
@@ -100,7 +100,7 @@ class Prova:
     def leggi(self):
         """The account, as a cycle reads it: what filled since the last read is logged and sent to Telegram."""
         snap = self.p.conto.leggi(self.ora())
-        self.bot._fill(self.p, snap, self.asset, self.pref, _log)
+        self.bot._fill(self.p, snap, self.asset, self.pref, registro.logger(f"utente.{self.u.nome}"))
         return snap
 
     def rileggi(self, cl: str) -> Ordine | None:
@@ -118,7 +118,7 @@ class Prova:
                 raise Fallito(f"the gate blocked a {op.tipo}: {motivo}")
             barra = pd.Timestamp(self.ora(), unit="ms").floor("15min")
             letto = self.esecutore.invia(op, barra, self.ora())
-            self.bot._notifica_mercato(self.p, self.asset, op, letto)
+            self.bot._notifica_mercato(self.p, op, letto)
             fatti.append((op, letto))
         return fatti
 
@@ -167,6 +167,7 @@ class Prova:
     # ------------------------------------------------------------------ steps
 
     def p0_letture(self) -> str:
+        """reads"""
         for tentativo in range(3):  # reads only, so a rate limit can be waited out (system/status: 1 in 5 s per IP)
             try:
                 return self._letture()
@@ -179,7 +180,7 @@ class Prova:
     def _letture(self) -> str:
         scarto = self.client.ora_server_ms() - self.ora()
         self.client.stato_sistema()
-        self.s = verifica_asset(self.client, self.u.inst_id)
+        self.s = self.asset.strumento = verifica_asset(self.client, self.u.inst_id)
         self.leva, _ = leva_da_usare(self.u, self.s)
         _, valuta = verifica_utente(self.client, self.u, self.s, self.leva)
         self.pref = prefisso(self.u.n)
@@ -196,6 +197,7 @@ class Prova:
         )
 
     def p1_piatto(self) -> str:
+        """start flat"""
         snap = self.leggi()
         if snap.propri(self.pref):
             self.invia([])
@@ -212,6 +214,7 @@ class Prova:
         return f"flat; the steps trade {self.n:g} contracts"
 
     def p2_acquisto_lontano(self) -> str:
+        """buy placed far from the price"""
         px = _passi(self.ultimo() * (1 - LONTANO), self.s.tick_sz, math.floor)
         o = self.post_only("piazza", COMPRA_BANDA, "buy", self.n, px, False, "far")
         if o is None or o.stato != "live" or o.prezzo != px or o.tag != TAG_ACQUISTI:
@@ -220,6 +223,7 @@ class Prova:
         return f"live at {px}, tag {o.tag}"
 
     def p3_modifica_prezzo(self) -> str:
+        """its price moved"""
         px = _passi(self.ultimo() * (1 - MENO_LONTANO), self.s.tick_sz, math.floor)
         self.px = px
         self.post_only("modifica", COMPRA_BANDA, "buy", self.n, px, False, "nearer")
@@ -229,6 +233,7 @@ class Prova:
         return f"live at {px}"
 
     def p4_modifica_quantita(self) -> str:
+        """its size changed"""
         if self.n < 2:
             return "skipped: one contract cannot be made smaller"
         self.post_only("modifica", COMPRA_BANDA, "buy", 1, self.px, False, "smaller")
@@ -238,6 +243,7 @@ class Prova:
         return "live at 1 contract"
 
     def p5_annulla(self) -> str:
+        """cancel"""
         self.unico(self.invia([]), "annulla")
         o = self.rileggi(self.cl)
         if o is None or o.stato != "canceled":
@@ -245,6 +251,7 @@ class Prova:
         return "canceled"
 
     def p6_post_only_che_incrocia(self) -> str:
+        """a buy that would cross"""
         px = _passi(self.ultimo() * (1 + SOPRA), self.s.tick_sz, math.ceil)
         o = self.post_only("piazza", COMPRA_BANDA, "buy", 1, px, False, "cross")
         if o is None or o.stato != "canceled" or o.riempito != 0 or self.leggi().pos != 0:
@@ -252,6 +259,7 @@ class Prova:
         return f"at {px}: accepted and cancelled by OKX, nothing filled"
 
     def p7_rifiuto(self) -> str:
+        """a refused order"""
         px = _passi(self.ultimo() * (1 + LONTANO), self.s.tick_sz, math.ceil)
         o = self.post_only("piazza", PRESA_PROFITTO, "sell", 1, px, True, "refusal")
         snap = self.leggi()
@@ -260,6 +268,7 @@ class Prova:
         return "refused by OKX, logged, the sender went on" if o is None else "accepted and cancelled by OKX"
 
     def p8_annulla_tutto_dopo(self) -> str:
+        """Cancel All After"""
         px = _passi(self.ultimo() * (1 - LONTANO), self.s.tick_sz, math.floor)
         o = self.post_only("piazza", COMPRA_BANDA, "buy", self.n, px, False, "CAA")
         if o is None or o.stato != "live":
@@ -280,23 +289,29 @@ class Prova:
         return self.n
 
     def p9_acquisto_maker(self) -> str:
+        """maker buy"""
         return self.insegui(self.misura("buy"), COMPRA_BANDA, False)
 
     def p10_vendita_maker(self) -> str:
+        """maker sell"""
         if self.n < 2:
             return "skipped: one contract, the market sell takes it"
         return self.insegui(1, PRESA_PROFITTO, True)
 
     def p11_vendita_mercato(self) -> str:
+        """market sell"""
         return self.a_mercato(0, STOP)
 
     def p12_short_maker(self) -> str:
+        """maker short"""
         return self.insegui(-self.misura("sell"), APRI_SHORT, False)
 
     def p13_ricopertura_mercato(self) -> str:
+        """market cover"""
         return self.a_mercato(0, CHIUDI_SHORT)
 
     def p14_controllo(self) -> str:
+        """final check"""
         snap = self.leggi()
         if snap.pos != 0 or snap.propri(self.pref):
             raise Fallito(f"position {snap.pos:g}, own orders {len(snap.propri(self.pref))}")
@@ -319,7 +334,9 @@ class Prova:
             _log.info(kv("pulizia", pos=snap.pos, ordini_propri=len(snap.propri(self.pref)), equity=snap.equity))
         except Exception as e:  # noqa: BLE001 - the last line of defence: say it loudly, never hide it
             _log.error(kv("pulizia_fallita", errore=f"{type(e).__name__}: {e}", nota="CHECK THE ACCOUNT ON OKX"))
-            self.bot._notifica_sicura(None, "⚠️ order test: the clean-up failed. CHECK THE ACCOUNT ON OKX")
+            self.bot._notifica_sicura(
+                None, testi.problema("The order test could not clean up. CHECK THE ACCOUNT ON OKX")
+            )
 
     def esegui(self) -> bool:
         esiti, ok = [], True
@@ -327,21 +344,21 @@ class Prova:
         if not self.trading:
             passi = passi[:1]
         modo = "real orders" if self.trading else "reads only, no order is sent"
-        self.bot._notifica_sicura(None, f"order test on {self.u.inst_id} started: {modo}")
+        self.bot._notifica_sicura(None, f"🧪 Order test started · {testi.base(self.u.inst_id)}\nMode: {modo}")
         try:
             for i, passo in enumerate(passi):
                 nome = passo.__name__
                 try:
                     dettaglio = passo()
                     esito = "skipped" if dettaglio.startswith("skipped") else "ok"
-                    _log.info(kv("passo", n=i, nome=nome, esito=esito, dettaglio=dettaglio))
+                    _log.info(kv("passo", n=i, nome=nome, titolo=passo.__doc__, esito=esito, dettaglio=dettaglio))
                     esiti.append((nome, esito))
                     if i + 1 < len(passi):
                         self.dormi(PAUSA_S)
                 except (Fallito, UtenteFermo, ErroreOkx, ErroreConto, Rifiuto, KeyboardInterrupt) as e:
                     fermato = isinstance(e, KeyboardInterrupt)
                     dettaglio = "interrupted" if fermato else f"{type(e).__name__}: {e}"
-                    _log.warning(kv("passo", n=i, nome=nome, esito="failed", dettaglio=dettaglio))
+                    _log.warning(kv("passo", n=i, nome=nome, titolo=passo.__doc__, esito="failed", dettaglio=dettaglio))
                     esiti.append((nome, "interrupted" if fermato else "FAILED"))
                     ok = False
                     break
@@ -349,11 +366,13 @@ class Prova:
             if self.trading and self.p.conto is not None:
                 self.pulisci()
         if not self.trading:
-            _log.warning(kv("solo_lettura", nota="TRADING_ENABLED is off: step 0 only; the steps that trade follow"))
-            for n in self.passi()[1:]:
-                _log.info(kv("piano", passo=n.__name__))
+            _log.info(kv("solo_lettura", nota="TRADING_ENABLED is off: step 0 only"))
         _log.info(kv("riepilogo", ok=ok, **{n: e for n, e in esiti}))
-        self.bot._notifica_sicura(None, f"order test finished: {'ok' if ok else f'stopped at {esiti[-1][0]}'}")
+        n = len(esiti) - 1
+        fine = (
+            f"All {n + 1} steps passed" if ok else f"Stopped at step {n}, {passi[n].__doc__}: the reason is in the log"
+        )
+        self.bot._notifica_sicura(None, f"{'✅ Order test passed' if ok else '❌ Order test failed'}\n{fine}")
         return ok
 
 
@@ -368,7 +387,7 @@ def main() -> int:
         _log.warning(kv("nessun_utente", nota="no USER<n> can run: nothing to test"))
         return 1
     u = bot.persone[0].u
-    _log.warning(kv("prova_avvio", utente=u.nome, asset=u.inst_id, trading=bot.cfg.trading_abilitato))
+    _log.info(kv("prova_avvio", utente=u.nome, asset=u.inst_id, trading=bot.cfg.trading_abilitato))
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a stop from the IDE cleans up like Ctrl-C
     return 0 if Prova(bot).esegui() else 1
 

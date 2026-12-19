@@ -80,7 +80,9 @@ class ErroreOkx(Exception):
         self.messaggio = messaggio
         self.percorso = percorso
         self.classe = classe or classifica(codice)
-        super().__init__(f"{percorso}: {codice} {messaggio} ({self.classe})")
+        dove = percorso.removeprefix("/api/v5/")
+        cosa = f"no answer from OKX, {messaggio}" if codice == "rete" else f"OKX error {codice}, {messaggio.strip()}"
+        super().__init__(f"{cosa} ({dove})")
 
 
 def tipo_strumento(inst_id: str) -> str:

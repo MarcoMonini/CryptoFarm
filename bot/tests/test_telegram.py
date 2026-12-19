@@ -13,7 +13,7 @@ import requests
 from okxbot import __main__ as principale
 from okxbot.config import Config, Utente
 from okxbot.eventi import nessuna_notifica
-from okxbot.telegram import Telegram
+from okxbot.telegram import Telegram, titoli
 
 INST = "BTC-USD_UM_XPERP-310404"
 PACCHETTO = pathlib.Path(principale.__file__).parent
@@ -81,7 +81,7 @@ def test_flat_without_confirm_only_describes() -> None:
     s = Sessione([messaggio(1, 999, "/flat USER2"), messaggio(2, 999, "/flat USER2 confirm")])
     t = telegram(s)
     t.leggi()
-    assert "would cancel" in s.inviati[0][1] and "/flat USER2 confirm" in s.inviati[0][1]
+    assert "Close everything for USER2?" in s.inviati[0][1] and "/flat USER2 confirm" in s.inviati[0][1]
     assert t.bot.chiamate == [("azzera", "USER2")]
 
 
@@ -121,7 +121,7 @@ def test_python_m_okxbot_without_network_fails_cleanly_and_stops_on_sigterm(tmp_
     # The variables come from a .env in the working directory, and the real environment wins over it.
     # Not bot/: that is where a developer's real .env lives.
     (tmp_path / ".env").write_text("OKX_BASE_URL=https://eea.okx.com\nCYCLE_SECONDS=1\n")
-    env = {"PATH": os.environ.get("PATH", ""), "OKX_BASE_URL": "http://127.0.0.1:9"}
+    env = {"PATH": os.environ.get("PATH", ""), "OKX_BASE_URL": "http://127.0.0.1:9", "LOG_LEVEL": "DEBUG"}
     p = subprocess.Popen(
         [sys.executable, "-m", "okxbot"],
         env=env,
@@ -145,7 +145,7 @@ def test_a_command_sent_while_the_bot_was_down_is_not_obeyed() -> None:
     t = telegram(s)
     t.leggi()
     assert t.bot.chiamate == []
-    assert all("not obeyed" in testo for _, testo in s.inviati) and len(s.inviati) == 2
+    assert all("Not obeyed" in testo for _, testo in s.inviati) and len(s.inviati) == 2
 
 
 def test_a_stranger_is_logged_once_at_info_and_never_answered(caplog) -> None:
@@ -171,3 +171,22 @@ def test_the_env_file_is_read_literally(tmp_path) -> None:
         "CYCLE_SECONDS": "",
     }
     assert principale.leggi_file_env(str(tmp_path / "missing")) == {}
+
+
+def test_the_first_line_of_every_block_is_bold_and_nothing_else_is_markup() -> None:
+    """Telegram counts UTF-16 units, where most emoji take two."""
+    testo = "📊 USER1 · BTC\nPosition: flat\n\n⚠️ Open problems\n*not* <b>markup</b>"
+    utf16 = testo.encode("utf-16-le")
+    grassetti = [utf16[2 * e["offset"] : 2 * (e["offset"] + e["length"])].decode("utf-16-le") for e in titoli(testo)]
+    assert grassetti == ["📊 USER1 · BTC", "⚠️ Open problems"]
+
+
+def test_a_refusal_repeated_every_cycle_is_said_once(caplog) -> None:
+    class Rifiuta(Sessione):
+        def post(self, url, json, timeout):
+            return type("R", (), {"json": lambda self: {"ok": False, "description": "Unauthorized"}})()
+
+    t = telegram(Rifiuta())
+    for _ in range(3):
+        t.leggi()
+    assert [r.levelname for r in caplog.records if "telegram_rifiuto" in r.getMessage()].count("WARNING") == 1
