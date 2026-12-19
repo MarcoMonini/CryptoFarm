@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 from fake_okx import FakeOkx
 from okxbot.conto import Conto, ErroreConto, prefisso
+from okxbot.okx import TRANSITORIO, ErroreOkx
 
 INST = "BTC-USD_UM_XPERP-310404"
 
@@ -83,3 +84,25 @@ def test_a_missing_margin_coin_fails() -> None:
     f = okx()
     with pytest.raises(ErroreConto, match="USDT"):
         Conto(f, INST, "USDT", "USER1").leggi(f.ora_ms)
+
+
+def test_a_reading_cut_short_hands_its_new_orders_to_the_next_one() -> None:
+    f = okx()
+    c = Conto(f, INST, "USDC", "USER1")
+    c.leggi(f.ora_ms)
+    f.storico.append(ordine(f, 50, accFillSz="1", state="filled"))
+    vero, chiamate = f.posizioni, []
+
+    def seconda_fallisce():
+        chiamate.append(1)
+        if len(chiamate) == 2:
+            raise ErroreOkx("50011", "Too Many Requests", "/api/v5/account/positions", TRANSITORIO)
+        return vero()
+
+    f.posizioni = seconda_fallisce
+    with pytest.raises(ErroreOkx):
+        c.leggi(f.ora_ms)
+    c.leggi(f.ora_ms)
+    assert [o.ord_id for o in c.nuovi] == ["50"]
+    c.leggi(f.ora_ms)
+    assert c.nuovi == []

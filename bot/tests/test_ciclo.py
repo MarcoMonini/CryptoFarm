@@ -140,6 +140,48 @@ def test_a_fill_brings_the_take_profit_on_the_whole_position(log) -> None:
     assert log.eventi("allineato_al_portafoglio") == []
 
 
+def riempie_al_prossimo(fake, metodo: str) -> None:
+    """The resting order fills while the account is read, just before `metodo` answers."""
+    vero, fatto = getattr(fake, metodo), []
+
+    def con_fill(*a, **k):
+        if not fatto:
+            fatto.append(1)
+            fake.esegui(INST, alto=0, basso=float(next(iter(fake.aperti.values()))["px"]))
+        return vero(*a, **k)
+
+    setattr(fake, metodo, con_fill)
+
+
+@pytest.mark.parametrize("metodo", ["ordini_aperti", "storico_ordini"])
+def test_a_buy_filled_while_the_account_is_read_is_not_bought_twice(log, metodo) -> None:
+    b, fake = bot()
+    messaggi = []
+    b.notifica = lambda utente, testo: messaggi.append(testo)
+    b.ciclo()
+    avanza(b, fake, 130)
+    messaggi.clear()
+    riempie_al_prossimo(fake, metodo)
+    avanza(b, fake, 10, cicli=3)
+    assert [o["side"] for o in piazzati(fake)] == ["buy", "sell"], "the take profit, never a second buy"
+    assert len(messaggi) == 1 and "(buy at the lower band)" in messaggi[0], messaggi
+
+
+def test_an_order_that_completes_after_a_newer_one_is_still_seen(log) -> None:
+    b, fake = bot()
+    messaggi = []
+    b.notifica = lambda utente, testo: messaggi.append(testo)
+    b.ciclo()
+    avanza(b, fake, 130)
+    messaggi.clear()
+    fake.piazza(instId=INST, clOrdId="", side="buy", ordType="limit", px="50000", sz="1")  # the owner's, newer
+    fake.annulla(INST, "")
+    avanza(b, fake, 10)
+    fake.esegui(INST, alto=0, basso=float(piazzati(fake)[0]["px"]))
+    avanza(b, fake, 10, cicli=3)
+    assert len(messaggi) == 1 and "(buy at the lower band)" in messaggi[0], messaggi
+
+
 def test_a_manual_buy_is_managed_and_said_aloud(log) -> None:
     b, fake = bot()
     b.ciclo()

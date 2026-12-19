@@ -31,6 +31,7 @@ RUOLI = {
     "f": "flat",
 }
 TRE_MESI_MS = 92 * 86_400_000
+LETTURE_MAX = 3  # readings of the account in one cycle while its position keeps moving
 
 
 def prefisso(n: int) -> str:
@@ -129,17 +130,27 @@ class Conto:
         self.inst_type = tipo_strumento(inst_id)
         self.storico: list[Ordine] = []  # newest first
         self.nuovi: list[Ordine] = []  # the orders completed since the previous read, oldest first
+        self._aperti: list[Ordine] = []  # open at the previous read
         self._caricato = False
+        self._completa = True
         self._log = logger(f"utente.{nome}")
 
     def leggi(self, ora_ms: int) -> Istantanea:
-        saldo = self.client.saldo(self.valuta)
-        riga = next((d for d in saldo.get("details", []) if d.get("ccy") == self.valuta), None)
-        if riga is None:
-            raise ErroreConto(f"the balance has no {self.valuta}: the margin coin of {self.inst_id}")
-        equity = _f(riga.get("eq"))
-        libero = _f(riga.get("availEq"), _f(riga.get("availBal")))
+        """The account at one moment. It takes several requests, and an order can fill between them: the
+        position would still read flat with the buy already gone from the book, and the bot would buy twice.
+        So the position is read again at the end, and everything is read anew if it moved."""
+        if self._completa:  # a reading cut short by an error hands its orders to the next one
+            self.nuovi = []
+        self._completa = False
+        for _ in range(LETTURE_MAX):
+            snap = self._leggi(ora_ms)
+            if self._posizione()[0] == snap.pos:
+                self._completa = True
+                return snap
+            self._log.info(kv("conto_riletto", nota="the position moved while the account was read"))
+        raise ErroreConto("the position kept moving while the account was read")
 
+    def _posizione(self) -> tuple[float, int | None, float | None, list[tuple[str, float]]]:
         pos, apertura, medio, altre = 0.0, None, None, []
         for p in self.client.posizioni():
             quanto = _f(p.get("pos"))
@@ -149,6 +160,17 @@ class Conto:
                 medio = _f(p.get("avgPx"), float("nan")) if quanto else medio
             elif quanto:
                 altre.append((str(p.get("instId")), quanto))
+        return pos, apertura, medio, altre
+
+    def _leggi(self, ora_ms: int) -> Istantanea:
+        saldo = self.client.saldo(self.valuta)
+        riga = next((d for d in saldo.get("details", []) if d.get("ccy") == self.valuta), None)
+        if riga is None:
+            raise ErroreConto(f"the balance has no {self.valuta}: the margin coin of {self.inst_id}")
+        equity = _f(riga.get("eq"))
+        libero = _f(riga.get("availEq"), _f(riga.get("availBal")))
+
+        pos, apertura, medio, altre = self._posizione()
 
         aperti = self._tutte_le_pagine(lambda after: self.client.ordini_aperti(self.inst_type, after=after))
         estranei = [o for o in aperti if o.inst_id != self.inst_id]
@@ -159,6 +181,7 @@ class Conto:
             )
 
         self._aggiorna_storico(ora_ms)
+        self._aperti = aperti
         snap = Istantanea(
             self.valuta,
             equity,
@@ -195,7 +218,6 @@ class Conto:
             after = pagina[-1]["ordId"]
 
     def _aggiorna_storico(self, ora_ms: int) -> None:
-        self.nuovi = []
         if not self._caricato:
             tutti = self._tutte_le_pagine(lambda after: self.client.archivio_ordini(self.inst_type, after=after))
             propri = [o for o in tutti if o.inst_id == self.inst_id]
@@ -206,7 +228,10 @@ class Conto:
             )
             return
         nuovi: list[Ordine] = []
-        before = self.storico[0].ord_id if self.storico else None
+        # An order can complete after a newer one did (the owner's, placed and cancelled while the bot's buy
+        # rested), so the reading starts under the oldest order still open at the previous read.
+        soglia = min((int(o.ord_id or 0) for o in self._aperti), default=math.inf)
+        before = next((o.ord_id for o in self.storico if int(o.ord_id or 0) < soglia), None)
         while True:
             pagina = self.client.storico_ordini(self.inst_type, before=before)
             nuovi.extend(Ordine.da_okx(d) for d in pagina)
@@ -218,7 +243,7 @@ class Conto:
         estranei = [o for o in nuovi if o.inst_id != self.inst_id]
         if estranei:
             raise ErroreConto(f"a new order on another instrument: {estranei[0].inst_id}")
-        self.nuovi = sorted(nuovi, key=lambda o: int(o.ord_id or 0))
+        self.nuovi = sorted([*self.nuovi, *nuovi], key=lambda o: int(o.ord_id or 0))
         if nuovi:
             self.storico = sorted([*nuovi, *self.storico], key=lambda o: int(o.ord_id or 0), reverse=True)
             self.storico = [o for o in self.storico if (o.creato_ms or ora_ms) >= ora_ms - TRE_MESI_MS]

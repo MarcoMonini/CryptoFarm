@@ -188,7 +188,7 @@ the 20- and 10-day windows. Started from 30 days it is wrong on 25 days out of 2
 | what | endpoint | when |
 |---|---|---|
 | balance | `GET /api/v5/account/balance` | every cycle |
-| position (the perpetual) | `GET /api/v5/account/positions` | every cycle |
+| position (the perpetual) | `GET /api/v5/account/positions` | every cycle, first and again last: if it moved in between, the account is read anew |
 | open orders | `GET /api/v5/trade/orders-pending` | every cycle |
 | order history | `GET /api/v5/trade/orders-history-archive` | at start: **the last 3 months** (user, 2026-12-08), OKX's maximum, paged 100 at a time |
 | new orders since the last one held | `GET /api/v5/trade/orders-history`, `before=<last ordId in memory>` | every cycle |
@@ -709,6 +709,16 @@ trading account's.
 the next cycle, with no refusal from Telegram. Not seen yet: a fill's message, and `/flat confirm` with a
 position open. One start-up message hit the 3 s timeout (`ReadTimeout`). **A message that fails is not sent
 again**, and since `Allarmi` sends a problem once, an alarm lost that way stays only in the log.
+
+**Two defects in the account reading, found and fixed (2026-12-19)** while checking the fill messages, each
+reproduced on the fake exchange before the fix:
+- **a buy filled while the account was being read was bought twice.** The position was read flat, the order
+  was then gone from the book, and the bot placed a second full-size buy for one cycle (the exposure cap saw
+  the same stale position). The position is now read again at the end of the reading;
+- **an order that completed after a newer one was never seen.** New orders were those above the newest
+  completed `ordId`, so an order the owner placed and cancelled while the bot's buy rested hid the buy's
+  fill: the chat said "changed by hand", and a sale hidden that way would not have blocked a buy in the same
+  candle. The reading now starts under the oldest order still open at the previous read.
 
 Still open: the batch backtest on OKX's candles (phase 2, `tasks/todo.md` T5), the first build of the
 image (by the CI; there is no Docker on the development machine) and the dry week on Render. The one test
