@@ -704,6 +704,12 @@ USDC, −0.0152: about 0.012 of fees, the rest price. Two things found on the wa
 margin coin is the account's settle currency, not the instrument's "USD" (§4), and the balance read is the
 trading account's.
 
+**Telegram on the real bot (2026-12-19).** Run locally in dry run on the real account, flat: `/status`,
+`/pause`, `/resume`, `/flat`, `/flat confirm` and `/resume` were all received and carried out, each read at
+the next cycle, with no refusal from Telegram. Not seen yet: a fill's message, and `/flat confirm` with a
+position open. One start-up message hit the 3 s timeout (`ReadTimeout`). **A message that fails is not sent
+again**, and since `Allarmi` sends a problem once, an alarm lost that way stays only in the log.
+
 Still open: the batch backtest on OKX's candles (phase 2, `tasks/todo.md` T5), the first build of the
 image (by the CI; there is no Docker on the development machine) and the dry week on Render. The one test
 order per asset is done for BTC (above); an ETH user would need the same run.
