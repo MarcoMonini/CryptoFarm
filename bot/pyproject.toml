@@ -11,7 +11,7 @@ dependencies = [
     # The same library and version the backtest's KAMA and ATR come from: parity depends on it.
     "ta==0.11.0",
     "python-okx==0.4.5",
-    "requests==2.32.4",
+    "requests==2.33.1",
 ]
 
 [project.optional-dependencies]
