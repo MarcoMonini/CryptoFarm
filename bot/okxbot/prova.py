@@ -11,6 +11,10 @@ The orders go through the bot's own pieces: `riconcilia` decides place / amend /
 each one, `Esecutore` sends it and reads it back, `Conto` reads the wallet. Every step is checked by reading
 OKX back, never by the answer alone.
 
+With Telegram configured the messages are the bot's own: every read goes through `Bot._fill` and every market
+order through `Bot._notifica_mercato`, so the chat shows what a real fill, stop or cover would send. Commands
+are not read here: `/status` and the others work only while `python -m okxbot` runs.
+
  0  reads: clock, status, instrument, account checks, balance, positions, orders, history, funding, candles;
     Cancel All After disarmed (0 s), so a timer left by a stopped bot cannot cancel the test's orders
  1  start flat: the bot's own orders cancelled, a position left open closed at market
@@ -36,16 +40,17 @@ import os
 import signal
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import pandas as pd
 
-from okxbot import config, registro
-from okxbot.__main__ import leggi_file_env
+from okxbot import registro
+from okxbot.__main__ import costruisci, leggi_file_env
 from okxbot.avvio import Rifiuto, leva_da_usare, verifica_asset, verifica_utente
-from okxbot.conto import Conto, ErroreConto, Ordine, prefisso
+from okxbot.ciclo import Bot
+from okxbot.conto import RUOLI, Conto, ErroreConto, Ordine, prefisso
 from okxbot.invio import Esecutore, UtenteFermo
-from okxbot.okx import TRANSITORIO, ErroreOkx, Okx, tipo_strumento
+from okxbot.okx import TRANSITORIO, ErroreOkx, tipo_strumento
 from okxbot.ordini import (
     CHIUDI_SHORT,
     COMPRA_BANDA,
@@ -66,6 +71,7 @@ ATTESA_FILL_S = 300  # how long a maker step chases the price before it fails
 CAA_S = 10  # OKX's shortest Cancel All After
 LONTANO, MENO_LONTANO, SOPRA = 0.02, 0.015, 0.002  # under / over the last price (the gate allows 5%)
 APRI_SHORT = "x"  # the role letter of the sell that opens a short: no strategy order does that
+RUOLI[APRI_SHORT] = "test: opens a short"  # its name in the messages
 
 _log = registro.logger("prova")
 
@@ -76,12 +82,15 @@ class Fallito(Exception):
 
 @dataclass
 class Prova:
-    client: object
-    u: config.Utente
-    trading: bool
+    bot: Bot
     dormi: object = time.sleep
-    ora: object = field(default=lambda: int(time.time() * 1000))
     attesa_fill_s: float = ATTESA_FILL_S
+
+    def __post_init__(self) -> None:
+        self.p = self.bot.persone[0]
+        self.u, self.client = self.p.u, self.p.client
+        self.trading, self.ora = self.bot.cfg.trading_abilitato, self.bot.ora
+        self.asset = self.bot.asset[self.u.slot]
 
     # ------------------------------------------------------------------ pieces
 
@@ -89,7 +98,10 @@ class Prova:
         return float(self.client.candele(self.s.inst_id, "15m", 1)[0][4])
 
     def leggi(self):
-        return self.conto.leggi(self.ora())
+        """The account, as a cycle reads it: what filled since the last read is logged and sent to Telegram."""
+        snap = self.p.conto.leggi(self.ora())
+        self.bot._fill(self.p, snap, self.asset, self.pref, _log)
+        return snap
 
     def rileggi(self, cl: str) -> Ordine | None:
         d = self.client.ordine(self.s.inst_id, cl)
@@ -105,7 +117,9 @@ class Prova:
             if motivo:
                 raise Fallito(f"the gate blocked a {op.tipo}: {motivo}")
             barra = pd.Timestamp(self.ora(), unit="ms").floor("15min")
-            fatti.append((op, self.esecutore.invia(op, barra, self.ora())))
+            letto = self.esecutore.invia(op, barra, self.ora())
+            self.bot._notifica_mercato(self.p, self.asset, op, letto)
+            fatti.append((op, letto))
         return fatti
 
     def tocco(self, lato: str) -> float:
@@ -169,7 +183,7 @@ class Prova:
         self.leva, _ = leva_da_usare(self.u, self.s)
         _, valuta = verifica_utente(self.client, self.u, self.s, self.leva)
         self.pref = prefisso(self.u.n)
-        self.conto = Conto(self.client, self.s.inst_id, valuta, self.u.nome)
+        self.p.conto = Conto(self.client, self.s.inst_id, valuta, self.u.nome)
         self.esecutore = Esecutore(self.client, self.u.nome, self.s, self.pref)
         snap = self.leggi()
         self.client.bollette_funding(tipo_strumento(self.s.inst_id))
@@ -305,12 +319,15 @@ class Prova:
             _log.info(kv("pulizia", pos=snap.pos, ordini_propri=len(snap.propri(self.pref)), equity=snap.equity))
         except Exception as e:  # noqa: BLE001 - the last line of defence: say it loudly, never hide it
             _log.error(kv("pulizia_fallita", errore=f"{type(e).__name__}: {e}", nota="CHECK THE ACCOUNT ON OKX"))
+            self.bot._notifica_sicura(None, "⚠️ order test: the clean-up failed. CHECK THE ACCOUNT ON OKX")
 
     def esegui(self) -> bool:
         esiti, ok = [], True
         passi = self.passi()
         if not self.trading:
             passi = passi[:1]
+        modo = "real orders" if self.trading else "reads only, no order is sent"
+        self.bot._notifica_sicura(None, f"order test on {self.u.inst_id} started: {modo}")
         try:
             for i, passo in enumerate(passi):
                 nome = passo.__name__
@@ -329,13 +346,14 @@ class Prova:
                     ok = False
                     break
         finally:
-            if self.trading and hasattr(self, "conto"):
+            if self.trading and self.p.conto is not None:
                 self.pulisci()
         if not self.trading:
             _log.warning(kv("solo_lettura", nota="TRADING_ENABLED is off: step 0 only; the steps that trade follow"))
             for n in self.passi()[1:]:
                 _log.info(kv("piano", passo=n.__name__))
         _log.info(kv("riepilogo", ok=ok, **{n: e for n, e in esiti}))
+        self.bot._notifica_sicura(None, f"order test finished: {'ok' if ok else f'stopped at {esiti[-1][0]}'}")
         return ok
 
 
@@ -345,16 +363,14 @@ def _numero(nome: str) -> int | None:
 
 
 def main() -> int:
-    cfg = config.leggi({**leggi_file_env(), **os.environ})
-    registro.configura(cfg.livello_log)
-    if not cfg.utenti:
+    bot = costruisci({**leggi_file_env(), **os.environ})  # the bot, Telegram wired in; its loop never starts
+    if not bot.persone:
         _log.warning(kv("nessun_utente", nota="no USER<n> can run: nothing to test"))
         return 1
-    u = cfg.utenti[0]
-    _log.warning(kv("prova_avvio", utente=u.nome, asset=u.inst_id, trading=cfg.trading_abilitato))
+    u = bot.persone[0].u
+    _log.warning(kv("prova_avvio", utente=u.nome, asset=u.inst_id, trading=bot.cfg.trading_abilitato))
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a stop from the IDE cleans up like Ctrl-C
-    client = Okx(cfg.url_base, u.api_key, u.segreto, u.frase, u.nome)
-    return 0 if Prova(client, u, cfg.trading_abilitato).esegui() else 1
+    return 0 if Prova(bot).esegui() else 1
 
 
 if __name__ == "__main__":

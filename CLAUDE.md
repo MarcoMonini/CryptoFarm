@@ -364,7 +364,7 @@ cd bot && ../.venv312/bin/python -m okxbot.prova                  # every order 
 
 Tests: `.venv312/bin/python -m pytest` (58 files, 1,621 cases: 1,618 passed and 3 skipped with the store and
 without models, 2026-12-12; the skips need a trained model or the candle store), plus the new bot's own
-`.venv312/bin/python -m pytest bot/tests` (94 cases, no store, no network). Lint/format:
+`.venv312/bin/python -m pytest bot/tests` (125 cases, no store, no network). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark

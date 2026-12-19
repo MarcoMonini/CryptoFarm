@@ -592,13 +592,7 @@ class Bot:
                     break
                 except ErroreOkx:
                     break  # transient: logged by the sender; the next cycle reconciles again
-                if letto is not None and op.voluto is not None and op.voluto.tipo == "market":
-                    verbo = "bought" if op.voluto.lato == "buy" else "sold"
-                    self._notifica_sicura(
-                        p.nome,
-                        f"{p.nome}: {RUOLI.get(op.ruolo, op.ruolo)} on {a.inst_id}: {verbo} {letto.riempito:g} "
-                        f"of {op.voluto.sz:g} contracts at market ({letto.stato})",
-                    )
+                self._notifica_mercato(p, a, op, letto)
         self._rinnova_caa(p, log)
 
     def _rinnova_caa(self, p: Persona, log) -> None:
@@ -610,6 +604,16 @@ class Bot:
             log.debug(kv("caa_rinnovato", secondi=CAA_SECONDI, tag=TAG_ACQUISTI))
         except ErroreOkx as e:
             log.info(kv("caa_fallito", codice=e.codice, messaggio=e.messaggio))
+
+    def _notifica_mercato(self, p: Persona, a: Asset, op, letto) -> None:
+        if letto is None or op.voluto is None or op.voluto.tipo != "market":
+            return
+        verbo = "bought" if op.voluto.lato == "buy" else "sold"
+        self._notifica_sicura(
+            p.nome,
+            f"{p.nome}: {RUOLI.get(op.ruolo, op.ruolo)} on {a.inst_id}: {verbo} {letto.riempito:g} "
+            f"of {op.voluto.sz:g} contracts at market ({letto.stato})",
+        )
 
     def _fill(self, p: Persona, snap: Istantanea, a: Asset, pref: str, log) -> None:
         propri_riempiti = False

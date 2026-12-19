@@ -4,15 +4,20 @@ up, and without TRADING_ENABLED nothing is written."""
 from __future__ import annotations
 
 import logging
+import re
+from dataclasses import replace
 
 import pandas as pd
 import pytest
 from fake_okx import FakeOkx
-from okxbot.config import Utente
+from okxbot.ciclo import Bot
+from okxbot.config import Config, Utente
 from okxbot.okx import TRANSITORIO, ErroreOkx
 from okxbot.prova import Prova
 from okxbot.registro import leggi_kv
+from okxbot.telegram import Telegram
 from test_ciclo import INIZIO, INST, giorni, ms, quindici
+from test_telegram import Sessione
 
 SCRITTURE = ("piazza", "modifica", "annulla", "annulla_tutto_dopo")
 
@@ -28,7 +33,9 @@ def prova(trading=True, riempie=True, **kw) -> tuple[FakeOkx, Prova]:
             fake.esegui(INST, alto=u + 1, basso=u - 1)
 
     u = Utente(n=1, slot="ASSET1", inst_id=INST, max_notional=500.0, api_key="k")
-    return fake, Prova(fake, u, trading, dormi=dormi, ora=lambda: fake.ora_ms, **kw)
+    cfg = Config(asset={"ASSET1": INST}, utenti=(u,), trading_abilitato=trading)
+    bot = Bot(cfg, fabbrica=lambda *a: fake, ora=lambda: fake.ora_ms)
+    return fake, Prova(bot, dormi=dormi, **kw)
 
 
 @pytest.fixture
@@ -72,3 +79,26 @@ def test_without_trading_it_only_reads(passi) -> None:
     assert p.esegui()
     assert [e["nome"] for e in passi()] == ["p0_letture"]
     assert not [c for c in fake.chiamate if c[0] in SCRITTURE]
+
+
+def test_every_fill_reaches_telegram_in_the_bots_own_words(passi, caplog) -> None:
+    fake, p = prova()
+    s = Sessione()
+    cfg = replace(p.bot.cfg, telegram_token="T0K", telegram_chat_id="999")
+    Telegram(cfg, p.bot, s).collega()
+    assert p.esegui()
+    n = [c[1] for c in fake.chiamate if c[0] == "piazza"][-1]["sz"]
+    assert int(n) > 2
+    attesi = [
+        f"order test on {INST} started: real orders",
+        f"USER1: bought {n} contracts of {INST} at PX (buy at the lower band)",
+        f"USER1: sold {int(n) - 1} contracts of {INST} at PX (take profit at the upper band)",
+        f"USER1: stop on {INST}: sold 1 of 1 contracts at market (filled)",
+        f"USER1: sold 1 contracts of {INST} at PX (stop)",
+        f"USER1: sold {n} contracts of {INST} at PX (test: opens a short)",
+        f"USER1: close a short on {INST}: bought {n} of {n} contracts at market (filled)",
+        f"USER1: bought {n} contracts of {INST} at PX (close a short)",
+        "order test finished: ok",
+    ]
+    assert [re.sub(r"at \d[\d.]*", "at PX", t) for chat, t in s.inviati if chat == "999"] == attesi
+    assert caplog.text.count("messaggio_inviato") == len(attesi)

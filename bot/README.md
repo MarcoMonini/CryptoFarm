@@ -62,6 +62,23 @@ Stop the bot first: two processes on one account fight over the orders, and OKX'
 call in 5 s per IP. It pauses 15 s between steps, stops at the first that fails, and whatever happens (a failed
 step, Ctrl-C, the IDE's stop button) it ends by cancelling its own orders and closing any position at market.
 
+With Telegram configured the chat gets **the bot's own messages**: fills, stop and covers go through the same
+code the bot uses. A full run sends nine, in this order (N is the size the wallet carries):
+
+| step | message |
+|---|---|
+| start | `order test on <instrument> started: real orders` |
+| 9 | `USER1: bought N contracts of … at … (buy at the lower band)` |
+| 10 | `USER1: sold N-1 contracts of … at … (take profit at the upper band)` |
+| 11 | `USER1: stop on …: sold 1 of 1 contracts at market (filled)`, then `USER1: sold 1 contracts of … at … (stop)` |
+| 12 | `USER1: sold N contracts of … at … (test: opens a short)` |
+| 13 | `USER1: close a short on …: bought N of N contracts at market (filled)`, then `USER1: bought N contracts of … at … (close a short)` |
+| end | `order test finished: ok` |
+
+A market order sends two: one when it is sent and read back, one when its fill reaches the order history. Steps
+2-8 fill nothing and send nothing. A position left open at the start, or one split over several orders, adds its
+own. `messaggio_inviato` in the log is a message Telegram accepted. Commands are not read during the test.
+
 ## Security
 
 The keys are trade-only: an attacker's prize is orders, never transfers. The review of 2026-12-12 and what

@@ -84,7 +84,8 @@ class Telegram:
         return risposta.get("result")
 
     def _scrivi(self, chat: str, testo: str) -> None:
-        self._chiama("sendMessage", chat_id=chat, text=testo[:LUNGHEZZA_MAX])
+        if self._chiama("sendMessage", chat_id=chat, text=testo[:LUNGHEZZA_MAX]) is not None:
+            _log.info(kv("messaggio_inviato", testo=testo[:160]))
 
     # ------------------------------------------------------------------ events out
 
