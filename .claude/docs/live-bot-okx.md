@@ -706,8 +706,10 @@ trading account's.
 
 **Telegram on the real bot (2026-12-19).** Run locally in dry run on the real account, flat: `/status`,
 `/pause`, `/resume`, `/flat`, `/flat confirm` and `/resume` were all received and carried out, each read at
-the next cycle, with no refusal from Telegram. Not seen yet: a fill's message, and `/flat confirm` with a
-position open. One start-up message hit the 3 s timeout (`ReadTimeout`). **A message that fails is not sent
+the next cycle, with no refusal from Telegram. Then `okxbot.prova` with real orders, 15 of 15 steps and −0.0125
+USDC: the nine messages expected, in order, each with the price and size of its fill, the two maker fills whose
+time OKX gives sent 2 and 4 s after it; no "changed by hand". Not seen yet: `/flat confirm` with a position
+open. One start-up message hit the 3 s timeout (`ReadTimeout`). **A message that fails is not sent
 again**, and since `Allarmi` sends a problem once, an alarm lost that way stays only in the log.
 
 **Two defects in the account reading, found and fixed (2026-12-19)** while checking the fill messages, each
