@@ -47,3 +47,43 @@ services:
         value: "false"
       - key: CRYPTOFARM_MODELS_DIR
         value: /app/models
+
+  # The live bot on OKX (.claude/docs/live-bot-okx.md §3.6): a background worker with its own small
+  # image, built from bot/ only. Render has no free workers; `starter` is the smallest paid instance.
+  # It deploys only by hand (`autoDeployTrigger: off`): a push never restarts a bot holding positions.
+  # Every variable is `sync: false`, so a Blueprint sync never overwrites what the dashboard holds:
+  # TRADING_ENABLED unset means the dry run, and the hard cap per user has no default at all.
+  - type: worker
+    name: cryptofarm-okxbot
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./bot/Dockerfile
+    dockerContext: ./bot
+    autoDeployTrigger: "off"
+    buildFilter:
+      paths:
+        - "bot/**"
+      ignoredPaths:
+        - "bot/**/*.md"
+        - "bot/tests/**"
+    envVars:
+      - key: TRADING_ENABLED
+        sync: false
+      - key: ASSET1
+        sync: false
+      - key: USER1_OKX_API_KEY
+        sync: false
+      - key: USER1_OKX_SECRET_KEY
+        sync: false
+      - key: USER1_OKX_PASSPHRASE
+        sync: false
+      - key: USER1_ASSET
+        sync: false
+      - key: USER1_MAX_NOTIONAL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

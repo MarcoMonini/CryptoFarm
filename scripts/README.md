@@ -45,6 +45,7 @@ minimum net against a module that breaks with nobody noticing for months.
 |---|---|---|
 | `tune_defaults.py` | 406 | chooses the widgets' starting values and **regenerates `trading/tuned_defaults.py`** |
 | `import_candles.py` | 139 | builds the 5m store from a local dataset, where `data.binance.vision` is unreachable |
+| `okx_candles.py` | 211 | OKX's candle and funding history (public endpoints) into `market_data/okx/`, for comparing the live bot's source with Binance's; `--selfcheck` runs without the network |
 
 ## Where the output goes
 

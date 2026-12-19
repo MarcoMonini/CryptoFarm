@@ -1,0 +1,28 @@
+# The live bot on OKX: its own package and image, never importing `cryptofarm`
+# (`.claude/docs/live-bot-okx.md` §3.10). The project's suite installs it for the parity test.
+[project]
+name = "okxbot"
+version = "0.1.0"
+description = "«ATR Bands» long on OKX X-Perps, as a Render background worker."
+requires-python = ">=3.12"
+dependencies = [
+    "numpy==2.1.3",
+    "pandas==2.3.1",
+    # The same library and version the backtest's KAMA and ATR come from: parity depends on it.
+    "ta==0.11.0",
+    "python-okx==0.4.5",
+    "requests==2.33.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["okxbot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

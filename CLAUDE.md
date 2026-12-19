@@ -131,7 +131,8 @@ Project decisions and the state of the work live in **`.claude/docs/`**:
   the short only in the down-trend Turtle included (BTC +73.9%, second half −1.3%, 7 of 15 positive).
   §5: selling an open long when G closes costs return on 11 of 15 symbols; not adopted.
 - `.claude/docs/live-bot-okx.md` — **the live bot on OKX as a Render background worker: the
-  architecture and the work plan (2026-12-07). Not built.** At OKX spot fees (0.08% / 0.10%) the batch
+  architecture and the work plan (2026-12-07). Built in `bot/` and tested against a fake exchange, not
+  deployed (2026-12-12; §3.11 has what the build decided).** At OKX spot fees (0.08% / 0.10%) the batch
   backtest halves. The USDT perpetual at leverage 1 (0.02% / 0.05%) still beats spot on all 15 symbols
   over 2021-2026 **after funding** (Binance's as the proxy: BTC +174% against +160%, median +339% against
   +246%), though funding takes a third of BTC's gross. Orders: post-only makers resting at the bands
@@ -351,10 +352,19 @@ streamlit run src/cryptofarm/trading/decomposer.py
 
 # Live bot — places real orders, requires the environment variables (see .env.example)
 .venv312/bin/python src/cryptofarm/trading/live_bot.py
+
+# The new live bot on OKX (bot/, its own package; see bot/README.md and .claude/docs/live-bot-okx.md).
+# TRADING_ENABLED unset is the dry run: every order is logged as simulated, none is sent.
+pip install -e ./bot && .venv312/bin/python -m pytest bot/tests
+cd bot && ../.venv312/bin/python -m okxbot                        # reads bot/.env (copy of bot/.env.example)
+cd bot && ../.venv312/bin/python -m okxbot.prova                  # every order on the real account; bot stopped
+.venv312/bin/python -m scripts.okx_candles --selfcheck            # OKX candle/funding history, no network
+.venv312/bin/python -m scripts.okx_candles                        # into market_data/okx/
 ```
 
-Tests: `.venv312/bin/python -m pytest` (55 files, 1,606 cases: 1,603 passed and 3 skipped with the store and
-without models, 2026-12-07; the skips need a trained model or the candle store). Lint/format:
+Tests: `.venv312/bin/python -m pytest` (58 files, 1,621 cases: 1,618 passed and 3 skipped with the store and
+without models, 2026-12-12; the skips need a trained model or the candle store), plus the new bot's own
+`.venv312/bin/python -m pytest bot/tests` (131 cases, no store, no network). Lint/format:
 `ruff check src scripts tests` and `black src scripts tests` (config in `pyproject.toml`).
 
 ## Costs and the benchmark
@@ -825,13 +835,24 @@ carry TensorFlow (i.e. that `web` is still the last stage), and that the contain
 
 No image is published to a registry: Render builds the Dockerfile itself on every push to `main`.
 
+The new live bot (`bot/`) has **its own image** (`bot/Dockerfile`, `python:3.12-slim`, context `bot/`) and
+its own service in `render.yaml`: a `type: worker` in frankfurt that deploys **by hand only**, with every
+variable `sync: false`. The CI runs `bot/tests` in the first job and, in the second, builds that image,
+imports its modules and fails if Streamlit or pyarrow got in. The project's Dockerfile is not involved,
+so the `web`-last rule above is untouched.
+
 ## Configuration
 
 Binance credentials and the bot's parameters come from environment variables — see `.env.example`.
 Nothing in the repo loads `.env` on its own (there is no `python-dotenv`): export them in the shell
-or in the IDE's run configuration.
+or in the IDE's run configuration. The one exception is the new bot, which reads `.env` from its working
+directory (`bot/.env`, gitignored, kept out of its image) with the real environment winning over it.
 
 - `API_KEY`, `API_SECRET` — only `trading/live_bot.py`.
+- The new bot (`python -m okxbot`) reads its own variables, listed with their defaults in
+  `bot/.env.example`: `ASSET1`-`ASSET3`, per user `USER<n>_OKX_API_KEY` / `_SECRET_KEY` / `_PASSPHRASE` /
+  `_ASSET` / `_MAX_NOTIONAL` (required) / `_WALLET` / `_LEVERAGE` / `_TELEGRAM_CHAT_ID`, `TRADING_ENABLED`,
+  `CYCLE_SECONDS`, `LOG_LEVEL`, `OKX_BASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
 - `live_bot.py` also reads `ASSET`, `CURRENCY`, `CANDLES_TIME`, `SMA_WINDOW`, `ATR_WINDOW`,
   `ATR_MULTIPLIER`, `RSI_WINDOW`, `RSI_BUY_LIMIT`, `RSI_SELL_LIMIT`, `NUM_CONDITIONS`.
 - `MARKET_DATA_CSV` — path of the historical CSV in the Streamlit page (`trading/config.py`).

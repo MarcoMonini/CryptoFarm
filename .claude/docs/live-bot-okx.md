@@ -188,7 +188,7 @@ the 20- and 10-day windows. Started from 30 days it is wrong on 25 days out of 2
 | what | endpoint | when |
 |---|---|---|
 | balance | `GET /api/v5/account/balance` | every cycle |
-| position (the perpetual) | `GET /api/v5/account/positions` | every cycle |
+| position (the perpetual) | `GET /api/v5/account/positions` | every cycle, first and again last: if it moved in between, the account is read anew |
 | open orders | `GET /api/v5/trade/orders-pending` | every cycle |
 | order history | `GET /api/v5/trade/orders-history-archive` | at start: **the last 3 months** (user, 2026-12-08), OKX's maximum, paged 100 at a time |
 | new orders since the last one held | `GET /api/v5/trade/orders-history`, `before=<last ordId in memory>` | every cycle |
@@ -292,7 +292,7 @@ stop of its own: while it is on, the exit is this same 6-ATR stop.
    | ETH total | +8,124% | +7,356% | +6,344% | +5,063% | +3,789% |
 
    One tick on BTC-USDT is about 0.01 bp, so on BTC a trade-through is a fraction of a basis point and
-   the 1-bp row is already conservative. On a thin altcoin the margin is wider. The demo phase (§5)
+   the 1-bp row is already conservative. On a thin altcoin the margin is wider. The small-capital phase (§5)
    measures the real fill rate at the band. This is the number to watch.
 3. **Partial fills.** A buy half filled when its bar ends: cancel the rest and hold what was bought.
    The position is always the real balance, never the intended one.
@@ -379,8 +379,8 @@ checked 2026-12-08). So for about a minute on every deploy two bots would trade 
 - Render's docs do not say whether a restart after a crash can overlap the old process. The 2-minute wait
   covers that case too.
 
-**Switches in the environment**: `TRADING_ENABLED` (off: compute and log, no orders), `OKX_DEMO` (OKX demo
-trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_MAX_NOTIONAL`.
+**Switches in the environment**: `TRADING_ENABLED` (off: compute and log, no orders), `USER<n>_MAX_NOTIONAL`.
+There is no `OKX_DEMO`: the demo phase was dropped (user, 2026-12-12; §5).
 
 **Not done, decided** (user, 2026-12-08):
 - **no emergency stop resting on the exchange.** Cancel All After already removes the buys of a dead
@@ -392,8 +392,13 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_
 ### 3.5 Observability
 
 - `LOG_LEVEL` (default `INFO`; `DEBUG` for a dry run, `WARNING` for less) sets how much the log says.
-- One structured log line per bar: the candle, KAMA, the bands, the stop level, G, the Turtle, the
-  state, the action, and the order ids. Render keeps the logs. A trade can be rebuilt from the log alone.
+- One log line per bar and asset (close, bands, stop level, G, the Turtle) and one per user (position, what
+  it wants, equity), then one per order and per fill. Render keeps the logs. A trade can be rebuilt from the
+  log alone.
+- **The log is read by a person at INFO and by a program at DEBUG** (user, 2026-12-19). The code logs
+  `event key=value`; DEBUG prints that line whole, INFO turns it into a short sentence. Icons mark only what
+  matters (a fill, a problem, a filter switching), so the routine lines recede. Every sentence, the Telegram
+  messages included, is in `bot/okxbot/testi.py`, and a test fails if an event above DEBUG has none.
 - **Alerts and commands through Telegram, an optional module** (§3.9) on: a fill, a stop, an order
   rejected, a difference between the strategy and the exchange, no candle for more than two bars, an
   exception. Without it the log is the only record. (A daily heartbeat waits with the watchdog, §3.4.)
@@ -411,9 +416,10 @@ trading: a separate demo key and the `x-simulated-trading: 1` header), `USER<n>_
   `dockerContext: ./bot`, with the secrets declared `sync: false`.
 - Environment (§3.8): `ASSET1`-`ASSET3`, OKX `instId`s such as `BTC-USD_UM_XPERP-310404`; per user
   `USER<n>_OKX_API_KEY`, `_OKX_SECRET_KEY`, `_OKX_PASSPHRASE`, `_ASSET`, `_MAX_NOTIONAL` and optionally
-  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `OKX_DEMO`, `TRADING_ENABLED`,
+  `_WALLET` (default 100), `_LEVERAGE` (default 1) and `_TELEGRAM_CHAT_ID`; `TRADING_ENABLED`,
   `CYCLE_SECONDS` (default 10, §3.2), `LOG_LEVEL` (default `INFO`, §3.5); and, only if Telegram is wanted,
-  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9).
+  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (§3.9). `OKX_BASE_URL` (default `https://eea.okx.com`)
+  points the client at the host the account belongs to; `bot/.env.example` lists every variable.
 
 ### 3.7 The client library
 
@@ -605,8 +611,12 @@ Rules:
   the cycle goes on. A cycle never waits for Telegram;
 - **no bursts.** Telegram takes about one message a second per chat. A problem repeated every cycle is
   sent once, then again only when it changes or clears. No message carries a key or a full balance;
+- **a message is a bold title with an icon and one fact per line** (user, 2026-12-19). The bold is an explicit
+  entity, not markup, so no text from outside is interpreted. A market order that fills is told once, with its
+  price; before, it was told when sent and again when filled. An order only partly filled at market is told at
+  once;
 - **a pause lives in memory and does not survive a restart** (the bot keeps no disk, §3.1). Every start
-  sends "started, trading" so a lost pause is visible. A stop that survives restarts is
+  sends "Bot started: real orders" so a lost pause is visible. A stop that survives restarts is
   `TRADING_ENABLED=0` on Render.
 
 The commands are a security surface: whoever holds the bot token or the phone can pause or flatten,
@@ -652,6 +662,79 @@ A separate repository is the alternative: its own history and CI, and nothing of
 bot's clone. It costs the parity test, which would have to fetch a pinned `cryptofarm` and the store,
 or be given up. The build time is the same either way, because it is set by the image.
 
+### 3.11 What was built (2026-12-12)
+
+The bot exists in `bot/` (`bot/README.md` lists its files): everything up to the live money is built and
+tested against an in-memory exchange (`bot/tests/fake_okx.py`); nothing is deployed. What the build
+decided that the sections above leave open:
+
+- **the action cap** is 10 post-only placements and amends a minute per user. Reduce-only market orders
+  (the stop, the short close, `/flat`) and cancels do not count: a stop re-sent during a crash must never
+  be what the cap stops. Hitting it stops the user until `/resume` or a restart;
+- **the take profit covers the whole position**, resized as a partly filled buy grows it. A resting order
+  is compared by its unfilled rest, and an amend asks for the rest plus what already filled, because
+  OKX's `newSz` is the order's new total;
+- **a missed stop is sold late only if the close under the stop came after the position opened**
+  (`cTime`): a buy made by hand after that close is managed, not sold;
+- **the daily replay line** compares the arm, G and the Turtle exactly and the bands to 1 bp: the replay's
+  memory starts a day later than the one the live close saw, and the KAMA's seed fades slowly when the
+  efficiency ratio is low (7e-6 on a pure sine). A wrong formula moves them by percent;
+- **on Render** the worker deploys by hand only (`autoDeployTrigger: off`), and every variable is
+  `sync: false`, so a Blueprint sync never overwrites the dashboard: `TRADING_ENABLED` unset is the dry
+  run, and `USER<n>_MAX_NOTIONAL` has no default at all;
+- **OKX's history of the X-Perp starts on 2026-04-01 04:45**, not on the 2026-03-30 listing:
+  `scripts/okx_candles.py` downloaded 24,538 15m candles to 2026-12-12 with no hole, and BTC-USDT `1Dutc`
+  from 2018-01-11. The funding history served is three months (286 rates from 2026-09-08).
+
+**Security review (2026-12-12).** What is worth stealing or breaking is the sub-accounts' money: the keys
+are trade-only (never withdraw), so the attacker's prize is orders, not transfers. The trust boundaries
+and what holds each one:
+
+| boundary | threat | what holds it |
+|---|---|---|
+| environment (Render) | a typo or a hostile value | `USER<n>_MAX_NOTIONAL` must be finite and positive (`inf` was no cap); `OKX_BASE_URL` must be https on `okx.com`, or the default is used and said aloud, so the signed headers cannot go elsewhere; secrets never in a `repr`; every Render variable `sync: false` |
+| OKX's answers | malformed numbers, a lost answer | `nan` / `inf` read as missing; every gate fails closed; the exposure cap counts position + every own resting buy + the order; an implausible instrument spec takes the asset down; a placement with no answer is read back by `clOrdId`, and if unreadable the same id is reused, which OKX refuses for a pending order |
+| Telegram | a stranger, a replayed command | only configured chat ids (a group id authorises every member); commands older than 2 minutes not obeyed (`getUpdates` replays them at start); strangers get no answer and one INFO line; plain-text replies |
+| the log | forged lines, leaked secrets | values escaped (a quote or a newline stays in its field); python-okx's loguru sink removed (its helpers print the passphrase with their default `debug=True`); urllib3 / httpx held at WARNING (urllib3 logs Telegram's token-bearing path); notification errors logged by type only |
+| the image | a dependency resolved on build day | `requirements.lock` pins the whole closure, installed with `--no-deps` and checked with `pip check`; `pip-audit` on the lock in CI; non-root user |
+| one user or asset | an exception stopping everyone | an unexpected exception costs only its asset or user; an asset that failed leaves no market behind |
+
+Left as they are, knowingly: the base image is a tag, not a digest, and the lock has versions, not hashes
+(both need the first CI build); whoever holds the Telegram token or phone can pause and flatten; Render's
+logs hold equity and positions at INFO (the logs are private to the account, messages carry no balance).
+
+**The orders on the real account (2026-12-13).** `python -m okxbot.prova` ran its fifteen steps on the BTC
+X-Perp with 2 contracts, all passed: every read, a post-only placed far, amended in price and in size, and
+cancelled; a post-only over the price accepted and cancelled by OKX; a reduce-only sell refused while flat
+(51169, classed as rejected, the sender went on); a Cancel All After left to expire cancelling the tagged
+buy; the maker buy filled in 22 s, the maker reduce-only sell, the market sell, a short opened by a maker
+sell in 45 s (three post-onlys cancelled as crossing first) and closed at market. Equity 10.7028 → 10.6876
+USDC, −0.0152: about 0.012 of fees, the rest price. Two things found on the way and fixed: the X-Perp's
+margin coin is the account's settle currency, not the instrument's "USD" (§4), and the balance read is the
+trading account's.
+
+**Telegram on the real bot (2026-12-19).** Run locally in dry run on the real account, flat: `/status`,
+`/pause`, `/resume`, `/flat`, `/flat confirm` and `/resume` were all received and carried out, each read at
+the next cycle, with no refusal from Telegram. Then `okxbot.prova` with real orders, 15 of 15 steps and −0.0125
+USDC: the nine messages expected, in order, each with the price and size of its fill, the two maker fills whose
+time OKX gives sent 2 and 4 s after it; no "changed by hand". Not seen yet: `/flat confirm` with a position
+open. One start-up message hit the 3 s timeout (`ReadTimeout`). **A message that fails is not sent
+again**, and since `Allarmi` sends a problem once, an alarm lost that way stays only in the log.
+
+**Two defects in the account reading, found and fixed (2026-12-19)** while checking the fill messages, each
+reproduced on the fake exchange before the fix:
+- **a buy filled while the account was being read was bought twice.** The position was read flat, the order
+  was then gone from the book, and the bot placed a second full-size buy for one cycle (the exposure cap saw
+  the same stale position). The position is now read again at the end of the reading;
+- **an order that completed after a newer one was never seen.** New orders were those above the newest
+  completed `ordId`, so an order the owner placed and cancelled while the bot's buy rested hid the buy's
+  fill: the chat said "changed by hand", and a sale hidden that way would not have blocked a buy in the same
+  candle. The reading now starts under the oldest order still open at the previous read.
+
+Still open: the batch backtest on OKX's candles (phase 2, `tasks/todo.md` T5), the first build of the
+image (by the CI; there is no Docker on the development machine) and the dry week on Render. The one test
+order per asset is done for BTC (above); an ETH user would need the same run.
+
 ## 4. Open decisions for the user
 
 1. ~~Spot or the USDT perpetual at leverage 1~~: decided by the account, **the X-Perp
@@ -681,7 +764,13 @@ or be given up. The build time is the same either way, because it is set by the 
 pair" and a successor contract at expiry (OKX's EEA expiry-futures agreement). Its 15m candles are
 served by the same public endpoint. **The account cannot trade `BTC-USDT-SWAP`** (user, 2026-12-12), so
 the bot's instrument is the X-Perp: the sub-account's margin is a USD-equivalent coin (USDC), not USDT,
-and in the API key's markets it is **Expiry** (an X-Perp is a FUTURES instrument). Its funding is paid
+and in the API key's markets it is **Expiry** (an X-Perp is a FUTURES instrument). **Which coin is the
+account's, not the instrument's** (first real run, 2026-12-13): the X-Perp's `settleCcy` reads `"USD"`, which
+names the class of USD-margined contracts (USD, USDC, USDG), and the coin is the account's own `settleCcy`
+in `GET /api/v5/account/config` (changed on the website or with `set-settle-currency`, refused while USD
+contracts hold positions or orders). The bot looked the balance up in "USD" and found nothing; it now reads
+it in the account's coin and refuses a user whose setting is not a USD coin. The balance it reads is the
+**trading** account's: funds left in the funding account, or held in EUR, do not count. Its funding is paid
 every 8 hours: the last 100 payments (from 2026-11-09) average +0.0049% each, i.e. a long pays about
 0.015% a day. The daily G and Turtle keep reading `BTC-USDT` `1Dutc`, which the EEA host serves as public
 data. And §2.2's funding proxy (Binance's
@@ -705,10 +794,14 @@ key reaches.
 | 1 | `passo` + the parity test against `trade_book.costruisci` | every trade of the store matches, bar for bar |
 | 2 | the batch backtest on **OKX's** candles at OKX's fees, side by side with Binance's | the user has seen the difference and still wants to go on |
 | 3 | the exchange adapter and the loop, `TRADING_ENABLED=0`, on Render | a week of logged decisions that match a replay of the same days |
-| 4 | OKX demo trading | 2-4 weeks of demo fills compared with the replay: fill rate at the band, taker fills, slippage on stops |
-| 5 | live, small capital, sub-account | the user's call, after phase 4 |
+| 4 | live, small capital, sub-account (no demo phase) | 2-4 weeks of real fills compared with the replay: fill rate at the band, taker fills, slippage on stops |
+| 5 | live, normal capital | the user's call, after phase 4 |
 
 Phases 1 and 2 need no key and no money.
+
+**No demo phase** (user, 2026-12-12). OKX demo trading is not used: the bot is verified on the real
+account with a small `USER<n>_MAX_NOTIONAL`, after the dry week of phase 3 and one post-only test order per
+asset placed, read back and cancelled. The plan is `tasks/plan.md`.
 
 ## 6. What OKX's API documentation says, read against this design (2026-12-07)
 

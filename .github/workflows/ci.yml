@@ -39,19 +39,29 @@ jobs:
       - name: Installa il pacchetto
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[app,data,dev]"
+          pip install -e ".[app,data,dev]" -e ./bot
 
       - name: ruff
-        run: ruff check src tests scripts docker
+        run: ruff check src tests scripts docker bot
 
       - name: black
-        run: black --check src tests scripts docker
+        run: black --check src tests scripts docker bot
 
       # I test non toccano la rete ne' lo store delle candele: sono dati sintetici e
       # monkeypatch. Il golden master di tests/test_simulator_golden.py e' quello che
       # tiene fermo il simulatore, che non ha altri test.
       - name: pytest
         run: pytest -q
+
+      # Il bot live (`bot/`) ha i suoi test, che non leggono lo store ne' la rete.
+      - name: pytest del bot
+        run: pytest -q bot/tests
+
+      # Known advisories in exactly what the bot's image installs (its lock, not this job's environment).
+      - name: pip-audit del bot
+        run: |
+          pip install pip-audit==2.9.0
+          pip-audit --no-deps --disable-pip -r bot/requirements.lock
 
   docker:
     name: Build delle immagini
@@ -140,3 +150,28 @@ jobs:
           docker logs cryptofarm-web
           docker rm -f cryptofarm-web
           exit 1
+
+      # The live bot's own image (bot/Dockerfile, context bot/): it must build, import its modules,
+      # and carry none of the page's weight (live-bot-okx.md §3.10).
+      - name: Build okxbot
+        uses: docker/build-push-action@v6
+        with:
+          context: ./bot
+          push: false
+          load: true
+          tags: okxbot:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: okxbot imports, without Streamlit or pyarrow
+        run: |
+          docker run --rm okxbot:ci python -c "import okxbot.__main__, okxbot.ciclo, okxbot.telegram; print('okxbot ok')"
+          if docker run --rm okxbot:ci python -c "import streamlit" 2>/dev/null; then
+            echo "Streamlit is in the bot's image" >&2
+            exit 1
+          fi
+          if docker run --rm okxbot:ci python -c "import pyarrow" 2>/dev/null; then
+            echo "pyarrow is in the bot's image" >&2
+            exit 1
+          fi
+          docker image ls okxbot:ci --format 'okxbot image: {{.Size}}'
